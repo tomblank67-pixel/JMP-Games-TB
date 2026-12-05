@@ -1,0 +1,84 @@
+/**
+ * Nachrichten zwischen Browser und Server (über WebSocket, JSON).
+ * Wird von Worker UND Frontend importiert – nur Typen und reine Konstanten.
+ */
+import type { GameMeta, GameResult } from "../games/types";
+
+export type RoomPhase = "lobby" | "playing" | "finished";
+
+/** Öffentliche Infos über einen Spieler (für alle sichtbar). */
+export interface PublicPlayer {
+  id: string;
+  name: string;
+  seat: number;
+  connected: boolean;
+}
+
+/**
+ * Momentaufnahme des Raums aus Sicht EINES Spielers.
+ * Wird nach jeder Änderung komplett neu gesendet (einfach + robust bei Reconnect).
+ */
+export interface RoomSnapshot {
+  code: string;
+  game: GameMeta;
+  phase: RoomPhase;
+  /** Deine eigene öffentliche Spieler-ID */
+  you: string;
+  hostId: string | null;
+  players: PublicPlayer[];
+  /** Ergebnis von `getView` für dich – nur während/nach dem Spiel */
+  view: unknown;
+  result: GameResult | null;
+  /** Zähler, der bei jeder Änderung steigt */
+  version: number;
+}
+
+/** Browser → Server */
+export type ClientMessage =
+  | { type: "start" }
+  | { type: "move"; move: unknown }
+  | { type: "rename"; name: string }
+  | { type: "kick"; playerId: string }
+  | { type: "leave" }
+  | { type: "backToLobby" };
+
+/** Server → Browser */
+export type ServerMessage =
+  | { type: "snapshot"; room: RoomSnapshot }
+  | { type: "error"; message: string };
+
+/** Heartbeat: Der Client sendet PING, der Server antwortet PONG, ohne aufzuwachen. */
+export const PING = "ping";
+export const PONG = "pong";
+
+/** Eigene WebSocket-Close-Codes (4000–4999). Bei diesen KEIN automatischer Reconnect. */
+export const CloseCode = {
+  ROOM_NOT_FOUND: 4004,
+  ROOM_FULL: 4003,
+  ALREADY_STARTED: 4009,
+  REPLACED: 4001, // gleicher Spieler hat sich in einem anderen Tab verbunden
+  KICKED: 4002,
+  LEFT: 4005,
+  BAD_REQUEST: 4000,
+} as const;
+
+/** Zeichen für Raumcodes – ohne leicht verwechselbare Zeichen (0/O, 1/I/L). */
+export const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+export const CODE_LENGTH = 4;
+
+export function normalizeCode(raw: string): string {
+  return raw.trim().toUpperCase();
+}
+
+export function isValidCode(code: string): boolean {
+  if (code.length !== CODE_LENGTH) return false;
+  for (const ch of code) if (!CODE_ALPHABET.includes(ch)) return false;
+  return true;
+}
+
+export const MAX_NAME_LENGTH = 20;
+
+export function cleanName(raw: unknown): string {
+  if (typeof raw !== "string") return "";
+  return raw.replace(/[\u0000-\u001f]/g, "").trim().slice(0, MAX_NAME_LENGTH);
+}

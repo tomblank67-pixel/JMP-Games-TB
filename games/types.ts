@@ -1,0 +1,95 @@
+/**
+ * SERVER-INTERFACE, das jedes Spiel implementieren muss.
+ *
+ * Diese Datei ist plattformneutral (kein DOM, keine Cloudflare-APIs):
+ * Spiel-Logik ist reines TypeScript und läuft im Durable Object.
+ *
+ * Grundprinzip: Der komplette Spielzustand (S) liegt NUR auf dem Server.
+ * Jeder Client bekommt ausschließlich das, was `getView` für ihn liefert.
+ */
+
+/** Ein Spieler im Raum, so wie die Spiel-Logik ihn sieht. */
+export interface Player {
+  /** Öffentliche ID im Raum (z. B. "p1"). Nicht geheim. */
+  id: string;
+  /** Anzeigename */
+  name: string;
+  /** Sitzplatz 0..n-1 in Beitrittsreihenfolge */
+  seat: number;
+}
+
+/** Hilfsmittel, die das Framework an die Spiel-Logik übergibt. */
+export interface GameContext {
+  /** Alle Spieler der laufenden Partie (Reihenfolge = Sitzplatz). */
+  players: Player[];
+  /** Zufallszahl in [0, 1) – kryptografisch, nur auf dem Server. */
+  random(): number;
+  /** Aktueller Zeitstempel (ms). */
+  now(): number;
+}
+
+/** Ergebnis einer beendeten Partie. */
+export interface GameResult {
+  /** IDs der Gewinner (leer = Unentschieden / niemand). */
+  winners: string[];
+  /** Optionaler Text, z. B. "Anna hat alle Schiffe versenkt!" */
+  message?: string;
+}
+
+/** Statische Infos über ein Spiel (erscheinen auf der Startseite). */
+export interface GameMeta {
+  /** Eindeutige ID = Ordnername unter /games/ (URL: /spiel/<id>/<CODE>). */
+  id: string;
+  /** Anzeigename */
+  name: string;
+  /** Ein Satz Beschreibung für die Kachel */
+  description: string;
+  /** Emoji als Kachel-Icon */
+  icon: string;
+  minPlayers: number;
+  maxPlayers: number;
+}
+
+/**
+ * Das Interface, das jedes Spiel implementiert.
+ *
+ * @typeParam S  vollständiger, geheimer Server-Zustand
+ * @typeParam M  ein Zug, wie ihn der Client schickt
+ * @typeParam V  die Sicht EINES Spielers (wird an seinen Client gesendet)
+ */
+export interface GameDefinition<S, M, V> {
+  meta: GameMeta;
+
+  /** Startzustand erzeugen, wenn der Host auf „Starten“ drückt. */
+  setup(ctx: GameContext): S;
+
+  /**
+   * Zug prüfen. `move` kommt ungeprüft aus dem Netz (unknown!) –
+   * Form UND Regeln prüfen. Rückgabe: Fehlermeldung oder `null`, wenn gültig.
+   */
+  validateMove(state: S, playerId: string, move: unknown, ctx: GameContext): string | null;
+
+  /**
+   * Zug ausführen. Wird nur aufgerufen, wenn `validateMove` null lieferte.
+   * Darf `state` verändern; muss den neuen Zustand zurückgeben.
+   */
+  applyMove(state: S, playerId: string, move: M, ctx: GameContext): S;
+
+  /**
+   * Sicht pro Spieler: NUR das zurückgeben, was dieser Spieler sehen darf.
+   * (Z. B. eigene Schiffe ja, gegnerische Schiffe nein.)
+   */
+  getView(state: S, playerId: string, ctx: GameContext): V;
+
+  /** Spielende: `null` solange das Spiel läuft, sonst das Ergebnis. */
+  getResult(state: S, ctx: GameContext): GameResult | null;
+}
+
+/** Hilfsfunktion für Typinferenz: `export default defineGame<S, M, V>({...})`. */
+export function defineGame<S, M, V>(game: GameDefinition<S, M, V>): GameDefinition<S, M, V> {
+  return game;
+}
+
+/** Typ, unter dem Spiele in der Registry abgelegt werden. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type AnyGame = GameDefinition<any, any, any>;

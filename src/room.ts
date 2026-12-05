@@ -1,0 +1,377 @@
+/**
+ * GameRoom – ein Durable Object pro Raum (Schlüssel = Raumcode).
+ *
+ * - Hält den kompletten Raum- und Spielzustand (nur hier, nie im Browser).
+ * - Nutzt die WebSocket Hibernation API: Das Objekt darf „einschlafen“,
+ *   während Verbindungen offen bleiben. Beim Aufwachen wird der Zustand
+ *   im Konstruktor aus dem (SQLite-)Storage geladen.
+ * - Heartbeat (ping/pong) beantwortet Cloudflare automatisch, ohne das Objekt zu wecken.
+ */
+import { DurableObject } from "cloudflare:workers";
+import { getGame } from "../games/registry";
+import type { AnyGame, GameContext, GameResult, Player } from "../games/types";
+import {
+  CloseCode,
+  PING,
+  PONG,
+  cleanName,
+  type ClientMessage,
+  type PublicPlayer,
+  type RoomPhase,
+  type RoomSnapshot,
+  type ServerMessage,
+} from "../shared/protocol";
+import type { Env } from "./env";
+
+interface StoredPlayer extends Player {
+  /** Geheimes Token aus dem localStorage des Browsers – identifiziert den Spieler beim Reconnect. */
+  token: string;
+}
+
+interface RoomState {
+  code: string;
+  gameId: string;
+  createdAt: number;
+  lastActivity: number;
+  phase: RoomPhase;
+  hostId: string | null;
+  players: StoredPlayer[];
+  nextPlayerNum: number;
+  /** Spieler der laufenden Partie (fest ab Spielstart) */
+  matchPlayers: Player[];
+  gameState: unknown;
+  result: GameResult | null;
+  version: number;
+}
+
+/** Was an jedem WebSocket hängt (übersteht Hibernation). */
+interface SocketAttachment {
+  playerId: string;
+}
+
+const STORAGE_KEY = "room";
+/** Raum wird gelöscht, wenn so lange niemand verbunden war bzw. nichts passiert ist. */
+const IDLE_TTL_MS = 6 * 60 * 60 * 1000;
+
+export class GameRoom extends DurableObject<Env> {
+  private room: RoomState | null = null;
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    // Heartbeat ohne Aufwachen: Client sendet "ping", Cloudflare antwortet "pong".
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING, PONG));
+    // Zustand laden (läuft auch nach jedem Aufwachen aus der Hibernation).
+    ctx.blockConcurrencyWhile(async () => {
+      this.room = (await ctx.storage.get<RoomState>(STORAGE_KEY)) ?? null;
+    });
+  }
+
+  // ---------------------------------------------------------------- RPC (vom Worker)
+
+  /** Raum anlegen. Liefert false, wenn der Code schon vergeben ist. */
+  async create(code: string, gameId: string): Promise<boolean> {
+    if (this.room) return false;
+    const now = Date.now();
+    this.room = {
+      code,
+      gameId,
+      createdAt: now,
+      lastActivity: now,
+      phase: "lobby",
+      hostId: null,
+      players: [],
+      nextPlayerNum: 1,
+      matchPlayers: [],
+      gameState: null,
+      result: null,
+      version: 0,
+    };
+    await this.save();
+    return true;
+  }
+
+  /** Öffentliche Kurzinfo (für "Raum beitreten per Code"). */
+  async info(): Promise<{ code: string; gameId: string; phase: RoomPhase; players: number } | null> {
+    if (!this.room) return null;
+    return {
+      code: this.room.code,
+      gameId: this.room.gameId,
+      phase: this.room.phase,
+      players: this.room.players.length,
+    };
+  }
+
+  // ---------------------------------------------------------------- WebSocket-Verbindung
+
+  async fetch(request: Request): Promise<Response> {
+    if (request.headers.get("Upgrade") !== "websocket") {
+      return new Response("Erwarte WebSocket", { status: 426 });
+    }
+    const url = new URL(request.url);
+    const token = url.searchParams.get("token") ?? "";
+    const name = cleanName(url.searchParams.get("name")) || "Gast";
+
+    const pair = new WebSocketPair();
+    const [client, server] = [pair[0], pair[1]];
+
+    const reject = (code: number, message: string): Response => {
+      // Akzeptieren, Fehler senden, schließen – so kann der Browser die Meldung anzeigen.
+      server.accept();
+      server.send(JSON.stringify({ type: "error", message } satisfies ServerMessage));
+      server.close(code, message);
+      return new Response(null, { status: 101, webSocket: client });
+    };
+
+    const room = this.room;
+    if (!room) return reject(CloseCode.ROOM_NOT_FOUND, "Raum nicht gefunden");
+    const game = getGame(room.gameId);
+    if (!game) return reject(CloseCode.ROOM_NOT_FOUND, "Spiel nicht gefunden");
+    if (token.length < 16 || token.length > 128) return reject(CloseCode.BAD_REQUEST, "Ungültiges Token");
+
+    let player = room.players.find((p) => p.token === token);
+    if (player) {
+      // Reconnect: alte Verbindungen desselben Spielers (z. B. anderer Tab) ersetzen.
+      for (const old of this.ctx.getWebSockets(player.id)) {
+        try {
+          old.close(CloseCode.REPLACED, "In anderem Fenster geöffnet");
+        } catch {
+          /* schon zu */
+        }
+      }
+      if (name && name !== player.name) player.name = name;
+    } else {
+      if (room.phase !== "lobby") return reject(CloseCode.ALREADY_STARTED, "Das Spiel läuft bereits");
+      if (room.players.length >= game.meta.maxPlayers) return reject(CloseCode.ROOM_FULL, "Der Raum ist voll");
+      player = { id: `p${room.nextPlayerNum++}`, name, seat: room.players.length, token };
+      room.players.push(player);
+      if (!room.hostId) room.hostId = player.id;
+    }
+
+    // Hibernation API: acceptWebSocket statt server.accept(). Tag = Spieler-ID.
+    this.ctx.acceptWebSocket(server, [player.id]);
+    server.serializeAttachment({ playerId: player.id } satisfies SocketAttachment);
+
+    await this.touchAndBroadcast();
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): Promise<void> {
+    const room = this.room;
+    const att = ws.deserializeAttachment() as SocketAttachment | null;
+    if (!room || !att || typeof raw !== "string") return;
+    if (raw === PING) {
+      ws.send(PONG); // Fallback, falls die Auto-Response nicht gegriffen hat
+      return;
+    }
+    if (raw.length > 64 * 1024) return this.sendError(ws, "Nachricht zu groß");
+
+    let msg: ClientMessage;
+    try {
+      msg = JSON.parse(raw) as ClientMessage;
+    } catch {
+      return this.sendError(ws, "Ungültige Nachricht");
+    }
+    const game = getGame(room.gameId);
+    const me = room.players.find((p) => p.id === att.playerId);
+    if (!game || !me) return;
+
+    const error = this.handle(room, game, me, msg, ws);
+    if (error) return this.sendError(ws, error);
+    await this.touchAndBroadcast();
+  }
+
+  async webSocketClose(ws: WebSocket, code: number): Promise<void> {
+    try {
+      ws.close(code === 1005 || code === 1006 ? 1000 : code, "bye");
+    } catch {
+      /* schon geschlossen */
+    }
+    await this.touchAndBroadcast();
+  }
+
+  async webSocketError(ws: WebSocket): Promise<void> {
+    await this.webSocketClose(ws, 1011);
+  }
+
+  /** Aufräumen: Raum löschen, wenn lange nichts passiert ist und niemand verbunden ist. */
+  async alarm(): Promise<void> {
+    const room = this.room;
+    if (!room) return void (await this.ctx.storage.deleteAll());
+    const idleUntil = room.lastActivity + IDLE_TTL_MS;
+    if (Date.now() < idleUntil || this.openSockets().length > 0) {
+      await this.ctx.storage.setAlarm(Math.max(idleUntil, Date.now() + IDLE_TTL_MS / 6));
+      return;
+    }
+    this.room = null;
+    await this.ctx.storage.deleteAll();
+  }
+
+  // ---------------------------------------------------------------- Spielablauf
+
+  /** Verarbeitet eine Client-Nachricht. Rückgabe: Fehlermeldung oder null. */
+  private handle(room: RoomState, game: AnyGame, me: StoredPlayer, msg: ClientMessage, ws: WebSocket): string | null {
+    const isHost = room.hostId === me.id;
+    switch (msg?.type) {
+      case "rename": {
+        const name = cleanName(msg.name);
+        if (!name) return "Name darf nicht leer sein";
+        me.name = name;
+        for (const p of room.matchPlayers) if (p.id === me.id) p.name = name;
+        return null;
+      }
+      case "start": {
+        if (!isHost) return "Nur der Host kann starten";
+        if (room.phase !== "lobby") return "Spiel läuft bereits";
+        if (room.players.length < game.meta.minPlayers) return `Mindestens ${game.meta.minPlayers} Spieler nötig`;
+        room.matchPlayers = room.players.map(({ id, name, seat }) => ({ id, name, seat }));
+        room.gameState = game.setup(this.context(room));
+        room.result = null;
+        room.phase = "playing";
+        this.checkEnd(room, game);
+        return null;
+      }
+      case "move": {
+        if (room.phase !== "playing") return "Das Spiel läuft gerade nicht";
+        if (!room.matchPlayers.some((p) => p.id === me.id)) return "Du spielst nicht mit";
+        const ctx = this.context(room);
+        let error: string | null;
+        try {
+          error = game.validateMove(room.gameState, me.id, msg.move, ctx);
+        } catch (e) {
+          console.error("validateMove", e);
+          return "Ungültiger Zug";
+        }
+        if (error) return error;
+        room.gameState = game.applyMove(room.gameState, me.id, msg.move, ctx);
+        this.checkEnd(room, game);
+        return null;
+      }
+      case "backToLobby": {
+        if (!isHost) return "Nur der Host kann das";
+        if (room.phase !== "finished") return "Das Spiel ist noch nicht vorbei";
+        room.phase = "lobby";
+        room.gameState = null;
+        room.result = null;
+        room.matchPlayers = [];
+        return null;
+      }
+      case "kick": {
+        if (!isHost) return "Nur der Host kann Spieler entfernen";
+        if (room.phase !== "lobby") return "Nur im Wartebereich möglich";
+        if (msg.playerId === me.id) return "Du kannst dich nicht selbst entfernen";
+        this.removePlayer(room, msg.playerId, CloseCode.KICKED, "Vom Host entfernt");
+        return null;
+      }
+      case "leave": {
+        if (room.phase !== "lobby") {
+          // Während des Spiels bleibt der Platz reserviert (Reconnect möglich).
+          ws.close(CloseCode.LEFT, "Raum verlassen");
+          return null;
+        }
+        this.removePlayer(room, me.id, CloseCode.LEFT, "Raum verlassen");
+        return null;
+      }
+      default:
+        return "Unbekannte Nachricht";
+    }
+  }
+
+  private checkEnd(room: RoomState, game: AnyGame): void {
+    const result = game.getResult(room.gameState, this.context(room));
+    if (result) {
+      room.result = result;
+      room.phase = "finished";
+    }
+  }
+
+  private removePlayer(room: RoomState, playerId: string, closeCode: number, reason: string): void {
+    room.players = room.players.filter((p) => p.id !== playerId);
+    room.players.forEach((p, i) => (p.seat = i));
+    if (room.hostId === playerId) room.hostId = room.players[0]?.id ?? null;
+    for (const ws of this.ctx.getWebSockets(playerId)) {
+      try {
+        ws.close(closeCode, reason);
+      } catch {
+        /* egal */
+      }
+    }
+  }
+
+  private context(room: RoomState): GameContext {
+    return {
+      players: room.matchPlayers,
+      random: () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32,
+      now: () => Date.now(),
+    };
+  }
+
+  // ---------------------------------------------------------------- Versand & Speicher
+
+  private openSockets(): WebSocket[] {
+    return this.ctx.getWebSockets().filter((ws) => ws.readyState === WebSocket.OPEN);
+  }
+
+  private snapshotFor(room: RoomState, game: AnyGame, playerId: string): RoomSnapshot {
+    const online = new Set(
+      this.openSockets().map((ws) => (ws.deserializeAttachment() as SocketAttachment | null)?.playerId),
+    );
+    const players: PublicPlayer[] = room.players.map((p) => ({
+      id: p.id,
+      name: p.name,
+      seat: p.seat,
+      connected: online.has(p.id),
+    }));
+    let view: unknown = null;
+    if (room.phase !== "lobby" && room.matchPlayers.some((p) => p.id === playerId)) {
+      view = game.getView(room.gameState, playerId, this.context(room));
+    }
+    return {
+      code: room.code,
+      game: game.meta,
+      phase: room.phase,
+      you: playerId,
+      hostId: room.hostId,
+      players,
+      view,
+      result: room.result,
+      version: room.version,
+    };
+  }
+
+  /** Speichern und jedem Spieler SEINE persönliche Sicht senden. */
+  private async touchAndBroadcast(): Promise<void> {
+    const room = this.room;
+    if (!room) return;
+    room.version++;
+    room.lastActivity = Date.now();
+    await this.save();
+    const game = getGame(room.gameId);
+    if (!game) return;
+    for (const ws of this.openSockets()) {
+      const att = ws.deserializeAttachment() as SocketAttachment | null;
+      if (!att) continue;
+      const msg: ServerMessage = { type: "snapshot", room: this.snapshotFor(room, game, att.playerId) };
+      try {
+        ws.send(JSON.stringify(msg));
+      } catch {
+        /* Verbindung gerade weg – Reconnect holt den Stand */
+      }
+    }
+  }
+
+  private sendError(ws: WebSocket, message: string): void {
+    try {
+      ws.send(JSON.stringify({ type: "error", message } satisfies ServerMessage));
+    } catch {
+      /* egal */
+    }
+  }
+
+  private async save(): Promise<void> {
+    if (!this.room) return;
+    await this.ctx.storage.put(STORAGE_KEY, this.room);
+    if ((await this.ctx.storage.getAlarm()) === null) {
+      await this.ctx.storage.setAlarm(Date.now() + IDLE_TTL_MS);
+    }
+  }
+}

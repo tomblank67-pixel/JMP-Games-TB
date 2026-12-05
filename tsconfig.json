@@ -1,0 +1,17 @@
+{
+  // Worker (Server): src/, Spiel-Logik (games/**/server.ts), shared/
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ES2022",
+    "moduleResolution": "bundler",
+    "lib": ["ES2022"],
+    "types": ["@cloudflare/workers-types"],
+    "strict": true,
+    "noEmit": true,
+    "isolatedModules": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true
+  },
+  "include": ["src/**/*.ts", "games/**/*.ts", "shared/**/*.ts"],
+  "exclude": ["games/**/client.ts", "games/client-types.ts", "node_modules"]
+}

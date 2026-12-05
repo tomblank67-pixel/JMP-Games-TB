@@ -1,0 +1,35 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Name des Workers – muss in Cloudflare (Workers Builds) gleich heißen.
+  "name": "jmp-games",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-11-01",
+  "workers_dev": true,
+
+  // Frontend bauen (TypeScript → public/build), bevor `wrangler dev` / `wrangler deploy` startet.
+  "build": {
+    "command": "npm run build:client",
+    "watch_dir": ["client", "games", "shared"]
+  },
+
+  // Workers Static Assets: /public wird direkt ausgeliefert.
+  // Unbekannte Pfade (z. B. /spiel/_vorlage/X7K2) bekommen index.html (Single-Page-App).
+  // /api/* und /ws/* laufen immer zuerst durch den Worker.
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/ws/*"]
+  },
+
+  // Ein Durable Object pro Raum
+  "durable_objects": {
+    "bindings": [{ "name": "ROOMS", "class_name": "GameRoom" }]
+  },
+
+  // SQLite-backed Durable Objects → laufen im kostenlosen Workers-Plan.
+  // Migrationen nie ändern, nur neue Einträge anhängen!
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GameRoom"] }],
+
+  "observability": { "enabled": true }
+}

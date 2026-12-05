@@ -1,0 +1,45 @@
+/** Alles, was im Browser gespeichert wird (localStorage). */
+import { cleanName } from "../shared/protocol";
+
+const NAME_KEY = "jmp.name";
+const TOKEN_KEY = "jmp.token";
+
+export function getName(): string {
+  try {
+    return cleanName(localStorage.getItem(NAME_KEY) ?? "");
+  } catch {
+    return "";
+  }
+}
+
+export function setName(name: string): void {
+  try {
+    localStorage.setItem(NAME_KEY, cleanName(name));
+  } catch {
+    /* privater Modus o. ä. */
+  }
+}
+
+let memoryToken: string | null = null;
+
+/**
+ * Geheimes Spieler-Token: identifiziert diesen Browser in allen Räumen
+ * (Reconnect nach Verbindungsabbruch / Neuladen). Wird nie anderen Spielern gezeigt.
+ */
+export function getToken(): string {
+  try {
+    let t = localStorage.getItem(TOKEN_KEY);
+    if (!t || t.length < 16) {
+      t = randomToken();
+      localStorage.setItem(TOKEN_KEY, t);
+    }
+    return t;
+  } catch {
+    return (memoryToken ??= randomToken());
+  }
+}
+
+function randomToken(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(24));
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}

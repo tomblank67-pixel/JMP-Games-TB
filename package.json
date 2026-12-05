@@ -1,0 +1,25 @@
+{
+  "name": "jmp-games",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Multiplayer-Spiele im Browser – Cloudflare Worker + Durable Objects",
+  "scripts": {
+    "dev": "wrangler dev",
+    "build": "npm run build:client",
+    "build:client": "esbuild client/main.ts --bundle --splitting --format=esm --target=es2020 --minify --sourcemap --outdir=public/build --entry-names=[name] --chunk-names=chunks/[name]-[hash]",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p client/tsconfig.json --noEmit",
+    "check": "npm run typecheck && wrangler deploy --dry-run --outdir=.wrangler/dry-run",
+    "smoke": "node scripts/smoke-test.mjs"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261203.1",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2",
+    "wrangler": "^4.171.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

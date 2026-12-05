@@ -6,6 +6,9 @@ Multiplayer-Spiele für den Handy-Browser – ohne App. Spiel erstellen, Link te
 - **Durable Objects** (SQLite-backed, laufen im kostenlosen Plan) – ein Objekt pro Raum
 - **WebSockets mit Hibernation API**, automatischer Reconnect
 - Spielzustand nur auf dem Server, jeder sieht nur, was er sehen darf
+- **Konten (optional):** Freunde mit Online-Status, Einladen mit einem Tipp,
+  feste **Gruppen** – Spiel in der Gruppe starten, alle kommen mit, danach zurück zur Gruppe
+- Beitreten auch ohne Konto per **Link, QR-Code** oder 4-stelligem Raumcode
 - TypeScript, Vanilla HTML/CSS/JS im Frontend
 
 Architektur, Design-Regeln und die Anleitung **„Neues Spiel hinzufügen“** stehen in
@@ -44,6 +47,10 @@ npm run smoke
 # oder gegen die Live-Seite:
 npm run smoke -- https://jmp-games.<dein-account>.workers.dev
 ```
+
+Der Test prüft Räume, Reconnect, Konten, Freunde, Online-Status, Einladungen und Gruppen.
+Er legt dabei Testkonten mit zufälligen Namen an (`anna_xxxxx` …) – gegen die Live-Seite
+also nur gelegentlich laufen lassen.
 
 Weitere Befehle: `npm run typecheck`, `npm run check` (Typecheck + Deploy-Probelauf).
 
@@ -96,8 +103,23 @@ shared/     Protokoll zwischen Browser und Server
 public/     index.html, styles.css (+ generiertes build/)
 ```
 
+## So funktioniert's für Spieler
+
+1. **Konto anlegen** (oben rechts „Anmelden“) – Benutzername + Passwort, keine E-Mail.
+2. **Freunde hinzufügen:** unter „Freunde“ den Benutzernamen eingeben → der Freund nimmt an.
+3. **Gruppe erstellen** (Startseite „+ Neue Gruppe“) und Freunde hinzufügen.
+4. In der Gruppe ein Spiel antippen → alle, die gerade in der Gruppe sind, landen direkt im
+   Spiel; wer woanders auf der Seite ist, bekommt ein Popup „Mitspielen“.
+5. Nach dem Spiel „Zurück zur Gruppe“ → nächstes Spiel.
+
+Ohne Gruppe: Spiel starten → im Wartebereich unter „Freunde einladen“ antippen, oder den
+QR-Code zeigen / den Link teilen.
+
+Hinweis: Es gibt (noch) kein Passwort-Zurücksetzen per E-Mail.
+
 ## Kosten
 
-Alles ist auf den kostenlosen Workers-Plan ausgelegt: SQLite-backed Durable Objects,
+Alles ist auf den kostenlosen Workers-Plan ausgelegt: SQLite-backed Durable Objects
+(auch für Konten – keine extra Datenbank nötig, die Migration `v2` legt sie beim Deploy an),
 WebSocket Hibernation (schlafende Räume kosten keine Rechenzeit), Ping/Pong per
 Auto-Response ohne das Objekt zu wecken, inaktive Räume werden nach 6 h gelöscht.

@@ -1,7 +1,8 @@
-/** HTTP-Aufrufe an den Worker. */
+/** HTTP-Aufrufe an den Worker. Cookies (Login) gehen automatisch mit (same-origin). */
 import type { GameMeta } from "../games/types";
+import { getToken } from "./storage";
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, {
     ...init,
     headers: { "content-type": "application/json", ...(init?.headers ?? {}) },
@@ -9,6 +10,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const data = (await res.json().catch(() => ({}))) as T & { error?: string };
   if (!res.ok) throw new Error(data.error ?? `Fehler ${res.status}`);
   return data;
+}
+
+export function post<T = { ok: true }>(path: string, body: unknown = {}): Promise<T> {
+  return request<T>(path, { method: "POST", body: JSON.stringify(body) });
 }
 
 let gamesCache: Promise<GameMeta[]> | null = null;
@@ -22,7 +27,7 @@ export function fetchGames(): Promise<GameMeta[]> {
 }
 
 export function createRoom(gameId: string): Promise<{ code: string; gameId: string; path: string }> {
-  return request("/api/rooms", { method: "POST", body: JSON.stringify({ gameId }) });
+  return post("/api/rooms", { gameId, token: getToken() }); // Token → ich werde Host
 }
 
 export function roomInfo(code: string): Promise<{ code: string; gameId: string; phase: string; players: number }> {

@@ -3,11 +3,14 @@
  * Alle anderen Pfade liefert Workers Static Assets direkt aus /public aus
  * (inkl. SPA-Fallback auf index.html, z. B. für /spiel/<id>/<CODE>).
  */
-import { GAMES, getGame } from "../games/registry";
-import { CODE_ALPHABET, CODE_LENGTH, isValidCode, normalizeCode } from "../shared/protocol";
+import { GAMES } from "../games/registry";
+import { isValidCode, normalizeCode } from "../shared/protocol";
+import { DIRECTORY_NAME } from "./directory";
 import type { Env } from "./env";
+import { createRoom, roomStub } from "./rooms";
 
 export { GameRoom } from "./room";
+export { Directory } from "./directory";
 
 function json(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), {
@@ -16,42 +19,35 @@ function json(data: unknown, status = 200): Response {
   });
 }
 
-function randomCode(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(CODE_LENGTH));
-  return Array.from(bytes, (b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join("");
-}
-
-function roomStub(env: Env, code: string) {
-  return env.ROOMS.get(env.ROOMS.idFromName(code));
-}
+/** Pfade, die das Directory (Accounts, Freunde, Gruppen) selbst beantwortet */
+const DIRECTORY_PATHS = /^\/(api\/(auth\/|me$|friends\/|groups(\/|$)|invite$)|ws\/hub$)/;
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     const path = url.pathname;
 
+    // Accounts, Freunde, Gruppen, Einladungen, Hub-WebSocket → Directory
+    if (DIRECTORY_PATHS.test(path)) {
+      return env.DIRECTORY.get(env.DIRECTORY.idFromName(DIRECTORY_NAME)).fetch(request);
+    }
+
     // GET /api/games → alle registrierten Spiele (für die Startseite)
     if (path === "/api/games" && request.method === "GET") {
       return json(GAMES.map((g) => g.meta));
     }
 
-    // POST /api/rooms {gameId} → neuen Raum anlegen
+    // POST /api/rooms {gameId} → neuen Raum anlegen (auch ohne Account)
     if (path === "/api/rooms" && request.method === "POST") {
-      let body: { gameId?: unknown };
+      let body: { gameId?: unknown; token?: unknown };
       try {
         body = await request.json();
       } catch {
         return json({ error: "Ungültiger Body" }, 400);
       }
-      const game = typeof body.gameId === "string" ? getGame(body.gameId) : undefined;
-      if (!game) return json({ error: "Unbekanntes Spiel" }, 404);
-      for (let attempt = 0; attempt < 8; attempt++) {
-        const code = randomCode();
-        if (await roomStub(env, code).create(code, game.meta.id)) {
-          return json({ code, gameId: game.meta.id, path: `/spiel/${game.meta.id}/${code}` }, 201);
-        }
-      }
-      return json({ error: "Kein freier Raumcode gefunden – bitte nochmal versuchen" }, 503);
+      const result = await createRoom(env, String(body.gameId ?? ""), null, body.token);
+      if (!result.ok) return json({ error: result.error }, result.status);
+      return json({ code: result.code, gameId: result.gameId, path: result.path }, 201);
     }
 
     // GET /api/rooms/<CODE> → Kurzinfo (z. B. beim Beitreten per Code)

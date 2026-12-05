@@ -9,18 +9,24 @@ Sprache im Code-Kommentar und in der UI: **Deutsch**.
 Ein einziger **Cloudflare Worker** liefert das statische Frontend (Workers Static Assets)
 und die API aus; jeder Spielraum ist ein **Durable Object** (`GameRoom`, SQLite-backed),
 das über **WebSockets (Hibernation API)** mit den Browsern spricht und den kompletten
-Spielzustand allein auf dem Server hält.
+Spielzustand allein auf dem Server hält. Konten, Freunde, Gruppen und Online-Status liegen
+in EINEM weiteren Durable Object (`Directory`, SQLite-Tabellen), das eingeloggten Browsern
+über einen zweiten WebSocket (`/ws/hub`) Änderungen und Einladungen live schickt.
 
 ```
 Browser (Vanilla TS)                  Cloudflare Worker (src/index.ts)
- ├─ GET  /, /spiel/<id>/<CODE> ──────▶ Static Assets (public/, SPA-Fallback → index.html)
+ ├─ GET  /, /spiel/…, /gruppe/… ─────▶ Static Assets (public/, SPA-Fallback → index.html)
  ├─ GET  /api/games ─────────────────▶ Liste aus games/registry.ts
- ├─ POST /api/rooms {gameId} ────────▶ Code würfeln → GameRoom.create() (RPC)
+ ├─ POST /api/rooms {gameId,token} ──▶ Code würfeln → GameRoom.create() (RPC)
  ├─ GET  /api/rooms/<CODE> ──────────▶ GameRoom.info() (RPC)
- └─ WS   /ws/<CODE>?token&name ──────▶ GameRoom.fetch() → acceptWebSocket()
-                                         └─ Durable Object (ein Objekt pro Raumcode)
-                                            ├─ Raumzustand + Spielzustand (Storage)
-                                            └─ ruft die Spiel-Logik aus games/<id>/server.ts
+ ├─ WS   /ws/<CODE>?token&name ──────▶ GameRoom.fetch() → acceptWebSocket()
+ │                                       └─ Durable Object (ein Objekt pro Raumcode)
+ │                                          ├─ Raumzustand + Spielzustand (Storage)
+ │                                          └─ ruft die Spiel-Logik aus games/<id>/server.ts
+ ├─ /api/auth/*, /api/me, /api/friends/*,
+ │  /api/groups*, /api/invite ────────▶ Directory.fetch() (ein Objekt: "global")
+ └─ WS   /ws/hub (Login-Cookie) ─────▶ Directory: Online-Status, HubState-Push, Einladungen
+                                          └─ legt für Gruppenspiele selbst Räume an (src/rooms.ts)
 ```
 
 ### Wichtige Prinzipien
@@ -42,18 +48,51 @@ Browser (Vanilla TS)                  Cloudflare Worker (src/index.ts)
    Der Zustand muss per structured clone speicherbar sein (plain Objects/Arrays/Zahlen/Strings,
    keine Klassen, keine `Map`/`Set` mit Methoden-Erwartung, keine Funktionen).
 
+### Konten, Freunde, Gruppen (`src/directory.ts`, `shared/account.ts`)
+
+- **Konten sind optional.** Spielen per Link/QR-Code/Raumcode geht weiter als Gast.
+  Freunde, Online-Status, Einladungen und Gruppen gibt es nur mit Konto.
+- **Login:** Benutzername (klein, eindeutig) + Passwort. Passwort-Hash: PBKDF2-SHA256 mit
+  Salt; Iterationen stehen im Hash (`pbkdf2$<iter>$<salt>$<hash>`) und sind wegen der
+  CPU-Grenze des kostenlosen Plans moderat (`PBKDF2_ITERATIONS`). Kein E-Mail/Reset.
+  Fehlversuche werden pro Benutzername gebremst (10 Versuche / 15 min).
+- **Session:** Cookie `sid` (HttpOnly, Secure, SameSite=Lax, 30 Tage, gleitend verlängert);
+  in der DB liegt nur der SHA-256-Hash des Tokens.
+- **CSRF / WebSocket-Hijacking:** Schreibende Anfragen und `/ws/hub` werden abgelehnt,
+  wenn ein `Origin`-Header da ist, der nicht zur eigenen Seite passt.
+- **Hub-Push:** Nach jeder Änderung bekommt jeder betroffene Online-Nutzer seinen kompletten
+  `HubState` (Freunde mit online/offline, Anfragen, Gruppen mit Mitgliedern + aktuellem
+  Spiel). Dazu Ereignisse `invite` und `groupGame` (→ Popup bzw. Auto-Beitritt).
+  Online = mindestens ein offener Hub-WebSocket (Tag = User-ID).
+- **Wer darf wen sehen/einladen:** nur Freunde und Mitglieder gemeinsamer Gruppen.
+  Gruppenmitglieder hinzufügen darf jedes Mitglied – aber nur eigene Freunde.
+  Entfernen darf nur der Ersteller; verlässt er die Gruppe, übernimmt das älteste Mitglied.
+- **Gruppenspiel:** `POST /api/groups/<id>/play` legt einen Raum mit `groupId` an,
+  merkt ihn als `currentGame` der Gruppe und pusht `groupGame` an alle Mitglieder.
+  Wer gerade auf `/gruppe/<id>` ist, wird automatisch in den Raum geholt; alle anderen
+  bekommen ein Popup. Nach dem Spiel führt „Zurück zur Gruppe“ wieder hin.
+- **Host-Reservierung:** Beim Erstellen eines Raums schickt der Browser sein Raum-Token
+  mit (`token`). Wer mit diesem Token beitritt, wird Host – auch wenn andere (z. B. per
+  Gruppen-Push) schneller im Raum waren.
+- **Schema-Änderungen:** in `Directory.migrate()` einen neuen Block `if (version < N)`
+  anhängen; bestehende Blöcke nie ändern.
+- Ein einziges Directory-Objekt reicht für einen Freundeskreis-Maßstab locker. Sollte es je
+  eng werden: Presence/Hub pro Nutzer auslagern – das HTTP-Interface bleibt gleich.
+
 ### Raum-Lebenszyklus
 
 `lobby` → (Host drückt Start, genug Spieler) → `playing` → (`getResult` ≠ null) → `finished`
 → (Host: „Nochmal spielen“) → `lobby`
 
 - Beitreten nur in `lobby` und solange `players < maxPlayers`. Danach nur Reconnect.
-- Erster Spieler ist Host; verlässt er die Lobby, wird der nächste Host.
+- Host ist, wer den Raum erstellt hat (Token-Reservierung), sonst der erste Spieler;
+  verlässt der Host die Lobby, wird der nächste Host.
+- Räume aus einer Gruppe tragen `groupId` (im Snapshot) → Button „Zurück zur Gruppe“.
 - Host kann in der Lobby Spieler entfernen (`kick`).
 - Räume ohne Aktivität werden nach 6 h per Alarm gelöscht (`IDLE_TTL_MS` in `src/room.ts`).
 - Raumcodes: 4 Zeichen aus `CODE_ALPHABET` (ohne 0/O/1/I/L).
 
-### Reconnect (Client, `client/connection.ts`)
+### Reconnect (Client, `client/socket.ts` – für Raum UND Hub)
 
 - Heartbeat alle 15 s, Timeout 10 s → Verbindung gilt als tot → Reconnect mit Backoff
   (0,3 s … max. 5 s). Bei `online`/Tab-wieder-sichtbar: sofort prüfen bzw. neu verbinden.
@@ -65,9 +104,12 @@ Browser (Vanilla TS)                  Cloudflare Worker (src/index.ts)
 src/                    Worker (Server)
   index.ts              Einstieg: Routing für /api/* und /ws/*, Rest → Assets
   room.ts               Durable Object GameRoom (Räume, Spieler, WebSockets, Spielablauf)
+  directory.ts          Durable Object Directory (Konten, Sessions, Freunde, Gruppen, Hub)
+  rooms.ts              Raum anlegen (Code würfeln) – von index.ts und directory.ts genutzt
   env.ts                Typen der Bindings (muss zu wrangler.jsonc passen)
 shared/
-  protocol.ts           Nachrichten-Typen Client↔Server, Close-Codes, Raumcode-Regeln
+  protocol.ts           Nachrichten-Typen Client↔Server (Räume), Close-Codes, Raumcode-Regeln
+  account.ts            Typen + Regeln für Konten/Freunde/Gruppen (HubState, HubMessage)
 games/
   types.ts              ★ SERVER-INTERFACE GameDefinition (jedes Spiel implementiert es)
   client-types.ts       ★ CLIENT-INTERFACE GameUIFactory (jede Spiel-UI implementiert es)
@@ -77,11 +119,19 @@ games/
     client.ts           UI im Browser
   <id>/                 weitere Spiele, gleicher Aufbau
 client/                 Frontend (Vanilla TypeScript, wird mit esbuild gebündelt)
-  main.ts               Router (/ und /spiel/<id>/<CODE>)
-  views/home.ts         Startseite: Name, Code-Eingabe, Spiel-Kacheln
-  views/room.ts         Raum: Name → Verbinden → Wartebereich → Spiel-UI → Ergebnis
-  views/name-form.ts    Namensformular
-  connection.ts         WebSocket mit Heartbeat + Reconnect
+  main.ts               Router: /, /spiel/<id>/<CODE>, /gruppe/<id>, /freunde, /konto
+  session.ts            Login-Zustand, Hub-WebSocket, Einladungs-Popups (onSession abonnieren)
+  views/topbar.ts       Kopfzeile mit Konto-Knopf (zeigt offene Anfragen)
+  views/home.ts         Startseite: Gruppen, Freunde, Code-Eingabe, Spiel-Kacheln
+  views/room.ts         Raum: Name → Verbinden → Wartebereich (Link, QR, Freunde einladen)
+                        → Spiel-UI → Ergebnis („Nochmal“ / „Zurück zur Gruppe“)
+  views/group.ts        Gruppe: Spiel für alle starten, Mitglieder, Freunde hinzufügen
+  views/friends.ts      Freunde: hinzufügen, Anfragen, Liste mit Online-Status
+  views/account.ts      Anmelden / Registrieren / Profil
+  views/name-form.ts    Namensformular (Gäste)
+  socket.ts             ReconnectingSocket: Heartbeat + Reconnect (Raum und Hub)
+  connection.ts         Raum-Verbindung auf Basis von socket.ts
+  qr.ts                 QR-Code als SVG (Bibliothek `uqr`, wird erst bei Bedarf geladen)
   game-loader.ts        lädt games/<id>/client.ts automatisch (esbuild Glob-Import)
   dom.ts                Helfer: h(), replace(), toast(), modal(), injectStyle()
   storage.ts            localStorage: Name + geheimes Token
@@ -117,6 +167,10 @@ lädt die UI per `import(\`../games/${id}/client.ts\`)`. Ein `client.ts` darf au
 - Rückmeldungen per `api.toast()`; Fehler vom Server erscheinen automatisch als Toast.
 - UI-Texte auf Deutsch, kurz, du-Form.
 - Kein Framework, keine schweren Libraries. Neue npm-Abhängigkeiten nur nach Rückfrage.
+  (Aktuell im Frontend: nur `uqr` für QR-Codes, lazy geladen.)
+- Seiten, die Login-Daten anzeigen, abonnieren `onSession()` und geben die Abmelde-Funktion
+  in ihrem Cleanup zurück; den aktuellen Stand immer über `getSession()`/`sessionReady()` holen.
+- Was die Spiel-UI NICHT machen muss: Login, Freunde, Einladen, Gruppe – das macht der Rahmen.
 
 ## Das Spiel-Interface
 
@@ -216,3 +270,6 @@ das Frontend vorher selbst bauen.
 - Ändert sich die Form des gespeicherten `RoomState`, an bestehende Räume denken
   (Default-Werte beim Laden setzen) – Räume leben bis zu 6 h.
 - Durable Objects: kostenloser Plan nur mit SQLite-backed Klassen (`new_sqlite_classes`).
+- Neue Directory-Endpunkte: Pfad in `DIRECTORY_PATHS` (src/index.ts) aufnehmen, in
+  `Directory.fetch` routen, Rechte prüfen (Freund? Mitglied?), danach `notify(...)` für alle
+  Betroffenen aufrufen, damit deren `HubState` live aktualisiert wird.

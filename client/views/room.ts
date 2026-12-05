@@ -1,38 +1,34 @@
 /**
  * Raum-Seite /spiel/<id>/<CODE>:
- * Name abfragen → verbinden → Wartebereich → Spiel-UI → Ergebnis.
+ * Name abfragen (nur Gäste) → verbinden → Wartebereich (Link, QR-Code, Freunde einladen)
+ * → Spiel-UI → Ergebnis (→ „Nochmal“ oder „Zurück zur Gruppe“).
  */
 import type { GameUI } from "../../games/client-types";
 import { CloseCode, isValidCode, type PublicPlayer, type RoomSnapshot } from "../../shared/protocol";
+import type { Contact } from "../../shared/account";
+import { post } from "../api";
 import { RoomConnection, type ConnectionStatus } from "../connection";
 import { h, replace, toast } from "../dom";
 import { loadGameUI } from "../game-loader";
 import { navigate } from "../main";
+import { qrSvg } from "../qr";
+import { getSession, onSession, sessionReady } from "../session";
 import { getName, getToken } from "../storage";
 import { nameForm } from "./name-form";
+import { topbar } from "./topbar";
 
 export function renderRoom(root: HTMLElement, gameId: string, code: string): () => void {
-  const title = h("span", { class: "topbar-title" }, "Raum");
-  const codeChip = h("span", { class: "chip chip-code", "aria-label": "Raumcode" }, code);
+  const bar = topbar({ back: "/", title: "Raum" });
+  const title = bar.title;
+  bar.extra.append(h("span", { class: "chip chip-code", "aria-label": "Raumcode" }, code));
   const banner = h("div", { class: "banner", hidden: true, role: "status" });
   const main = h("main", { class: "page stack-lg" });
 
-  replace(
-    root,
-    h(
-      "header",
-      { class: "topbar" },
-      h("a", { class: "icon-btn", href: "/", "data-link": true, "aria-label": "Zur Startseite" }, "←"),
-      title,
-      codeChip,
-    ),
-    banner,
-    main,
-  );
+  replace(root, bar.el, banner, main);
 
   if (!isValidCode(code)) {
     showMessage(main, "Ungültiger Raumcode", `„${code}“ ist kein gültiger Code.`);
-    return () => {};
+    return () => bar.dispose();
   }
 
   let conn: RoomConnection | null = null;
@@ -40,6 +36,9 @@ export function renderRoom(root: HTMLElement, gameId: string, code: string): () 
 
   // Bereiche der Seite (werden bei jedem Snapshot aktualisiert)
   const shareCard = h("section", { class: "card stack share" });
+  const inviteCard = h("section", { class: "card stack", hidden: true });
+  const invited = new Set<string>();
+  let sharedUrl = "";
   const playersCard = h("section", { class: "card stack" });
   const actions = h("div", { class: "stack" });
   const gameRoot = h("section", { class: "game-root" });
@@ -54,7 +53,7 @@ export function renderRoom(root: HTMLElement, gameId: string, code: string): () 
     conn = new RoomConnection(code, getToken(), name, {
       onSnapshot: (snap) => {
         if (disposed) return;
-        if (!latest) replace(main, shareCard, resultCard, gameRoot, playersCard, actions);
+        if (!latest) replace(main, shareCard, resultCard, gameRoot, playersCard, inviteCard, actions);
         latest = snap;
         if (snap.game.id !== gameId) history.replaceState(null, "", `/spiel/${snap.game.id}/${snap.code}`);
         render(snap);
@@ -71,15 +70,21 @@ export function renderRoom(root: HTMLElement, gameId: string, code: string): () 
           [CloseCode.KICKED]: "Du wurdest vom Host entfernt.",
           [CloseCode.LEFT]: "Du hast den Raum verlassen.",
         };
-        if (closeCode === CloseCode.LEFT) return navigate("/");
+        if (closeCode === CloseCode.LEFT) return navigate(latest?.groupId ? `/gruppe/${latest.groupId}` : "/");
         showMessage(main, "Verbindung beendet", msgs[closeCode] ?? reason ?? "Unbekannter Fehler");
       },
     });
   };
 
-  const name = getName();
-  if (name) start(name);
-  else replace(main, nameForm(start, "Beitreten"));
+  // Eingeloggt → Anzeigename aus dem Konto; Gast → Name abfragen (falls noch keiner gespeichert)
+  replace(main, h("p", { class: "muted center" }, "Lade…"));
+  sessionReady().then((s) => {
+    if (disposed) return;
+    const name = s.user?.displayName ?? getName();
+    if (name) start(name);
+    else replace(main, nameForm(start, "Beitreten"));
+  });
+  const offSession = onSession(() => latest && renderInvites(latest));
 
   // ------------------------------------------------------------ Rendering
 
@@ -97,6 +102,7 @@ export function renderRoom(root: HTMLElement, gameId: string, code: string): () 
     title.textContent = `${snap.game.icon} ${snap.game.name}`;
     document.title = `${snap.game.name} · ${snap.code}`;
 
+    if (bar.backLink) bar.backLink.href = snap.groupId ? `/gruppe/${snap.groupId}` : "/";
     const inLobby = snap.phase === "lobby";
     shareCard.hidden = !inLobby;
     actions.hidden = !inLobby;
@@ -104,6 +110,7 @@ export function renderRoom(root: HTMLElement, gameId: string, code: string): () 
       renderShare(snap);
       renderLobbyActions(snap, isHost);
     }
+    renderInvites(snap);
     renderPlayers(snap, isHost);
     renderResult(snap, isHost);
 
@@ -135,12 +142,96 @@ export function renderRoom(root: HTMLElement, gameId: string, code: string): () 
         prompt("Link kopieren:", url);
       }
     };
+    if (sharedUrl === url) return; // QR-Code nicht bei jedem Update neu erzeugen
+    sharedUrl = url;
+    const copy = async () => {
+      try {
+        await navigator.clipboard.writeText(url);
+        toast("Link kopiert");
+      } catch {
+        prompt("Link kopieren:", url);
+      }
+    };
+    const qr = h("div", { class: "qr", role: "img", "aria-label": "QR-Code zum Beitreten" });
+    qrSvg(url)
+      .then((svg) => (qr.innerHTML = svg))
+      .catch(() => qr.remove());
     replace(
       shareCard,
       h("p", { class: "label" }, "Raumcode"),
       h("p", { class: "big-code" }, snap.code),
-      h("button", { class: "btn btn-primary", type: "button", onclick: share }, "🔗 Einladungslink teilen"),
+      qr,
+      h("p", { class: "muted small" }, "Freund scannt den QR-Code mit der Handy-Kamera – fertig."),
+      h(
+        "div",
+        { class: "btn-row" },
+        h("button", { class: "btn btn-primary", type: "button", onclick: share }, "🔗 Link teilen"),
+        h("button", { class: "btn", type: "button", onclick: copy }, "Kopieren"),
+      ),
       h("p", { class: "muted small break" }, url),
+    );
+  }
+
+  /** Eingeloggt + Wartebereich: Freunde und Gruppenmitglieder mit einem Tipp einladen. */
+  function renderInvites(snap: RoomSnapshot) {
+    const s = getSession();
+    inviteCard.hidden = snap.phase !== "lobby" || !s.state;
+    if (inviteCard.hidden || !s.state) return;
+    const contacts = new Map<string, Contact>();
+    for (const f of s.state.friends) contacts.set(f.id, f);
+    for (const g of s.state.groups) for (const m of g.members) if (m.id !== s.state.me.id) contacts.set(m.id, m);
+    const list = [...contacts.values()].sort(
+      (a, b) => Number(b.online) - Number(a.online) || a.displayName.localeCompare(b.displayName),
+    );
+    // Räume kennen nur Namen, keine Konten → wer mit gleichem Namen drin ist, gilt als „im Raum“
+    const inRoom = new Set(snap.players.map((p) => p.name));
+    const invite = async (c: Contact, btn: HTMLButtonElement) => {
+      btn.disabled = true;
+      try {
+        await post("/api/invite", { userId: c.id, code: snap.code });
+        invited.add(c.id);
+        btn.textContent = "Eingeladen ✓";
+        toast(`${c.displayName} wurde eingeladen`);
+      } catch (e) {
+        btn.disabled = false;
+        toast((e as Error).message);
+      }
+    };
+    replace(
+      inviteCard,
+      h("h2", { class: "h2" }, "Freunde einladen"),
+      list.length
+        ? list.map((c) => {
+            const btn: HTMLButtonElement = h(
+              "button",
+              {
+                class: "btn btn-small",
+                type: "button",
+                disabled: !c.online || invited.has(c.id) || inRoom.has(c.displayName),
+                onclick: () => invite(c, btn),
+              },
+              inRoom.has(c.displayName)
+                ? "im Raum"
+                : invited.has(c.id)
+                  ? "Eingeladen ✓"
+                  : c.online
+                    ? "Einladen"
+                    : "offline",
+            );
+            return h(
+              "div",
+              { class: "player" },
+              h("span", { class: `dot ${c.online ? "on" : "off"}` }),
+              h("span", { class: "player-name" }, c.displayName),
+              btn,
+            );
+          })
+        : h(
+            "p",
+            { class: "muted small" },
+            "Noch keine Freunde. ",
+            h("a", { href: "/freunde", "data-link": true }, "Freunde hinzufügen"),
+          ),
     );
   }
 
@@ -218,6 +309,9 @@ export function renderRoom(root: HTMLElement, gameId: string, code: string): () 
             "Nochmal spielen",
           )
         : h("p", { class: "muted small" }, "Der Host kann eine neue Runde starten."),
+      snap.groupId
+        ? h("a", { class: "btn", href: `/gruppe/${snap.groupId}`, "data-link": true }, "👥 Zurück zur Gruppe")
+        : null,
       h("a", { class: "btn btn-ghost", href: "/", "data-link": true }, "Zur Startseite"),
     );
   }
@@ -259,6 +353,8 @@ export function renderRoom(root: HTMLElement, gameId: string, code: string): () 
     disposed = true;
     destroyUI();
     conn?.close();
+    offSession();
+    bar.dispose();
   };
 }
 

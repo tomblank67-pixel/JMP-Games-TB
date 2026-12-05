@@ -1,13 +1,17 @@
 /**
  * Frontend-Einstieg: einfacher Router über die History-API.
- *   /                      → Startseite (Spiele-Kacheln)
+ *   /                      → Startseite (Gruppen, Freunde, Spiel-Kacheln)
  *   /spiel/<id>/<CODE>     → Raum (Wartebereich + Spiel)
+ *   /gruppe/<id>           → Gruppe
+ *   /freunde               → Freunde
+ *   /konto                 → Anmelden / Registrieren / Profil
  */
+import { sessionReady } from "./session";
+import { renderAccount } from "./views/account";
+import { renderFriends } from "./views/friends";
+import { renderGroup } from "./views/group";
 import { renderHome } from "./views/home";
 import { renderRoom } from "./views/room";
-
-/** Eine View rendert in `root` und liefert optional eine Aufräum-Funktion. */
-export type View = (root: HTMLElement) => (() => void) | void;
 
 const app = document.getElementById("app")!;
 let cleanup: (() => void) | void;
@@ -17,9 +21,16 @@ function route(): void {
   cleanup = undefined;
   app.replaceChildren();
   window.scrollTo(0, 0);
+  document.title = "JMP Games";
   const parts = location.pathname.split("/").filter(Boolean).map(decodeURIComponent);
   if (parts[0] === "spiel" && parts.length === 3) {
     cleanup = renderRoom(app, parts[1], parts[2].toUpperCase());
+  } else if (parts[0] === "gruppe" && parts.length === 2) {
+    cleanup = renderGroup(app, parts[1]);
+  } else if (parts[0] === "freunde" && parts.length === 1) {
+    cleanup = renderFriends(app);
+  } else if (parts[0] === "konto" && parts.length === 1) {
+    cleanup = renderAccount(app);
   } else {
     if (location.pathname !== "/") history.replaceState(null, "", "/");
     cleanup = renderHome(app);
@@ -41,4 +52,7 @@ document.addEventListener("click", (e) => {
   navigate(a.getAttribute("href") ?? "/");
 });
 window.addEventListener("popstate", route);
+
+// Login-Status laden (verbindet bei Bedarf den Hub), dann Seite zeichnen
+sessionReady();
 route();

@@ -21,6 +21,8 @@ export interface PublicPlayer {
 export interface RoomSnapshot {
   code: string;
   game: GameMeta;
+  /** Gehört der Raum zu einer Gruppe? Dann gibt es „Zurück zur Gruppe“. */
+  groupId: string | null;
   phase: RoomPhase;
   /** Deine eigene öffentliche Spieler-ID */
   you: string;

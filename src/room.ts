@@ -31,6 +31,10 @@ interface StoredPlayer extends Player {
 interface RoomState {
   code: string;
   gameId: string;
+  /** Raum wurde aus einer Gruppe heraus gestartet */
+  groupId?: string | null;
+  /** Token des Erstellers: wird Host, auch wenn andere vor ihm ankommen */
+  hostToken?: string | null;
   createdAt: number;
   lastActivity: number;
   phase: RoomPhase;
@@ -69,12 +73,19 @@ export class GameRoom extends DurableObject<Env> {
   // ---------------------------------------------------------------- RPC (vom Worker)
 
   /** Raum anlegen. Liefert false, wenn der Code schon vergeben ist. */
-  async create(code: string, gameId: string): Promise<boolean> {
+  async create(
+    code: string,
+    gameId: string,
+    groupId: string | null = null,
+    hostToken: string | null = null,
+  ): Promise<boolean> {
     if (this.room) return false;
     const now = Date.now();
     this.room = {
       code,
       gameId,
+      groupId,
+      hostToken,
       createdAt: now,
       lastActivity: now,
       phase: "lobby",
@@ -139,12 +150,13 @@ export class GameRoom extends DurableObject<Env> {
         }
       }
       if (name && name !== player.name) player.name = name;
+      if (token === room.hostToken && room.phase === "lobby") room.hostId = player.id;
     } else {
       if (room.phase !== "lobby") return reject(CloseCode.ALREADY_STARTED, "Das Spiel läuft bereits");
       if (room.players.length >= game.meta.maxPlayers) return reject(CloseCode.ROOM_FULL, "Der Raum ist voll");
       player = { id: `p${room.nextPlayerNum++}`, name, seat: room.players.length, token };
       room.players.push(player);
-      if (!room.hostId) room.hostId = player.id;
+      if (!room.hostId || token === room.hostToken) room.hostId = player.id;
     }
 
     // Hibernation API: acceptWebSocket statt server.accept(). Tag = Spieler-ID.
@@ -328,6 +340,7 @@ export class GameRoom extends DurableObject<Env> {
     return {
       code: room.code,
       game: game.meta,
+      groupId: room.groupId ?? null,
       phase: room.phase,
       you: playerId,
       hostId: room.hostId,

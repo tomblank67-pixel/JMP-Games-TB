@@ -61,6 +61,7 @@ export function renderRoom(root: HTMLElement, gameId: string, code: string): () 
         render(snap);
       },
       onError: (msg) => toast(msg),
+      onRelay: (from, data) => ui?.relay?.(from, data),
       onStatus: (s) => setStatus(s),
       onFatal: (closeCode, reason) => {
         destroyUI();
@@ -321,7 +322,7 @@ export function renderRoom(root: HTMLElement, gameId: string, code: string): () 
     celebrated = roundKey;
     replace(
       resultCard,
-      h("p", { class: "result-title" }, iWon ? "🏆 Gewonnen!" : names.length ? "Spiel vorbei" : "Unentschieden"),
+      h("p", { class: "result-title" }, iWon ? "🏆 Gewonnen!" : names.length || snap.result.message ? "Spiel vorbei" : "Unentschieden"),
       snap.result.message ? h("p", null, snap.result.message) : null,
       names.length && !iWon ? h("p", { class: "muted" }, `Gewinner: ${names.join(", ")}`) : null,
       isHost
@@ -352,6 +353,7 @@ export function renderRoom(root: HTMLElement, gameId: string, code: string): () 
         gameRoot.replaceChildren();
         ui = factory(gameRoot, {
           sendMove: (move) => conn?.send({ type: "move", move }),
+          relay: (data, to) => conn?.relay(data, to),
           toast,
           assetUrl: (key) => `/api/rooms/${encodeURIComponent(snap.code)}/asset/${encodeURIComponent(key)}`,
         });

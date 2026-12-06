@@ -13,6 +13,7 @@ import vorlage from "./_vorlage/server";
 import krater from "./krater/server";
 import schiffe from "./schiffe/server";
 import tom from "./tom/server";
+import pong from "./pong/server";
 import quoridor from "./quoridor/server";
 
 export const GAMES: AnyGame[] = [
@@ -20,6 +21,7 @@ export const GAMES: AnyGame[] = [
   krater,
   schiffe,
   tom,
+  pong,
   quoridor,
   // weitere Spiele hier eintragen
 ];

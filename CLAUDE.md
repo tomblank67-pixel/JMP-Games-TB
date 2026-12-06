@@ -122,9 +122,17 @@ games/
     server.ts           Regeln, Zustand, Züge, Sicht pro Spieler, Spielende
     client.ts           UI im Browser
   krater/               „Kraterkrawall“: Panzer-Artillerie (Canvas, Zug-Timer, Animation)
-    logic.ts            reine Physik (Gelände, Waffen, Flugbahnen) – Server UND Client
-    client-render.ts    Canvas: Kamera, Landschaft, Panzer, Effekte, Schuss-Animation
+                        Vorbereitung im Spiel (Phase "prep": Modus/Teams, Übung, Karte, Zugzeit,
+                        Bots, Aussehen; per carryOver gemerkt); Startset klein, Rest aus Kisten
+    logic.ts            reine Physik (Karten, Waffen, Flugbahnen, Fahren an Wänden, Bot-Zielsuche)
+                        – Server UND Client
+    rules.ts            Tabellen: Hüte, Fähnchen, Farben, Bot-Stufen, Zugzeiten
+    bot.ts              Computer-Gegner (nur Server, über nextDeadline/onTimeout)
+    client-render.ts    Canvas: Kamera, Landschaft, Panzer (+Hut/Fahne), Kisten, Effekte,
+                        Schuss-Animation mit Zeitlupe bei K.O.
     client-sound.ts     Soundeffekte (Web Audio, abschaltbar)
+                        Fahren: Client fährt lokal vorweg (flüssig) und schickt laufend die
+                        Ziel-x; der Server prüft Weglänge gegen Treibstoff
   <id>/                 weitere Spiele, gleicher Aufbau
                         (optional: rules.ts = reine, von Server UND UI genutzte Regel-Helfer;
                          client-*.ts = weitere Browser-Dateien, z. B. client-sound.ts)

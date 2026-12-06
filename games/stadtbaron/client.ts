@@ -64,8 +64,8 @@ export default defineClient<View, Move>((root, api) => {
 
   const barMain = h("div", { class: k("bar-main") });
   const barSub = h("div", { class: k("bar-sub") });
-  const soundBtn = h("button", { class: "icon-btn small", type: "button", "aria-label": "Ton an/aus" });
-  const cubeBtn = h("button", { class: "icon-btn small", type: "button", "aria-label": "3D-Ansicht an/aus", title: "3D-Ansicht" }, "🧊");
+  const soundBtn = h("button", { class: "icon-btn", type: "button", "aria-label": "Ton an/aus" });
+  const cubeBtn = h("button", { class: "icon-btn", type: "button", "aria-label": "3D-Ansicht an/aus", title: "3D-Ansicht" }, "🧊");
   const paintToggles = () => {
     soundBtn.textContent = sfx.enabled ? "🔊" : "🔇";
     cubeBtn.classList.toggle("off", !threeD);

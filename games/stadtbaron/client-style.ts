@@ -39,7 +39,7 @@ const CSS = `
 .§bar-text { flex: 1; min-width: 0; line-height: 1.2; }
 .§bar-main { font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .§bar-sub { font-size: .8rem; color: var(--muted); }
-.§bar .icon-btn { flex: none; font-size: 1.15rem; }
+.§bar .icon-btn { flex: none; font-size: 1.2rem; }
 .§bar .icon-btn.off { opacity: .45; }
 
 /* ---------- Brett ---------- */
@@ -62,7 +62,7 @@ const CSS = `
   position: relative; display: flex; min-width: 0; min-height: 0;
   background: var(--surface); border-radius: 0.7cqw;
   box-shadow: inset 0 0 0 0.12cqw var(--§line);
-  cursor: pointer; transform-style: preserve-3d;
+  cursor: pointer; transform-style: preserve-3d; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
   transition: background-color .3s;
 }
 .§cell.owned { background: color-mix(in srgb, var(--owner) 14%, var(--surface)); }
@@ -285,6 +285,7 @@ const CSS = `
 .§act-sub { font-size: .88rem; color: var(--muted); }
 .§btns { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
 .§btns > .wide { grid-column: 1 / -1; }
+.§btns > .btn { padding-inline: var(--space-2); white-space: nowrap; }
 .§roll { font-size: 1.2rem; min-height: 60px; }
 .§roll:not(:disabled) { animation: §pulse 1.8s ease-in-out infinite; }
 .§timer { position: absolute; left: 0; bottom: 0; height: 4px; width: 100%; background: var(--warning); transform-origin: left; transition: transform .25s linear; }
@@ -298,7 +299,7 @@ const CSS = `
 .§offer .label { font-size: .72rem; }
 
 /* ---------- Spieler ---------- */
-.§players { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 165px), 1fr)); gap: var(--space-2); }
+.§players { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 138px), 1fr)); gap: var(--space-2); }
 .§pl {
   position: relative; padding: var(--space-3); border-radius: var(--radius-lg);
   background: var(--glass); border: 1px solid var(--glass-border); box-shadow: var(--shadow);
@@ -312,7 +313,7 @@ const CSS = `
 .§pl-tok { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-size: 1.15rem; background: var(--surface); box-shadow: 0 0 0 2.5px var(--seat); }
 .§pl-name { flex: 1; min-width: 0; font-weight: 800; font-size: .92rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.15; }
 .§pl-name small { display: block; font-weight: 600; font-size: .72rem; color: var(--muted); }
-.§pl-cash { font-weight: 900; font-size: 1.25rem; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.§pl-cash { font-weight: 900; font-size: 1.15rem; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
 .§pl-cash.up { animation: §flashUp .8s ease; }
 .§pl-cash.down { animation: §flashDown .8s ease; }
 .§float {
@@ -320,17 +321,18 @@ const CSS = `
   animation: §float 1.4s ease-out forwards;
 }
 .§float.up { color: var(--success); } .§float.down { color: var(--danger); }
-.§deeds { display: flex; flex-wrap: wrap; gap: 3px; min-height: 18px; }
+.§deeds { display: flex; flex-wrap: wrap; gap: 6px; min-height: 30px; }
 .§deed-chip {
-  position: relative; width: 16px; height: 20px; border-radius: 3px; border: 0; padding: 0; cursor: pointer;
-  background: var(--band); box-shadow: inset 0 -5px 0 color-mix(in srgb, var(--surface) 75%, transparent);
+  position: relative; width: 22px; height: 30px; border-radius: 4px; border: 0; padding: 0; cursor: pointer;
+  background: var(--band); box-shadow: inset 0 -7px 0 color-mix(in srgb, var(--surface) 75%, transparent);
 }
+.§deed-chip::before { content: ""; position: absolute; inset: -9px -3px; } /* größere Tipp-Fläche */
 .§deed-chip.mortgaged { opacity: .4; }
-.§deed-chip[data-h]::after { content: attr(data-h); position: absolute; inset: 0; font-size: 9px; font-weight: 900; color: var(--text); display: grid; place-items: end center; }
+.§deed-chip[data-h]::after { content: attr(data-h); position: absolute; inset: 0; font-size: 11px; font-weight: 900; color: var(--text); display: grid; place-items: end center; }
 .§deed-gap { width: 4px; }
 .§pl-tags { display: flex; gap: 4px; flex-wrap: wrap; font-size: .75rem; }
 .§pl-tags .badge { font-size: .7rem; }
-.§pl-act { font-size: .8rem; min-height: 36px; }
+.§pl-act { font-size: .85rem; min-height: var(--tap); }
 
 /* ---------- Besitzrechtskarte ---------- */
 .§deedcard { border-radius: var(--radius-lg); overflow: hidden; background: var(--surface); border: 2px solid var(--border); box-shadow: var(--shadow); }
@@ -352,10 +354,10 @@ const CSS = `
 .§manage-row i { align-self: stretch; border-radius: 4px; background: var(--band); }
 .§manage-row .small { display: block; }
 .§manage-btns { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
-.§manage-btns .btn { min-height: 40px; padding: 0 8px; font-size: .82rem; white-space: nowrap; }
+.§manage-btns .btn { min-height: var(--tap); padding: 0 8px; font-size: .82rem; white-space: nowrap; }
 .§pick { display: flex; flex-wrap: wrap; gap: 6px; }
 .§pick button {
-  min-height: 40px; padding: 4px 10px 4px 6px; border-radius: 999px; border: 1px solid var(--border);
+  min-height: var(--tap); padding: 4px 12px 4px 8px; border-radius: 999px; border: 1px solid var(--border);
   background: var(--surface); color: var(--text); font: inherit; font-size: .85rem; font-weight: 600; cursor: pointer;
   display: inline-flex; align-items: center; gap: 6px;
 }
@@ -372,13 +374,13 @@ const CSS = `
 .§seat { display: grid; grid-template-columns: auto 1fr auto; gap: var(--space-2); align-items: center; padding: var(--space-2); border-radius: var(--radius); background: var(--surface-2); }
 .§seat-tok { width: 48px; height: 48px; border-radius: 50%; border: 0; font-size: 1.6rem; background: var(--surface); box-shadow: 0 0 0 3px var(--seat); cursor: pointer; }
 .§seat-tok:disabled { cursor: default; }
-.§seat .input { min-height: 40px; padding: 4px 10px; }
+.§seat .input { min-height: var(--tap); padding: 4px 10px; }
 .§tokpick { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; }
 .§tokpick button { width: 48px; height: 48px; border-radius: 50%; border: 1px solid var(--border); background: var(--surface); font-size: 1.5rem; cursor: pointer; }
 .§tokpick button.on { box-shadow: 0 0 0 3px var(--accent); }
 .§tokpick button:disabled { opacity: .3; }
 .§opt { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 48px; }
-.§opt select { min-height: 40px; font-size: 16px; border-radius: var(--radius); border: 1px solid var(--border); background: var(--surface); color: var(--text); padding: 0 8px; }
+.§opt select { min-height: var(--tap); font-size: 16px; border-radius: var(--radius); border: 1px solid var(--border); background: var(--surface); color: var(--text); padding: 0 8px; }
 .§switch { position: relative; width: 52px; height: 30px; flex: none; border-radius: 99px; border: 0; background: var(--border); cursor: pointer; transition: background .2s; }
 .§switch::after { content: ""; position: absolute; left: 3px; top: 3px; width: 24px; height: 24px; border-radius: 50%; background: var(--surface); box-shadow: var(--shadow); transition: transform .2s; }
 .§switch.on { background: var(--success); }

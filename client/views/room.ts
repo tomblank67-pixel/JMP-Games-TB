@@ -8,7 +8,7 @@ import { CloseCode, isValidCode, type PublicPlayer, type RoomSnapshot } from "..
 import type { Contact } from "../../shared/account";
 import { post } from "../api";
 import { RoomConnection, type ConnectionStatus } from "../connection";
-import { h, replace, toast } from "../dom";
+import { confetti, h, replace, toast } from "../dom";
 import { loadGameUI } from "../game-loader";
 import { navigate } from "../main";
 import { qrSvg } from "../qr";
@@ -47,6 +47,7 @@ export function renderRoom(root: HTMLElement, gameId: string, code: string): () 
   let ui: GameUI<unknown> | null = null;
   let uiLoading = false;
   let latest: RoomSnapshot | null = null;
+  let celebrated = "";
 
   const start = (name: string) => {
     replace(main, h("p", { class: "muted center" }, "Verbinde…"));
@@ -104,6 +105,7 @@ export function renderRoom(root: HTMLElement, gameId: string, code: string): () 
 
     if (bar.backLink) bar.backLink.href = snap.groupId ? `/gruppe/${snap.groupId}` : "/";
     const inLobby = snap.phase === "lobby";
+    document.body.classList.toggle("in-game", snap.phase === "playing"); // Hintergrund abdimmen
     shareCard.hidden = !inLobby;
     actions.hidden = !inLobby;
     if (inLobby) {
@@ -294,9 +296,16 @@ export function renderRoom(root: HTMLElement, gameId: string, code: string): () 
 
   function renderResult(snap: RoomSnapshot, isHost: boolean) {
     resultCard.hidden = snap.phase !== "finished" || !snap.result;
-    if (resultCard.hidden || !snap.result) return;
+    if (resultCard.hidden || !snap.result) {
+      celebrated = ""; // neue Runde → beim nächsten Sieg wieder Konfetti
+      return;
+    }
     const names = snap.result.winners.map((id) => snap.players.find((p) => p.id === id)?.name ?? "?");
     const iWon = snap.result.winners.includes(snap.you);
+    // Konfetti einmal pro gewonnener Runde (nicht bei jedem Update erneut)
+    const roundKey = `${snap.code}:${snap.result.winners.join()}:${snap.result.message ?? ""}`;
+    if (iWon && celebrated !== roundKey) confetti();
+    celebrated = roundKey;
     replace(
       resultCard,
       h("p", { class: "result-title" }, iWon ? "🏆 Gewonnen!" : names.length ? "Spiel vorbei" : "Unentschieden"),
@@ -355,6 +364,7 @@ export function renderRoom(root: HTMLElement, gameId: string, code: string): () 
     conn?.close();
     offSession();
     bar.dispose();
+    document.body.classList.remove("in-game");
   };
 }
 

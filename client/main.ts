@@ -21,7 +21,7 @@ function route(): void {
   cleanup = undefined;
   app.replaceChildren();
   window.scrollTo(0, 0);
-  document.title = "JMP Games";
+  document.title = "MT Games";
   const parts = location.pathname.split("/").filter(Boolean).map(decodeURIComponent);
   if (parts[0] === "spiel" && parts.length === 3) {
     cleanup = renderRoom(app, parts[1], parts[2].toUpperCase());

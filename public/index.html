@@ -3,15 +3,99 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#14161f" />
-    <meta name="color-scheme" content="dark" />
-    <meta name="description" content="Spiele mit Freunden direkt im Handy-Browser – ohne App." />
-    <title>JMP Games</title>
+    <meta name="theme-color" content="#6ec3ff" />
+    <meta name="color-scheme" content="light" />
+    <meta name="description" content="MT Games – Spiele mit Freunden direkt im Handy-Browser, ohne App." />
+    <title>MT Games</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/styles.css" />
     <script type="module" src="/build/main.js"></script>
   </head>
   <body>
+    <!-- Lebendiger Hintergrund: rein dekorativ, Styles in styles.css („LEBENDIGER HINTERGRUND“) -->
+    <div class="scene" aria-hidden="true">
+      <svg width="0" height="0" style="position: absolute">
+        <defs>
+          <symbol id="cloud" viewBox="0 0 120 60">
+            <circle cx="35" cy="35" r="20" />
+            <circle cx="60" cy="25" r="25" />
+            <circle cx="85" cy="35" r="18" />
+            <rect x="20" y="35" width="82" height="20" rx="10" />
+          </symbol>
+          <symbol id="flower" viewBox="0 0 30 60">
+            <path d="M15 60 V24" stroke="#3f8f3a" stroke-width="3" fill="none" />
+            <path d="M15 44 Q4 38 6 30 Q14 34 15 42" fill="#5cb85c" />
+            <path d="M15 50 Q26 44 24 36 Q16 40 15 48" fill="#5cb85c" />
+            <g fill="var(--petal, #ff7aa8)">
+              <circle cx="15" cy="9" r="6" />
+              <circle cx="22" cy="16" r="6" />
+              <circle cx="15" cy="23" r="6" />
+              <circle cx="8" cy="16" r="6" />
+            </g>
+            <circle cx="15" cy="16" r="4.5" fill="#ffd43b" />
+          </symbol>
+          <symbol id="tulip" viewBox="0 0 30 60">
+            <path d="M15 60 V22" stroke="#3f8f3a" stroke-width="3" fill="none" />
+            <path d="M15 52 Q3 44 5 30 Q14 38 15 50" fill="#5cb85c" />
+            <path d="M6 10 L10 16 L15 6 L20 16 L24 10 L23 22 Q15 30 7 22 Z" fill="var(--petal, #ff6b6b)" />
+          </symbol>
+          <symbol id="grass" viewBox="0 0 30 30">
+            <path d="M2 30 Q6 14 4 4 Q10 16 10 30 M10 30 Q14 10 15 0 Q18 12 18 30 M18 30 Q22 16 27 6 Q24 18 26 30" fill="#4caf50" />
+          </symbol>
+          <symbol id="tree" viewBox="0 0 80 110">
+            <rect x="34" y="62" width="12" height="48" rx="4" fill="#9a6a3f" />
+            <circle cx="40" cy="38" r="30" fill="#4fae4c" />
+            <circle cx="22" cy="54" r="18" fill="#5cbf57" />
+            <circle cx="58" cy="54" r="18" fill="#47a144" />
+            <circle cx="30" cy="30" r="6" fill="#ff6b6b" />
+            <circle cx="52" cy="44" r="5" fill="#ff6b6b" />
+            <circle cx="44" cy="22" r="5" fill="#ff6b6b" />
+          </symbol>
+        </defs>
+      </svg>
+
+      <div class="sun"><div class="sun-rays"></div><div class="sun-core"></div></div>
+
+      <svg class="rainbow" viewBox="0 0 200 104" fill="none" stroke-width="6.2">
+        <path d="M10 104 A90 90 0 0 1 190 104" stroke="#ff5c5c" />
+        <path d="M16 104 A84 84 0 0 1 184 104" stroke="#ff9f43" />
+        <path d="M22 104 A78 78 0 0 1 178 104" stroke="#ffd93d" />
+        <path d="M28 104 A72 72 0 0 1 172 104" stroke="#6bcb77" />
+        <path d="M34 104 A66 66 0 0 1 166 104" stroke="#4d96ff" />
+        <path d="M40 104 A60 60 0 0 1 160 104" stroke="#5e60ce" />
+        <path d="M46 104 A54 54 0 0 1 154 104" stroke="#9d4edd" />
+      </svg>
+
+      <svg class="cloud c1" viewBox="0 0 120 60"><use href="#cloud" /></svg>
+      <svg class="cloud c2" viewBox="0 0 120 60"><use href="#cloud" /></svg>
+      <svg class="cloud c3" viewBox="0 0 120 60"><use href="#cloud" /></svg>
+      <svg class="cloud c4" viewBox="0 0 120 60"><use href="#cloud" /></svg>
+      <svg class="cloud c5" viewBox="0 0 120 60"><use href="#cloud" /></svg>
+
+      <svg class="bird b1" viewBox="0 0 24 12"><path d="M1 6 Q6 0 12 6 Q18 0 23 6" /></svg>
+      <svg class="bird b2" viewBox="0 0 24 12"><path d="M1 6 Q6 0 12 6 Q18 0 23 6" /></svg>
+      <svg class="bird b3" viewBox="0 0 24 12"><path d="M1 6 Q6 0 12 6 Q18 0 23 6" /></svg>
+      <svg class="bird b4" viewBox="0 0 24 12"><path d="M1 6 Q6 0 12 6 Q18 0 23 6" /></svg>
+
+      <svg class="hills" viewBox="0 0 400 100" preserveAspectRatio="none">
+        <path d="M0 55 Q60 20 130 45 T260 38 T400 30 V100 H0 Z" fill="#9ad97f" />
+        <path d="M0 70 Q80 45 170 65 T330 58 T400 62 V100 H0 Z" fill="#78c565" />
+        <path d="M0 85 Q100 70 200 82 T400 80 V100 H0 Z" fill="#5fb252" />
+      </svg>
+
+      <svg class="tree t1" viewBox="0 0 80 110"><use href="#tree" /></svg>
+      <svg class="tree t2" viewBox="0 0 80 110"><use href="#tree" /></svg>
+
+      <svg class="plant p1" viewBox="0 0 30 60"><use href="#flower" /></svg>
+      <svg class="plant p2" viewBox="0 0 30 30"><use href="#grass" /></svg>
+      <svg class="plant p3" viewBox="0 0 30 60" style="--petal: #b197fc"><use href="#tulip" /></svg>
+      <svg class="plant p4" viewBox="0 0 30 60" style="--petal: #ffd43b"><use href="#flower" /></svg>
+      <svg class="plant p5" viewBox="0 0 30 60"><use href="#tulip" /></svg>
+      <svg class="plant p6" viewBox="0 0 30 60" style="--petal: #74c0fc"><use href="#flower" /></svg>
+
+      <span class="butterfly">🦋</span>
+    </div>
+
     <div id="app"></div>
     <noscript>Bitte JavaScript aktivieren.</noscript>
   </body>

@@ -1,5 +1,23 @@
 /** Kopfzeile: links Logo oder Zurück-Pfeil, Mitte Titel, rechts Konto-Knopf. */
 import { h, replace } from "../dom";
+
+/** Logo: kleiner Regenbogen über einer Wolke (gleiches Motiv wie favicon.svg) */
+function logo(): SVGSVGElement {
+  const tpl = document.createElement("template");
+  tpl.innerHTML = `<svg class="brand-logo" viewBox="0 0 64 64" aria-hidden="true">
+    <g fill="none" stroke-width="5">
+      <path d="M7 46 A25 25 0 0 1 57 46" stroke="#ff5c5c"/>
+      <path d="M12 46 A20 20 0 0 1 52 46" stroke="#ffd93d"/>
+      <path d="M17 46 A15 15 0 0 1 47 46" stroke="#6bcb77"/>
+      <path d="M22 46 A10 10 0 0 1 42 46" stroke="#4d96ff"/>
+    </g>
+    <g fill="#fff" stroke="#cfe3f7" stroke-width="1.5">
+      <circle cx="18" cy="47" r="8"/><circle cx="27" cy="43" r="9"/><circle cx="46" cy="47" r="8"/><circle cx="38" cy="44" r="7"/>
+    </g>
+    <rect x="10" y="47" width="44" height="9" rx="4.5" fill="#fff"/>
+  </svg>`;
+  return tpl.content.firstElementChild as SVGSVGElement;
+}
 import { getSession, onSession } from "../session";
 
 export interface Topbar {
@@ -15,7 +33,7 @@ export interface Topbar {
 export function topbar(opts: { back?: string; title?: string } = {}): Topbar {
   const title = opts.back
     ? h("span", { class: "topbar-title" }, opts.title ?? "")
-    : h("a", { class: "brand", href: "/", "data-link": true }, "🎲 JMP Games");
+    : h("a", { class: "brand", href: "/", "data-link": true }, logo(), h("span", null, h("span", { class: "brand-mt" }, "MT"), " Games"));
   const extra = h("span", { class: "topbar-extra" });
   const account = h("a", { class: "chip", href: "/konto", "data-link": true });
 

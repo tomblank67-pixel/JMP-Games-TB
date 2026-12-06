@@ -1,4 +1,4 @@
-# JMP Games 🎲
+# MT Games 🌈
 
 Multiplayer-Spiele für den Handy-Browser – ohne App. Spiel erstellen, Link teilen, losspielen.
 

@@ -93,9 +93,9 @@ interface Anim {
 export default defineClient<View, Move>((root, api) => {
   injectStyle("krater", CSS);
   const color = {
-    bg: css("--bg"),
-    ground: css("--surface-2"),
-    groundEdge: css("--border"),
+    bg: css("--sky"),
+    ground: css("--ground"),
+    groundEdge: css("--ground-edge"),
     text: css("--text"),
     muted: css("--muted"),
     accent: css("--accent"),

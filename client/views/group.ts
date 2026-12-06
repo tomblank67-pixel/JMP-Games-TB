@@ -77,7 +77,7 @@ export function renderGroup(root: HTMLElement, groupId: string): () => void {
       );
     }
     bar.title.textContent = `👥 ${group.name}`;
-    document.title = `${group.name} · JMP Games`;
+    document.title = `${group.name} · MT Games`;
     renderCurrent(group);
     renderMembers(group, s);
     renderAdd(group, s);

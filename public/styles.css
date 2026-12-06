@@ -1,21 +1,39 @@
 /* =====================================================================
-   JMP Games – globales Design (mobile-first)
+   MT Games – globales Design (mobile-first, helles „Himmel“-Thema)
    Spiele nutzen NUR diese Variablen und Klassen, damit alles einheitlich wirkt.
+   Der lebendige Hintergrund (Himmel, Regenbogen, Wolken, Vögel, Pflanzen) steht
+   in public/index.html (.scene) und ganz unten in dieser Datei.
    ===================================================================== */
 
 :root {
-  /* Farben */
-  --bg: #14161f;
-  --surface: #1e2130;
-  --surface-2: #2a2e42;
-  --border: #363b54;
-  --text: #eef0f7;
-  --muted: #9aa0b8;
-  --accent: #6c8cff;
+  /* Farben (hell) */
+  --bg: #eaf5ff; /* heller Himmel – Spielfeld-Hintergründe, Eingabefelder */
+  --surface: #ffffff; /* Karten */
+  --surface-2: #eef3fb; /* Knöpfe, hervorgehobene Zeilen */
+  --border: #d4e0ee;
+  --text: #1c2740;
+  --muted: #5d6b85;
+  --accent: #5468f0;
   --on-accent: #ffffff;
-  --success: #3ecf8e;
-  --danger: #ff6b6b;
-  --warning: #ffc861;
+  --success: #1f9d63;
+  --danger: #e5484d;
+  --warning: #f29d0b;
+
+  /* Landschaft (Hintergrund + Spiele mit Gelände/Himmel, z. B. Kraterkrawall) */
+  --sky: #cdeaff;
+  --ground: #7cc46a;
+  --ground-edge: #4f9a45;
+
+  /* Bunte Akzente für Kacheln, Konfetti & Co. */
+  --fun-1: #ff6b6b;
+  --fun-2: #ffa94d;
+  --fun-3: #ffd43b;
+  --fun-4: #51cf66;
+  --fun-5: #4dabf7;
+  --fun-6: #9775fa;
+
+  --shadow: 0 6px 20px rgb(40 70 120 / 0.12);
+  --glass: rgb(255 255 255 / 0.86);
 
   /* Abstände (4er-Raster) */
   --space-1: 0.25rem;
@@ -45,7 +63,9 @@ html {
 body {
   margin: 0;
   min-height: 100dvh;
-  background: var(--bg);
+  /* Himmel: oben kräftig blau, zum Horizont hin warm */
+  background: linear-gradient(180deg, #6ec3ff 0%, #a9dcff 38%, #dff1ff 70%, #fff3d9 100%) fixed;
+  background-color: #a9dcff;
   color: var(--text);
   font-family: var(--font);
   font-size: 1rem;
@@ -76,6 +96,8 @@ a {
   max-width: var(--max-width);
   margin: 0 auto;
   padding: var(--space-4);
+  /* Platz unten, damit der letzte Inhalt über die Hügel scrollen kann */
+  padding-bottom: calc(var(--space-6) + 10vh);
 }
 
 .stack {
@@ -102,9 +124,11 @@ a {
   padding: var(--space-2) var(--space-4);
   padding-top: max(var(--space-2), env(safe-area-inset-top));
   min-height: 56px;
-  background: color-mix(in srgb, var(--bg) 90%, transparent);
-  backdrop-filter: blur(8px);
-  border-bottom: 1px solid var(--border);
+  background: rgb(255 255 255 / 0.72);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid rgb(255 255 255 / 0.8);
+  box-shadow: 0 2px 12px rgb(40 70 120 / 0.08);
 }
 .topbar-title {
   flex: 1;
@@ -115,10 +139,25 @@ a {
 }
 .brand {
   flex: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
   color: var(--text);
   text-decoration: none;
-  font-weight: 800;
-  font-size: 1.15rem;
+  font-weight: 900;
+  font-size: 1.25rem;
+  letter-spacing: -0.01em;
+}
+.brand-logo {
+  width: 34px;
+  height: 34px;
+  flex: none;
+}
+.brand-mt {
+  background: linear-gradient(90deg, #ff4d6d, #ff8c1a 40%, #2f9bff 62%, #8a5cf6);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 
 .banner {
@@ -134,7 +173,12 @@ a {
 
 .h2 {
   font-size: 1.1rem;
-  font-weight: 700;
+  font-weight: 800;
+}
+/* Überschriften direkt auf dem Himmel bekommen einen weichen Schein */
+.page > .stack > .h2,
+.page .row-between > .h2 {
+  text-shadow: 0 1px 8px rgb(255 255 255 / 0.9);
 }
 .label {
   font-size: 0.85rem;
@@ -158,10 +202,13 @@ a {
 /* ---------- Komponenten ---------- */
 
 .card {
-  background: var(--surface);
-  border: 1px solid var(--border);
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgb(255 255 255 / 0.9);
   border-radius: var(--radius-lg);
   padding: var(--space-4);
+  box-shadow: var(--shadow);
 }
 
 .btn {
@@ -189,9 +236,10 @@ a {
   cursor: default;
 }
 .btn-primary {
-  background: var(--accent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 85%, white), var(--accent));
   border-color: var(--accent);
   color: var(--on-accent);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 35%, transparent);
 }
 .btn-ghost {
   background: transparent;
@@ -228,7 +276,7 @@ a {
   padding: 0 var(--space-4);
   border-radius: var(--radius);
   border: 1px solid var(--border);
-  background: var(--bg);
+  background: var(--surface);
   color: var(--text);
   font: inherit;
   font-size: 1.05rem; /* ≥16px verhindert Auto-Zoom auf iOS */
@@ -329,29 +377,49 @@ a {
   gap: var(--space-3);
 }
 .tile {
+  --tile-c: var(--fun-5);
+  position: relative;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: var(--space-1);
   padding: var(--space-4);
-  min-height: 150px;
+  min-height: 160px;
   text-align: left;
   border-radius: var(--radius-lg);
-  border: 1px solid var(--border);
-  background: var(--surface);
+  border: 2px solid color-mix(in srgb, var(--tile-c) 45%, white);
+  background: linear-gradient(160deg, color-mix(in srgb, var(--tile-c) 22%, white) 0%, var(--glass) 55%);
+  box-shadow: var(--shadow);
   color: var(--text);
   font: inherit;
   cursor: pointer;
   touch-action: manipulation;
+  transition: transform 0.15s;
 }
+/* Jede Kachel eine andere Farbe */
+.tile:nth-child(6n + 1) { --tile-c: var(--fun-5); }
+.tile:nth-child(6n + 2) { --tile-c: var(--fun-2); }
+.tile:nth-child(6n + 3) { --tile-c: var(--fun-4); }
+.tile:nth-child(6n + 4) { --tile-c: var(--fun-6); }
+.tile:nth-child(6n + 5) { --tile-c: var(--fun-1); }
+.tile:nth-child(6n + 6) { --tile-c: var(--fun-3); }
 .tile:active {
-  background: var(--surface-2);
+  transform: scale(0.97);
 }
 .tile:disabled {
   opacity: 0.6;
 }
 .tile-icon {
-  font-size: 2rem;
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  font-size: 1.8rem;
+  background: color-mix(in srgb, var(--tile-c) 30%, white);
+  box-shadow: inset 0 -3px 0 color-mix(in srgb, var(--tile-c) 45%, white);
+  margin-bottom: var(--space-1);
 }
 .tile-name {
   font-weight: 700;
@@ -363,8 +431,8 @@ a {
 }
 .tile-meta {
   font-size: 0.75rem;
-  color: var(--accent);
-  font-weight: 600;
+  color: color-mix(in srgb, var(--tile-c) 60%, var(--text));
+  font-weight: 700;
 }
 
 /* ---------- Raum ---------- */
@@ -488,8 +556,9 @@ a {
   min-height: 64px;
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-lg);
-  border: 1px solid var(--border);
-  background: var(--surface);
+  border: 1px solid rgb(255 255 255 / 0.9);
+  background: var(--glass);
+  box-shadow: var(--shadow);
   color: var(--text);
   text-decoration: none;
 }
@@ -533,4 +602,212 @@ a {
     animation: none !important;
     transition: none !important;
   }
+}
+
+/* =====================================================================
+   LEBENDIGER HINTERGRUND (.scene in index.html)
+   Liegt fest hinter allem (z-index -1), fängt keine Klicks ab.
+   Nur transform/opacity werden animiert → flüssig auf dem Handy.
+   ===================================================================== */
+
+.scene {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.scene svg {
+  position: absolute;
+  overflow: visible;
+}
+
+/* Sonne mit langsam drehenden Strahlen */
+.sun {
+  position: absolute;
+  top: -40px;
+  right: -40px;
+  width: 200px;
+  height: 200px;
+}
+.sun-rays {
+  position: absolute;
+  inset: -40px;
+  border-radius: 50%;
+  background: repeating-conic-gradient(rgb(255 236 150 / 0.45) 0deg 10deg, transparent 10deg 30deg);
+  -webkit-mask: radial-gradient(circle, black 30%, transparent 70%);
+  mask: radial-gradient(circle, black 30%, transparent 70%);
+  animation: spin 90s linear infinite;
+}
+.sun-core {
+  position: absolute;
+  inset: 45px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 40%, #fff7c2, #ffd84d 60%, #ffbf2e);
+  box-shadow: 0 0 60px 20px rgb(255 214 77 / 0.55);
+}
+
+/* Regenbogen */
+.rainbow {
+  left: -18vw;
+  top: 14vh;
+  width: max(115vw, 520px);
+  max-width: 1100px;
+  opacity: 0.55;
+  animation: shimmer 8s ease-in-out infinite;
+}
+
+/* Wolken ziehen von links nach rechts */
+.cloud {
+  left: 0;
+  fill: #fff;
+  filter: drop-shadow(0 6px 10px rgb(60 110 170 / 0.18));
+  animation: drift linear infinite;
+  will-change: transform;
+}
+.cloud.c1 { top: 9vh;  width: 150px; animation-duration: 95s;  animation-delay: -20s; }
+.cloud.c2 { top: 22vh; width: 110px; animation-duration: 120s; animation-delay: -75s; opacity: 0.9; }
+.cloud.c3 { top: 4vh;  width: 90px;  animation-duration: 140s; animation-delay: -110s; opacity: 0.85; }
+.cloud.c4 { top: 36vh; width: 190px; animation-duration: 110s; animation-delay: -50s; opacity: 0.8; }
+.cloud.c5 { top: 52vh; width: 120px; animation-duration: 160s; animation-delay: -130s; opacity: 0.7; }
+
+/* Vögel: fliegen quer rüber und schlagen mit den Flügeln */
+.bird {
+  left: 0;
+  width: 26px;
+  stroke: #2c3e5c;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  fill: none;
+  animation: drift linear infinite;
+}
+.bird path {
+  transform-origin: 50% 60%;
+  animation: flap 0.5s ease-in-out infinite alternate;
+}
+.bird.b1 { top: 16vh; animation-duration: 38s; animation-delay: -6s; }
+.bird.b2 { top: 19vh; width: 20px; animation-duration: 41s; animation-delay: -8s; }
+.bird.b3 { top: 13vh; width: 18px; animation-duration: 44s; animation-delay: -9s; }
+.bird.b4 { top: 30vh; width: 22px; animation-duration: 55s; animation-delay: -35s; }
+.bird.b2 path { animation-delay: -0.2s; }
+.bird.b3 path { animation-delay: -0.35s; }
+
+/* Schmetterling über den Blumen */
+.butterfly {
+  position: absolute;
+  bottom: 15vh;
+  left: 0;
+  font-size: 22px;
+  animation: flutter 26s ease-in-out infinite;
+}
+
+/* Hügel + Pflanzen unten */
+.hills {
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 22vh;
+  min-height: 120px;
+}
+.plant {
+  bottom: 0;
+  transform-origin: 50% 100%;
+  animation: sway 4s ease-in-out infinite alternate;
+}
+.plant.p1 { left: 4%;  bottom: 3vh; width: 34px; }
+.plant.p2 { left: 16%; bottom: 1vh; width: 26px; animation-delay: -1s; }
+.plant.p3 { left: 31%; bottom: 4vh; width: 30px; animation-delay: -2.2s; }
+.plant.p4 { left: 58%; bottom: 2vh; width: 28px; animation-delay: -0.6s; }
+.plant.p5 { left: 73%; bottom: 5vh; width: 32px; animation-delay: -1.7s; }
+.plant.p6 { left: 90%; bottom: 1vh; width: 26px; animation-delay: -2.8s; }
+.tree {
+  bottom: 7vh;
+  width: 90px;
+  transform-origin: 50% 100%;
+  animation: sway 7s ease-in-out infinite alternate;
+}
+.tree.t1 { left: 64%; }
+.tree.t2 { left: -2%; bottom: 9vh; width: 70px; animation-delay: -3s; }
+
+@keyframes drift {
+  from { transform: translateX(-25vw); }
+  to { transform: translateX(115vw); }
+}
+@keyframes flap {
+  from { transform: scaleY(1); }
+  to { transform: scaleY(-0.5); }
+}
+@keyframes sway {
+  from { transform: rotate(-3deg); }
+  to { transform: rotate(3deg); }
+}
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes shimmer {
+  0%, 100% { opacity: 0.5; }
+  50% { opacity: 0.65; }
+}
+@keyframes flutter {
+  0% { transform: translate(-10vw, 0) rotate(-8deg); }
+  25% { transform: translate(25vw, -6vh) rotate(6deg); }
+  50% { transform: translate(55vw, -1vh) rotate(-6deg); }
+  75% { transform: translate(85vw, -8vh) rotate(8deg); }
+  100% { transform: translate(110vw, -2vh) rotate(-8deg); }
+}
+
+/* Breite Bildschirme: Regenbogen nicht riesig */
+@media (min-width: 900px) {
+  .rainbow { left: 2vw; top: 10vh; width: 60vw; }
+}
+
+/* =====================================================================
+   KONFETTI (beim Sieg, siehe confetti() in client/dom.ts)
+   ===================================================================== */
+
+.confetti {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  pointer-events: none;
+  overflow: hidden;
+}
+.confetti i {
+  position: absolute;
+  top: -20px;
+  width: 9px;
+  height: 14px;
+  border-radius: 2px;
+  animation: confetti-fall linear forwards;
+}
+@keyframes confetti-fall {
+  to { transform: translate(var(--dx), 110vh) rotate(var(--rot)); }
+}
+
+/* Weniger Bewegung gewünscht: Szene steht still, Wolken/Vögel an festen Plätzen */
+@media (prefers-reduced-motion: reduce) {
+  .cloud.c1 { transform: translateX(8vw); }
+  .cloud.c2 { transform: translateX(60vw); }
+  .cloud.c3 { transform: translateX(35vw); }
+  .cloud.c4 { transform: translateX(70vw); }
+  .cloud.c5 { transform: translateX(15vw); }
+  .bird.b1 { transform: translateX(30vw); }
+  .bird.b2 { transform: translateX(36vw); }
+  .bird.b3 { transform: translateX(42vw); }
+  .bird.b4 { transform: translateX(75vw); }
+  .butterfly { transform: translateX(45vw); }
+}
+
+/* Während einer laufenden Partie: Szene sanft abdimmen, damit das Spiel im Fokus steht.
+   (client/views/room.ts setzt body.in-game) */
+.scene::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgb(238 246 255 / 0.65);
+  opacity: 0;
+  transition: opacity 0.6s;
+}
+body.in-game .scene::after {
+  opacity: 1;
 }

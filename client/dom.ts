@@ -57,6 +57,27 @@ export function toast(message: string, ms = 2600): void {
   toastTimer = window.setTimeout(() => el!.classList.remove("show"), ms);
 }
 
+/** Konfetti-Regen (z. B. beim Sieg). Respektiert „Weniger Bewegung“. */
+export function confetti(pieces = 90): void {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const colors = ["--fun-1", "--fun-2", "--fun-3", "--fun-4", "--fun-5", "--fun-6"];
+  const layer = h("div", { class: "confetti", "aria-hidden": "true" });
+  for (let i = 0; i < pieces; i++) {
+    const duration = 2.2 + Math.random() * 1.8;
+    layer.append(
+      h("i", {
+        style:
+          `left:${Math.random() * 100}%;background:var(${colors[i % colors.length]});` +
+          `--dx:${(Math.random() - 0.5) * 160}px;--rot:${Math.random() * 900 - 450}deg;` +
+          `animation-duration:${duration}s;animation-delay:${Math.random() * 0.6}s;` +
+          `border-radius:${Math.random() < 0.3 ? "50%" : "2px"}`,
+      }),
+    );
+  }
+  document.body.append(layer);
+  setTimeout(() => layer.remove(), 4800);
+}
+
 /** CSS einer Spiel-UI einmalig in den <head> hängen. */
 export function injectStyle(id: string, css: string): void {
   if (document.getElementById(`style-${id}`)) return;

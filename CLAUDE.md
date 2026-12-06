@@ -1,8 +1,11 @@
-# CLAUDE.md – JMP Games
+# CLAUDE.md – MT Games
 
 Multiplayer-Spiele-Website für den Handy-Browser. Diese Datei ist die verbindliche
 Grundlage für alle Arbeiten an diesem Repo – insbesondere für das Hinzufügen neuer Spiele.
 Sprache im Code-Kommentar und in der UI: **Deutsch**.
+Anzeigename der App: **MT Games**. (Technische Namen bleiben: Worker `jmp-games`,
+Repo `JMP-Games-TB`, localStorage-Schlüssel `jmp.*` – nicht umbenennen, sonst bricht
+der Cloudflare-Deploy bzw. Spieler verlieren Name/Token.)
 
 ## Architektur in einem Satz
 
@@ -139,11 +142,12 @@ client/                 Frontend (Vanilla TypeScript, wird mit esbuild gebündel
   connection.ts         Raum-Verbindung auf Basis von socket.ts
   qr.ts                 QR-Code als SVG (Bibliothek `uqr`, wird erst bei Bedarf geladen)
   game-loader.ts        lädt games/<id>/client.ts automatisch (esbuild Glob-Import)
-  dom.ts                Helfer: h(), replace(), toast(), modal(), injectStyle()
+  dom.ts                Helfer: h(), replace(), toast(), modal(), injectStyle(), confetti()
   storage.ts            localStorage: Name + geheimes Token
   api.ts                fetch-Wrapper für /api
   tsconfig.json         TS-Config fürs Frontend (DOM-Typen)
-public/                 statische Dateien (index.html, styles.css, favicon.svg)
+public/                 statische Dateien: index.html (inkl. Hintergrund-Szene als SVG),
+                        styles.css (Design-Variablen, Komponenten, Szene), favicon.svg (Logo)
   build/                ⚠ generiert von `npm run build:client` – nicht einchecken, nicht editieren
 scripts/smoke-test.mjs  End-to-End-Test mit zwei simulierten Spielern
 scripts/smoke-schiffe.mjs  E2E-Test Schiffe versenken (inkl. Leak-Check über das Netz)
@@ -161,14 +165,31 @@ lädt die UI per `import(\`../games/${id}/client.ts\`)`. Ein `client.ts` darf au
 
 - **Mobile-first.** Basis-Layout für ~360–430 px Breite; Inhalt max. 640 px (`--max-width`).
   Kein Hover-only-Verhalten. Alles Antippbare ≥ 48 px hoch (`--tap`), `touch-action: manipulation`.
-- **Nur CSS-Variablen aus `public/styles.css`** verwenden (`--bg`, `--surface`, `--surface-2`,
-  `--border`, `--text`, `--muted`, `--accent`, `--success`, `--danger`, `--warning`,
-  `--space-1…6`, `--radius`, `--radius-lg`). Keine neuen Hex-Farben in Spielen.
+- **Helles „Himmel“-Thema.** Hinter allem liegt eine animierte Szene (`.scene` in
+  `public/index.html`: Himmel-Verlauf, Sonne, Regenbogen, Wolken, Vögel, Hügel, Blumen,
+  Bäume, Schmetterling). Inhalte stehen auf **Milchglas-Karten** (`.card` = `--glass` +
+  Blur + `--shadow`), damit Text immer lesbar bleibt. Text, der direkt auf dem Himmel
+  steht, kurz halten.
+- Während einer laufenden Partie setzt der Rahmen `body.in-game` → die Szene wird
+  abgedimmt. Spiele müssen dafür nichts tun.
+- **Nur CSS-Variablen aus `public/styles.css`** verwenden: Grundfarben `--bg`, `--surface`,
+  `--surface-2`, `--border`, `--text`, `--muted`, `--accent`, `--success`, `--danger`,
+  `--warning`; Landschaft `--sky`, `--ground`, `--ground-edge` (für Spielfelder mit
+  Himmel/Gelände); bunte Akzente `--fun-1…6` (rot, orange, gelb, grün, blau, lila);
+  `--glass`, `--shadow`; Abstände `--space-1…6`; `--radius`, `--radius-lg`.
+  Keine neuen Hex-Farben in Spielen. Canvas-Spiele lesen die Variablen per
+  `getComputedStyle(document.documentElement)` (siehe `games/krater/client.ts`).
+- Spielfeld-Hintergründe dürfen opak sein (`--bg`, `--sky`) – das Spiel soll sich vom
+  bunten Hintergrund abheben.
+- `confetti()` aus `client/dom.ts` gibt es für Jubelmomente (der Rahmen zündet es schon
+  beim Sieg; Spiele können es z. B. bei „Schiff versenkt“ selbst nutzen).
 - **Vorhandene Klassen nutzen:** `.card`, `.stack`, `.stack-lg`, `.btn`, `.btn-primary`,
   `.btn-ghost`, `.btn-lg`, `.input`, `.chip`, `.badge`, `.muted`, `.small`, `.h2`, `.label`, `.center`.
 - **Spiel-spezifisches CSS** im `client.ts` per `injectStyle("<id>", css)`; alle Klassen mit
   Präfix `<id>-` (z. B. `.schiffe-grid`), damit nichts kollidiert.
-- Dunkles Theme, System-Schrift, `font-size` von Eingabefeldern ≥ 16 px (kein iOS-Zoom).
+- System-Schrift, `font-size` von Eingabefeldern ≥ 16 px (kein iOS-Zoom).
+- Animationen nur mit `transform`/`opacity` (flüssig auf Handys) und bei
+  `prefers-reduced-motion` abschalten.
 - Safe-Areas beachten (`env(safe-area-inset-*)`), `100dvh` statt `100vh`.
 - Spielfelder passen ohne horizontales Scrollen auf 360 px Breite (z. B. `min(100%, 90vw)`,
   `aspect-ratio`, CSS-Grid mit `fr`).

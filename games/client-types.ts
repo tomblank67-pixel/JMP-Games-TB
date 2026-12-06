@@ -25,6 +25,12 @@ export interface GameUIApi<M> {
   toast(message: string): void;
   /** URL einer Datei, die das Spiel per `getAsset` ausliefert (siehe games/types.ts). */
   assetUrl(key: string): string;
+  /**
+   * Echtzeit-Daten an Mitspieler schicken (an `to` oder alle anderen), z. B. Ballposition.
+   * Wird NICHT gespeichert und nicht geprüft – nur für flüchtige Daten, nie für Spielstände.
+   * Max. ~4 KB (RELAY_MAX_BYTES). Empfang über `GameUI.relay`.
+   */
+  relay(data: unknown, to?: string): void;
 }
 
 export interface GameUI<V> {
@@ -32,6 +38,8 @@ export interface GameUI<V> {
   update(state: GameUIState<V>): void;
   /** Aufräumen (Timer, Event-Listener), wenn der Spieler den Raum verlässt. */
   destroy?(): void;
+  /** Echtzeit-Daten eines Mitspielers (gesendet per `api.relay`). Ungeprüft! */
+  relay?(from: string, data: unknown): void;
 }
 
 /**

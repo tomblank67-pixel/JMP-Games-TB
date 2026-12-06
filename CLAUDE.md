@@ -131,6 +131,9 @@ games/
   schiffe/              „Schiffe versenken“ (1 gegen 1, weitere Spieler schauen zu)
   tom/                  „Schlag den Tom“ (Whac-A-Mole, alle gleichzeitig, eigenes Foto)
                         rules.ts = Ablauf/Punkte/Bild-Prüfung, Standardbild: public/tom/tom.webp
+  pong/                 „Vier-Eck-Pong“ (Echtzeit, 2–4 Seiten, Bots, mehrere an einem Gerät)
+                        rules.ts = Seiten/Sitze/Einstellungen, logic.ts = Ball-Physik + Bots,
+                        client-render.ts = Canvas, client-sound.ts = Töne
 client/                 Frontend (Vanilla TypeScript, wird mit esbuild gebündelt)
   main.ts               Router: /, /spiel/<id>/<CODE>, /gruppe/<id>, /freunde, /konto
   session.ts            Login-Zustand, Hub-WebSocket, Einladungs-Popups (onSession abonnieren)
@@ -253,6 +256,14 @@ export default defineGame<State, Move, View>({
   ganze Zahlen …) und dann Regeln (Wer ist dran? Feld frei?).
 - `getResult` liefert `{ winners: string[], message?: string }`; leeres `winners` = Unentschieden.
 - Exceptions in `validateMove` werden abgefangen und als „Ungültiger Zug“ gemeldet.
+- **Echtzeit-Spiele (Relay, optional):** Ein Durable Object kann keine 60 Bilder/s rechnen.
+  Für schnelle Spiele (Beispiel: `games/pong`) rechnet der Browser des Hosts die Physik und
+  verteilt flüchtige Daten per `api.relay(data, to?)` → Empfang in `GameUI.relay(from, data)`.
+  Relay-Nachrichten (`type: "relay"` in `shared/protocol.ts`) werden vom Raum nur
+  weitergereicht – kein Speichern, kein Snapshot, max. `RELAY_MAX_BYTES`, nur während
+  `playing` und nur unter Mitspielern der Partie. Sie sind **ungeprüft**: nie Spielstände darüber
+  laufen lassen. Alles, was zählt (Punkte, Leben, Sieg), meldet der Host als normalen Zug,
+  und der Server prüft/zählt es (bei Pong: `goal` mit Ballwechsel-Nummer gegen Doppelmeldungen).
 - **Zeitlimit (optional):** Liefert `nextDeadline` einen Zeitpunkt, setzt der Raum einen
   DO-Alarm und ruft dort `onTimeout` auf – auch wenn niemand mehr verbunden ist.
   `onTimeout` muss die Deadline nach hinten schieben oder auf `null` setzen.

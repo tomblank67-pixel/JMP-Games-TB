@@ -191,7 +191,11 @@ export function gameTile(game: GameMeta, onPick: () => Promise<void> | void): HT
         }
       },
     },
-    h("span", { class: "tile-icon", "aria-hidden": "true" }, game.icon),
+    h(
+      "span",
+      { class: `tile-icon${game.thumbnail ? " tile-thumb" : ""}`, "aria-hidden": "true" },
+      game.thumbnail ? h("img", { src: game.thumbnail, alt: "", width: 52, height: 52, loading: "lazy" }) : game.icon,
+    ),
     h("span", { class: "tile-name" }, game.name),
     h("span", { class: "tile-desc" }, game.description),
     h("span", { class: "tile-meta" }, players),

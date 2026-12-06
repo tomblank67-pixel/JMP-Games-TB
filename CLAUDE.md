@@ -131,6 +131,9 @@ games/
   schiffe/              „Schiffe versenken“ (1 gegen 1, weitere Spieler schauen zu)
   tom/                  „Schlag den Tom“ (Whac-A-Mole, alle gleichzeitig, eigenes Foto)
                         rules.ts = Ablauf/Punkte/Bild-Prüfung, Standardbild: public/tom/tom.webp
+  quoridor/             „Quoridor“ (2–4 Spieler, SVG-Wiese mit Holzwänden, Brett je Spieler gedreht)
+                        rules.ts = Sprungregeln, Wand-Geometrie, Pfad-Prüfung (BFS) – Server UND Client;
+                        Kachelbild: public/quoridor/thumb.svg
 client/                 Frontend (Vanilla TypeScript, wird mit esbuild gebündelt)
   main.ts               Router: /, /spiel/<id>/<CODE>, /gruppe/<id>, /freunde, /konto
   session.ts            Login-Zustand, Hub-WebSocket, Einladungs-Popups (onSession abonnieren)
@@ -226,7 +229,8 @@ lädt die UI per `import(\`../games/${id}/client.ts\`)`. Ein `client.ts` darf au
 
 ```ts
 export default defineGame<State, Move, View>({
-  meta: { id, name, description, icon, minPlayers, maxPlayers },
+  meta: { id, name, description, icon, minPlayers, maxPlayers,
+          thumbnail?, rules? },  // optional: Kachelbild (Pfad in public/), Kurzregeln für die Lobby
   setup(ctx): State,                                   // Startzustand
   validateMove(state, playerId, move: unknown, ctx): string | null, // Fehlertext oder null
   applyMove(state, playerId, move: Move, ctx): State,  // nur nach erfolgreicher Prüfung
@@ -249,6 +253,8 @@ export default defineGame<State, Move, View>({
   64-KB-Nachrichtenlimit), in der View nur einen Schlüssel mit Hash liefern; der Client lädt es über
   `api.assetUrl(key)` → `GET /api/rooms/<CODE>/asset/<key>` → `getAsset`. Es verschwindet mit dem
   Raum (Aufräum-Alarm). Beispiel: `games/tom`.
+- `meta.thumbnail` (optional) ersetzt auf der Kachel das Emoji durch ein Bild (z. B. SVG unter
+  `public/<id>/thumb.svg`); `meta.rules` (optional, kurze Sätze) zeigt der Wartebereich unter „So geht's“.
 - `validateMove` bekommt `unknown` – **immer Form prüfen** (`typeof`, Bereichsgrenzen,
   ganze Zahlen …) und dann Regeln (Wer ist dran? Feld frei?).
 - `getResult` liefert `{ winners: string[], message?: string }`; leeres `winners` = Unentschieden.

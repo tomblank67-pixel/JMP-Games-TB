@@ -145,7 +145,8 @@ client/                 Frontend (Vanilla TypeScript, wird mit esbuild gebündel
   socket.ts             ReconnectingSocket: Heartbeat + Reconnect (Raum und Hub)
   connection.ts         Raum-Verbindung auf Basis von socket.ts
   qr.ts                 QR-Code als SVG (Bibliothek `uqr`, wird erst bei Bedarf geladen)
-  game-loader.ts        lädt games/<id>/client.ts automatisch (esbuild Glob-Import)
+  game-loader.ts        lädt games/<id>/client.ts automatisch (esbuild Glob-Import);
+                        schlägt das fehl (alte Dateinamen nach Update), lädt die Seite 1× neu
   dom.ts                Helfer: h(), replace(), toast(), modal(), injectStyle(), confetti()
   storage.ts            localStorage: Name + geheimes Token
   theme.ts              Tag-/Nachtmodus (auto/Tag/Nacht, Ereignis "themechange")

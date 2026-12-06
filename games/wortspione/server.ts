@@ -13,6 +13,12 @@
  *   "guess" → Agenten raten (Zahl + 1 Versuche, 0/∞ = unbegrenzt), oder beenden
  *   "over"  → Ergebnis
  *
+ * Spielform (aus der Spielerzahl beim Start):
+ *   ab 4 Spielern "versus" – Team Rot gegen Team Blau.
+ *   mit 2–3 Spielern "koop" – alle als Team Rot gegen einen Computer-Gegner (Blau):
+ *   Nach jedem Zug des Teams deckt der Computer eine zufällige eigene Karte auf.
+ *   Ihr müsst eure 9 Karten finden, bevor er seine 8 aufgedeckt hat.
+ *
  * Geheimhaltung: Die Farbe verdeckter Karten sehen nur die beiden Chefs
  * (erst am Ende alle). Markierungen („Tipps“) sieht nur das eigene Team.
  * Während der Teamwahl werden noch gar keine Karten verschickt.
@@ -20,6 +26,9 @@
 import { defineGame, type GameContext } from "../types";
 import { WORDS } from "./words";
 import {
+  COMPUTER,
+  KOOP_MAX_PLAYERS,
+  KOOP_TEAM,
   RULES,
   TEAMS,
   TEAM_NAME,
@@ -27,11 +36,12 @@ import {
   isTeam,
   otherTeam,
   type CardColor,
+  type Mode,
   type Role,
   type Team,
 } from "./rules";
 
-export type { CardColor, Role, Team };
+export type { CardColor, Mode, Role, Team };
 
 export type Phase = "teams" | "clue" | "guess" | "over";
 
@@ -75,6 +85,8 @@ export interface LastReveal {
 /** Geheimer, vollständiger Zustand – verlässt nie den Server. */
 export interface State {
   phase: Phase;
+  /** Fehlt bei alten Räumen → "versus" */
+  mode?: Mode;
   members: Record<string, Member>;
   cards: Card[];
   startTeam: Team;
@@ -119,6 +131,7 @@ export interface ClueView {
 /** Was EIN Spieler zu sehen bekommt. */
 export interface View {
   phase: Phase;
+  mode: Mode;
   me: Member | null;
   members: Record<string, Member>;
   /** Darf ich in der Teamwahl „Los geht's“ drücken? */
@@ -164,13 +177,18 @@ function teamIds(state: State, team: Team, ctx: GameContext): string[] {
   return ctx.players.map((p) => p.id).filter((id) => state.members[id]?.team === team);
 }
 
-/** Leerer Text = beide Teams haben genau einen Chef und mindestens einen Agenten. */
+function isKoop(state: State): boolean {
+  return state.mode === "koop";
+}
+
+/** Leerer Text = jedes (menschliche) Team hat genau einen Chef und mindestens einen Agenten. */
 function missingFor(state: State, ctx: GameContext): string {
-  for (const team of TEAMS) {
+  for (const team of isKoop(state) ? [KOOP_TEAM] : TEAMS) {
     const ids = teamIds(state, team, ctx);
     const chefs = ids.filter((id) => state.members[id].role === "chef").length;
-    if (chefs !== 1) return `${TEAM_NAME[team]} braucht einen Spionchef`;
-    if (ids.length < 2) return `${TEAM_NAME[team]} braucht mindestens einen Agenten`;
+    const label = isKoop(state) ? "Ihr braucht" : `${TEAM_NAME[team]} braucht`;
+    if (chefs !== 1) return `${label} einen Spionchef`;
+    if (ids.length < 2) return `${label} mindestens einen Agenten`;
   }
   return "";
 }
@@ -195,13 +213,52 @@ function guessesLeft(clue: ClueEntry | null): number | null {
   return Math.max(0, clue.number + 1 - clue.guesses.length);
 }
 
-function endTurn(state: State): void {
-  state.turn = otherTeam(state.turn);
+function endTurn(state: State, ctx: GameContext): void {
   state.phase = "clue";
+  if (isKoop(state)) {
+    state.turn = KOOP_TEAM;
+    computerTurn(state, ctx);
+  } else {
+    state.turn = otherTeam(state.turn);
+  }
+}
+
+/** Koop: Der Computer-Gegner deckt eine zufällige eigene Karte auf. */
+function computerTurn(state: State, ctx: GameContext): void {
+  const team = otherTeam(KOOP_TEAM);
+  const open = state.cards.flatMap((c, i) => (!c.revealed && c.color === team ? [i] : []));
+  if (!open.length) return;
+  const index = open[Math.floor(ctx.random() * open.length)];
+  const card = state.cards[index];
+  card.revealed = true;
+  card.marks = [];
+  state.log.push({
+    team,
+    by: COMPUTER,
+    word: "",
+    number: null,
+    guesses: [{ index, word: card.word, color: card.color, by: COMPUTER }],
+  });
+  state.lastReveal = { seq: ++state.seq, index, color: card.color, by: COMPUTER };
+  if (remaining(state)[team] === 0) {
+    state.phase = "over";
+    state.winner = team;
+    state.reason = "cards";
+  }
+}
+
+/** Koop: alle in einem Team, Chef = `chefId` oder zufällig. */
+function koopTeams(ctx: GameContext, chefId?: string): Record<string, Member> {
+  const ids = ctx.players.map((p) => p.id);
+  const chef = chefId && ids.includes(chefId) ? chefId : ids[Math.floor(ctx.random() * ids.length)];
+  const members: Record<string, Member> = {};
+  for (const id of ids) members[id] = { team: KOOP_TEAM, role: id === chef ? "chef" : "agent" };
+  return members;
 }
 
 /** Teams zufällig und ausgeglichen mischen, je Team ein zufälliger Chef. */
-function randomTeams(ctx: GameContext): Record<string, Member> {
+function randomTeams(ctx: GameContext, mode: Mode): Record<string, Member> {
+  if (mode === "koop") return koopTeams(ctx);
   const ids = shuffle(
     ctx.players.map((p) => p.id),
     ctx.random,
@@ -219,9 +276,14 @@ function randomTeams(ctx: GameContext): Record<string, Member> {
  * Teams für eine neue Partie: aus der letzten Partie übernehmen (Chef-Rolle rückt
  * im Team eins weiter), Neue ins kleinere Team, große Ungleichgewichte ausgleichen.
  */
-function teamsFromCarry(carry: Carry | null, ctx: GameContext): Record<string, Member> {
-  if (!carry) return randomTeams(ctx);
+function teamsFromCarry(carry: Carry | null, ctx: GameContext, mode: Mode): Record<string, Member> {
+  if (!carry) return randomTeams(ctx, mode);
   const order = ctx.players.map((p) => p.id);
+  if (mode === "koop") {
+    // Chef-Rolle rückt eins weiter (in Sitzreihenfolge)
+    const prev = order.findIndex((id) => carry.members[id]?.role === "chef");
+    return koopTeams(ctx, prev >= 0 ? order[(prev + 1) % order.length] : undefined);
+  }
   const team: Record<string, Team> = {};
   for (const id of order) {
     const prev = carry.members[id];
@@ -287,19 +349,21 @@ export default defineGame<State, Move, View>({
   meta: {
     id: "wortspione",
     name: "Wortspione",
-    description: "Zwei Teams, 25 Wörter, ein Hinweis: Findet eure Agenten – und meidet die Bombe!",
+    description: "25 Wörter, ein Hinweis: Findet eure Agenten und meidet die Bombe! Ab 4 Team gegen Team, zu zweit/dritt im Koop.",
     icon: "🕵️",
-    minPlayers: 4,
+    minPlayers: 2,
     maxPlayers: 12,
   },
 
   setup(ctx) {
     const carry = parseCarry(ctx.carry);
-    const startTeam: Team = ctx.random() < 0.5 ? "rot" : "blau";
+    const mode: Mode = ctx.players.length <= KOOP_MAX_PLAYERS ? "koop" : "versus";
+    const startTeam: Team = mode === "koop" ? KOOP_TEAM : ctx.random() < 0.5 ? "rot" : "blau";
     const cards = dealCards(startTeam, carry?.usedWords ?? [], ctx.random);
     return {
       phase: "teams",
-      members: teamsFromCarry(carry, ctx),
+      mode,
+      members: teamsFromCarry(carry, ctx, mode),
       cards,
       startTeam,
       turn: startTeam,
@@ -324,6 +388,7 @@ export default defineGame<State, Move, View>({
         if (!isTeam(m.team)) return "Unbekanntes Team";
         if (m.role !== "chef" && m.role !== "agent") return "Unbekannte Rolle";
         if (state.phase !== "teams") return "Die Teams stehen schon";
+        if (isKoop(state) && m.team !== KOOP_TEAM) return "Im Koop-Modus spielt ihr alle zusammen";
         return null;
       case "shuffle":
         if (state.phase !== "teams") return "Die Teams stehen schon";
@@ -388,7 +453,7 @@ export default defineGame<State, Move, View>({
         break;
       }
       case "shuffle":
-        state.members = randomTeams(ctx);
+        state.members = randomTeams(ctx, isKoop(state) ? "koop" : "versus");
         break;
       case "begin":
         state.phase = "clue";
@@ -427,11 +492,11 @@ export default defineGame<State, Move, View>({
           state.reason = "cards";
           break;
         }
-        if (card.color !== me.team || guessesLeft(clue) === 0) endTurn(state);
+        if (card.color !== me.team || guessesLeft(clue) === 0) endTurn(state, ctx);
         break;
       }
       case "pass":
-        endTurn(state);
+        endTurn(state, ctx);
         break;
       case "takeover":
         for (const id of Object.keys(state.members)) {
@@ -464,6 +529,7 @@ export default defineGame<State, Move, View>({
     for (const [id, m] of Object.entries(state.members)) members[id] = { ...m };
     return {
       phase: state.phase,
+      mode: state.mode ?? "versus",
       me: me ? { ...me } : null,
       members,
       canBegin: state.phase === "teams" && mayBegin(playerId, ctx),
@@ -483,6 +549,25 @@ export default defineGame<State, Move, View>({
 
   getResult(state, ctx) {
     if (state.phase !== "over" || !state.winner) return null;
+    if (isKoop(state)) {
+      const left = remaining(state);
+      if (state.winner === KOOP_TEAM) {
+        const n = left[otherTeam(KOOP_TEAM)];
+        return {
+          winners: ctx.players.map((p) => p.id),
+          message: `Alle Agenten gefunden! Dem Gegner fehlten noch ${n} Karte${n === 1 ? "" : "n"}.`,
+        };
+      }
+      const mine = left[KOOP_TEAM];
+      return {
+        winners: [],
+        title: "Verloren!",
+        message:
+          state.reason === "bombe"
+            ? "💣 Ihr habt die Bombe erwischt!"
+            : `🤖 Der Gegner war schneller – euch fehlten noch ${mine} Karte${mine === 1 ? "" : "n"}.`,
+      };
+    }
     const winners = ctx.players.map((p) => p.id).filter((id) => state.members[id]?.team === state.winner);
     const loser = otherTeam(state.winner);
     const message =

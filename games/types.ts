@@ -41,6 +41,12 @@ export interface GameResult {
   winners: string[];
   /** Optionaler Text, z. B. "Anna hat alle Schiffe versenkt!" */
   message?: string;
+  /**
+   * Optionale Überschrift statt des Standards („Spiel vorbei“ / „Unentschieden“),
+   * z. B. „Verloren!“ in einem Koop-Spiel, das niemand gewonnen hat.
+   * Gewinner sehen immer „🏆 Gewonnen!“.
+   */
+  title?: string;
 }
 
 /** Statische Infos über ein Spiel (erscheinen auf der Startseite). */

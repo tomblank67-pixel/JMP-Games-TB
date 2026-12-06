@@ -298,6 +298,108 @@ test("carryOver: Teams bleiben, Chef rückt weiter, Wörter wiederholen sich nic
   eq(Object.keys(kaputt.state.members).length, 4);
 });
 
+// ------------------------------------------------------------------ Koop (2–3 Spieler)
+
+function koop(players = 2, seed = 3) {
+  const m = makeMatch(players, { seed });
+  m.ok("p1", { type: "join", team: "rot", role: "chef" });
+  for (let i = 2; i <= players; i++) m.ok(`p${i}`, { type: "join", team: "rot", role: "agent" });
+  m.ok("p1", { type: "begin" });
+  return m;
+}
+
+test("Koop: 2–3 Spieler alle in Rot, Rot beginnt mit 9 Karten, ab 4 Versus", () => {
+  for (const n of [2, 3]) {
+    const m = makeMatch(n);
+    eq(m.state.mode, "koop");
+    eq(m.state.startTeam, "rot");
+    assert(Object.values(m.state.members).every((x) => x.team === "rot"), "alle in Rot");
+    eq(Object.values(m.state.members).filter((x) => x.role === "chef").length, 1);
+    eq(m.state.cards.filter((c) => c.color === "rot").length, 9);
+    assert(m.move("p2", { type: "join", team: "blau", role: "chef" }), "Blau ist der Computer");
+    m.ok("p1", { type: "shuffle" });
+    assert(Object.values(m.state.members).every((x) => x.team === "rot"), "Mischen bleibt in Rot");
+    eq(m.view("p1").missing, "");
+  }
+  eq(makeMatch(4).state.mode, "versus");
+  const m = makeMatch(2);
+  m.ok("p1", { type: "join", team: "rot", role: "agent" });
+  m.ok("p2", { type: "join", team: "rot", role: "agent" });
+  assert(m.move("p1", { type: "begin" })?.includes("Spionchef"));
+});
+
+test("Koop: nach jedem Zug deckt der Computer eine blaue Karte auf", () => {
+  const m = koop(3);
+  m.ok("p1", { type: "clue", word: "Test", number: 1 });
+  m.ok("p2", { type: "reveal", index: m.indexOf("rot") });
+  eq(m.state.phase, "guess");
+  m.ok("p3", { type: "reveal", index: m.indexOf("neutral") });
+  eq(m.state.phase, "clue");
+  eq(m.state.turn, "rot", "Menschen bleiben dran");
+  eq(m.view("p2").remaining.blau, 7, "Computer hat eine Karte aufgedeckt");
+  const last = m.state.log[m.state.log.length - 1];
+  eq(last.by, "computer");
+  eq(last.guesses[0].color, "blau");
+  eq(m.state.lastReveal?.by, "computer");
+  // Passen löst ebenfalls einen Computerzug aus
+  m.ok("p1", { type: "clue", word: "Weiter", number: 2 });
+  m.ok("p2", { type: "reveal", index: m.indexOf("rot") });
+  m.ok("p2", { type: "pass" });
+  eq(m.view("p2").remaining.blau, 6);
+  // Eine blaue Karte selbst aufdecken: Zug vorbei, Computer deckt zusätzlich eine auf
+  m.ok("p1", { type: "clue", word: "Hm", number: 1 });
+  m.ok("p2", { type: "reveal", index: m.indexOf("blau") });
+  eq(m.view("p2").remaining.blau, 4);
+});
+
+test("Koop: Computer schneller → verloren (keine Gewinner, Titel „Verloren!“)", () => {
+  const m = koop(2);
+  for (let i = 0; i < 8 && m.state.phase !== "over"; i++) {
+    m.ok("p1", { type: "clue", word: "Nix", number: 1 });
+    m.ok("p2", { type: "reveal", index: m.indexOf("neutral") >= 0 ? m.indexOf("neutral") : m.indexOf("blau") });
+  }
+  eq(m.state.phase, "over");
+  eq(m.state.winner, "blau");
+  const r = m.result();
+  assert(r);
+  eq(r.winners, []);
+  eq(r.title, "Verloren!");
+  assert(r.message?.includes("Gegner"));
+});
+
+test("Koop: alle eigenen Karten gefunden → alle gewinnen; Bombe → verloren", () => {
+  const m = koop(3);
+  m.ok("p1", { type: "clue", word: "Alles", number: null });
+  for (let i = 0; i < 9; i++) m.ok(i % 2 ? "p3" : "p2", { type: "reveal", index: m.indexOf("rot") });
+  eq(m.state.winner, "rot");
+  const r = m.result();
+  eq(r?.winners, ["p1", "p2", "p3"]);
+  assert(r?.message?.includes("8 Karten"), r?.message);
+
+  const b = koop(2);
+  b.ok("p1", { type: "clue", word: "Bumm", number: 1 });
+  b.ok("p2", { type: "reveal", index: b.indexOf("bombe") });
+  eq(b.result()?.title, "Verloren!");
+  eq(b.result()?.winners, []);
+});
+
+test("Koop/Versus-Wechsel über „Nochmal spielen“", () => {
+  const a = koop(2);
+  const chef1 = a.who("rot", "chef");
+  const k2 = makeMatch(2, { carry: structuredClone(ws.carryOver!(a.state)), seed: 9 });
+  assert(k2.who("rot", "chef") !== chef1, "Chef rückt weiter");
+  const v = makeMatch(4, { carry: structuredClone(ws.carryOver!(a.state)), seed: 9 });
+  eq(v.state.mode, "versus");
+  for (const t of ["rot", "blau"] as Team[]) {
+    eq(Object.values(v.state.members).filter((x) => x.team === t).length, 2, `Team ${t}`);
+    v.who(t, "chef");
+  }
+  const back = makeMatch(3, { carry: structuredClone(ws.carryOver!(v.state)), seed: 4 });
+  eq(back.state.mode, "koop");
+  assert(Object.values(back.state.members).every((x) => x.team === "rot"));
+  eq(Object.values(back.state.members).filter((x) => x.role === "chef").length, 1);
+});
+
 test("Zustand ist JSON-/structured-clone-fähig", () => {
   const { m } = started();
   eq(JSON.parse(JSON.stringify(m.state)), m.state);

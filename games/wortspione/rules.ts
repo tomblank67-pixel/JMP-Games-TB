@@ -12,6 +12,19 @@ export type Role = "chef" | "agent";
 export type CardColor = Team | "neutral" | "bombe";
 
 export const TEAMS: Team[] = ["rot", "blau"];
+
+/**
+ * Spielform – ergibt sich aus der Spielerzahl:
+ *   "versus" (ab 4): Team Rot gegen Team Blau
+ *   "koop"   (2–3):  alle zusammen als Team Rot gegen einen Computer-Gegner (Blau),
+ *                    der nach jedem eurer Züge eine seiner Karten aufdeckt.
+ */
+export type Mode = "versus" | "koop";
+export const KOOP_MAX_PLAYERS = 3;
+/** Team der Menschen im Koop-Modus (beginnt immer, hat 9 Karten) */
+export const KOOP_TEAM: Team = "rot";
+/** Pseudo-Spieler-ID des Computer-Gegners (in Verlauf/Aufdeckungen) */
+export const COMPUTER = "computer";
 export const TEAM_NAME: Record<Team, string> = { rot: "Team Rot", blau: "Team Blau" };
 
 export const RULES = {

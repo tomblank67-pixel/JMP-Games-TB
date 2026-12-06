@@ -9,7 +9,7 @@
  */
 import { defineClient, type GameUIState } from "../client-types";
 import { h, injectStyle, replace } from "../../client/dom";
-import { RULES, TEAM_NAME, TEAMS, clueError, type CardColor, type Team } from "./rules";
+import { COMPUTER, KOOP_TEAM, RULES, TEAM_NAME, TEAMS, clueError, type CardColor, type Team } from "./rules";
 import type { CardView, ClueView, Move, View } from "./server";
 
 const CSS = `
@@ -135,6 +135,12 @@ const CSS = `
 const COLOR_ICON: Record<CardColor, string> = { rot: "🔴", blau: "🔵", neutral: "🚶", bombe: "💣" };
 const COLOR_NAME: Record<CardColor, string> = { rot: "Rot", blau: "Blau", neutral: "Passant", bombe: "Bombe" };
 
+/** Teamname für die Anzeige – im Koop „Euer Team“ gegen den „Gegner“. */
+function teamName(view: View, t: Team): string {
+  if (view.mode !== "koop") return TEAM_NAME[t];
+  return t === KOOP_TEAM ? "Euer Team" : "🤖 Gegner";
+}
+
 function initials(name: string): string {
   return name.trim().slice(0, 2).toUpperCase() || "?";
 }
@@ -151,6 +157,8 @@ export default defineClient<View, Move>((root, api) => {
 
   let selected: number | null = null;
   let seenSeq: number | null = null;
+  /** Bis zum letzten Update aufgedeckte Karten (für die Aufdeck-Animation) */
+  let seenRevealed: Set<number> | null = null;
   let clueNumber: number | null = 1;
   let last: GameUIState<View> | null = null;
 
@@ -205,6 +213,11 @@ export default defineClient<View, Move>((root, api) => {
         "Eigene Farbe: weiterraten. Passant 🚶 oder Gegnerfarbe: Zug vorbei. Bombe 💣: sofort verloren!",
       ),
       h("p", null, "Wer zuerst alle eigenen Karten aufdeckt, gewinnt. Mit „Markieren“ zeigst du deinem Team deinen Tipp."),
+      h(
+        "p",
+        null,
+        "Zu zweit oder dritt (Koop): Ihr seid ein Team, Blau spielt der Computer. Nach jedem eurer Züge deckt er eine blaue Karte auf.",
+      ),
     ),
   );
 
@@ -262,7 +275,7 @@ export default defineClient<View, Move>((root, api) => {
 
   function render(state: GameUIState<View>): void {
     const { view, you, players, phase } = state;
-    const name = (id: string) => players.find((p) => p.id === id)?.name ?? "?";
+    const name = (id: string) => (id === COMPUTER ? "Gegner" : (players.find((p) => p.id === id)?.name ?? "?"));
     const me = view.me;
     const finished = phase === "finished" || view.phase === "over";
 
@@ -297,17 +310,22 @@ export default defineClient<View, Move>((root, api) => {
     if (selected !== null && (!canMark || view.cards[selected]?.revealed)) selected = null;
     const fresh = view.lastReveal && seenSeq !== null && view.lastReveal.seq !== seenSeq ? view.lastReveal : null;
     seenSeq = view.lastReveal?.seq ?? 0;
+    const revealedNow = new Set(view.cards.flatMap((c, i) => (c.revealed ? [i] : [])));
+    const isNew = (i: number) => seenRevealed !== null && revealedNow.has(i) && !seenRevealed.has(i);
     if (view.phase !== "teams") {
       replace(
         board,
-        view.cards.map((c, i) => renderCard(c, i, canMark, finished, fresh?.index === i, name)),
+        view.cards.map((c, i) => renderCard(c, i, canMark, finished, isNew(i), name)),
       );
     }
+    seenRevealed = view.phase === "teams" ? null : revealedNow;
     if (fresh) {
       const who = name(fresh.by);
       const what = COLOR_NAME[fresh.color];
+      const word = view.cards[fresh.index]?.word;
       if (fresh.color === "bombe") api.toast(`💣 ${who} hat die Bombe erwischt!`);
-      else if (fresh.by !== you) api.toast(`${who}: ${view.cards[fresh.index]?.word} – ${what}`);
+      else if (fresh.by === COMPUTER) api.toast(`🤖 Der Gegner deckt „${word}“ auf – noch ${view.remaining[fresh.color as Team]}`);
+      else if (fresh.by !== you) api.toast(`${who}: ${word} – ${what}`);
     }
 
     // --- Aktionen (Agenten)
@@ -343,9 +361,28 @@ export default defineClient<View, Move>((root, api) => {
     if (view.phase === "teams") {
       main = "Teams wählen";
       sub = view.missing || "Alles bereit!";
+    } else if ((view.phase === "over" || finished) && view.mode === "koop") {
+      const won = view.winner === KOOP_TEAM;
+      main = won ? "Gewonnen! 🎉" : "Verloren!";
+      sub = won
+        ? "Alle Agenten gefunden"
+        : view.reason === "bombe"
+          ? "Die Bombe ist hochgegangen 💣"
+          : "Der Gegner war schneller 🤖";
     } else if (view.phase === "over" || finished) {
       main = view.winner ? `${TEAM_NAME[view.winner]} gewinnt!` : "Vorbei";
       sub = view.reason === "bombe" ? "Die Bombe ist hochgegangen 💣" : "Alle Agenten gefunden";
+    } else if (view.mode === "koop") {
+      const chefId = Object.keys(view.members).find((id) => view.members[id].role === "chef");
+      if (view.phase === "clue") {
+        mine = me?.role === "chef";
+        main = mine ? "Du bist dran!" : "Hinweis kommt …";
+        sub = mine ? "Gib deinem Team einen Hinweis." : `${chefId ? name(chefId) : "Der Spionchef"} überlegt …`;
+      } else {
+        mine = me?.role === "agent";
+        main = mine ? "Ratet!" : "Dein Team rät";
+        sub = mine ? "Karte antippen → aufdecken oder markieren." : "Du darfst nichts verraten 🤐";
+      }
     } else {
       const ours = me?.team === view.turn;
       const chefId = Object.keys(view.members).find(
@@ -372,7 +409,9 @@ export default defineClient<View, Move>((root, api) => {
       }
     }
     status.className = `ws-status ws-t-${team}${mine ? " mine" : ""}`;
-    const roleText = me ? `${TEAM_NAME[me.team]} · ${me.role === "chef" ? "Spionchef" : "Agent"}` : "";
+    const roleText = me
+      ? `${view.mode === "koop" ? "Koop" : TEAM_NAME[me.team]} · ${me.role === "chef" ? "Spionchef" : "Agent"}`
+      : "";
     replace(
       status,
       h(
@@ -387,7 +426,13 @@ export default defineClient<View, Move>((root, api) => {
         : h(
             "div",
             { class: "ws-score", "aria-label": "Verbleibende Karten" },
-            TEAMS.map((t) => h("span", { class: `ws-t-${t}`, title: TEAM_NAME[t] }, String(view.remaining[t]))),
+            TEAMS.map((t) =>
+              h(
+                "span",
+                { class: `ws-t-${t}`, title: `${teamName(view, t)}: noch ${view.remaining[t]}` },
+                `${view.mode === "koop" && t !== KOOP_TEAM ? "🤖 " : ""}${view.remaining[t]}`,
+              ),
+            ),
           ),
     );
   }
@@ -402,7 +447,13 @@ export default defineClient<View, Move>((root, api) => {
       return h(
         "div",
         { class: `card stack ws-team ws-t-${t}` },
-        h("h3", null, `${t === "rot" ? "🔴" : "🔵"} ${TEAM_NAME[t]}${t === view.startTeam ? " · beginnt" : ""}`),
+        h(
+          "h3",
+          null,
+          view.mode === "koop"
+            ? "🤝 Euer Team"
+            : `${t === "rot" ? "🔴" : "🔵"} ${TEAM_NAME[t]}${t === view.startTeam ? " · beginnt" : ""}`,
+        ),
         h("div", { class: "label" }, "🕵️ Spionchef"),
         h("div", { class: "ws-people" }, chef ? chip(chef) : h("span", { class: "muted small" }, "– noch frei –")),
         h("div", { class: "label" }, "🔎 Agenten"),
@@ -439,7 +490,19 @@ export default defineClient<View, Move>((root, api) => {
     };
     replace(
       teamsBox,
-      h("div", { class: "ws-teams" }, TEAMS.map(teamCard)),
+      view.mode === "koop"
+        ? h(
+            "div",
+            { class: "card stack small" },
+            h("strong", null, "🤖 Koop-Modus (2–3 Spieler)"),
+            h(
+              "span",
+              { class: "muted" },
+              `Ihr spielt zusammen gegen den Computer. Nach jedem eurer Züge deckt er eine seiner ${RULES.startCards - 1} Karten auf. Findet eure ${RULES.startCards} Karten zuerst!`,
+            ),
+          )
+        : null,
+      h("div", { class: "ws-teams" }, (view.mode === "koop" ? [KOOP_TEAM] : TEAMS).map(teamCard)),
       view.canBegin
         ? h(
             "div",
@@ -581,6 +644,15 @@ export default defineClient<View, Move>((root, api) => {
   }
 
   function renderLog(l: ClueView, name: (id: string) => string): HTMLElement {
+    if (l.by === COMPUTER) {
+      return h(
+        "div",
+        { class: `ws-log-row ws-t-${l.team}` },
+        h("span", { class: "ws-dot" }),
+        h("span", { class: "muted" }, "🤖 Gegner deckt auf:"),
+        l.guesses.map((g) => h("span", { class: `ws-g c-${g.color}` }, g.word)),
+      );
+    }
     return h(
       "div",
       { class: `ws-log-row ws-t-${l.team}` },

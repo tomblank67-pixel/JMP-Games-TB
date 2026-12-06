@@ -131,7 +131,8 @@ games/
   schiffe/              „Schiffe versenken“ (1 gegen 1, weitere Spieler schauen zu)
   tom/                  „Schlag den Tom“ (Whac-A-Mole, alle gleichzeitig, eigenes Foto)
                         rules.ts = Ablauf/Punkte/Bild-Prüfung, Standardbild: public/tom/tom.webp
-  wortspione/           „Wortspione“ (Wort-Assoziation, Team Rot gegen Blau, je ein Spionchef)
+  wortspione/           „Wortspione“ (Wort-Assoziation, Team Rot gegen Blau, je ein Spionchef;
+                        mit 2–3 Spielern Koop-Modus gegen einen Computer-Gegner)
                         words.ts = Wörterpool (>1000 Wörter, einfach erweiterbar),
                         rules.ts = Hinweis-Prüfung; Teamwahl läuft im Spiel (Phase "teams")
 client/                 Frontend (Vanilla TypeScript, wird mit esbuild gebündelt)
@@ -254,7 +255,8 @@ export default defineGame<State, Move, View>({
   Raum (Aufräum-Alarm). Beispiel: `games/tom`.
 - `validateMove` bekommt `unknown` – **immer Form prüfen** (`typeof`, Bereichsgrenzen,
   ganze Zahlen …) und dann Regeln (Wer ist dran? Feld frei?).
-- `getResult` liefert `{ winners: string[], message?: string }`; leeres `winners` = Unentschieden.
+- `getResult` liefert `{ winners: string[], message?: string, title?: string }`; leeres `winners`
+  = Unentschieden. `title` ersetzt die Überschrift für Nicht-Gewinner (z. B. „Verloren!“ im Koop).
 - Exceptions in `validateMove` werden abgefangen und als „Ungültiger Zug“ gemeldet.
 - **Zeitlimit (optional):** Liefert `nextDeadline` einen Zeitpunkt, setzt der Raum einen
   DO-Alarm und ruft dort `onTimeout` auf – auch wenn niemand mehr verbunden ist.

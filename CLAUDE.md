@@ -90,6 +90,7 @@ Browser (Vanilla TS)                  Cloudflare Worker (src/index.ts)
 - Räume aus einer Gruppe tragen `groupId` (im Snapshot) → Button „Zurück zur Gruppe“.
 - Host kann in der Lobby Spieler entfernen (`kick`).
 - Räume ohne Aktivität werden nach 6 h per Alarm gelöscht (`IDLE_TTL_MS` in `src/room.ts`).
+  Derselbe Alarm treibt das optionale Spiel-Zeitlimit (`nextDeadline`/`onTimeout`) an.
 - Raumcodes: 4 Zeichen aus `CODE_ALPHABET` (ohne 0/O/1/I/L).
 
 ### Reconnect (Client, `client/socket.ts` – für Raum UND Hub)
@@ -117,6 +118,8 @@ games/
   _vorlage/             Vorlage-Spiel „Wer klickt zuerst“ – zum Kopieren
     server.ts           Regeln, Zustand, Züge, Sicht pro Spieler, Spielende
     client.ts           UI im Browser
+  krater/               „Kraterkrawall“: Panzer-Artillerie (Canvas, Zug-Timer, Animation)
+    logic.ts            reine Physik (Gelände, Waffen, Flugbahnen) – Server UND Client
   <id>/                 weitere Spiele, gleicher Aufbau
 client/                 Frontend (Vanilla TypeScript, wird mit esbuild gebündelt)
   main.ts               Router: /, /spiel/<id>/<CODE>, /gruppe/<id>, /freunde, /konto
@@ -184,6 +187,9 @@ export default defineGame<State, Move, View>({
   applyMove(state, playerId, move: Move, ctx): State,  // nur nach erfolgreicher Prüfung
   getView(state, playerId, ctx): View,                 // NUR was dieser Spieler sehen darf
   getResult(state, ctx): GameResult | null,            // null = läuft noch
+  // optional – Zeitlimit (z. B. Zug-Timer):
+  nextDeadline?(state, ctx): number | null,            // Zeitpunkt (ms) oder null
+  onTimeout?(state, ctx): State,                       // läuft, wenn der Zeitpunkt erreicht ist
 });
 ```
 
@@ -192,6 +198,15 @@ export default defineGame<State, Move, View>({
   ganze Zahlen …) und dann Regeln (Wer ist dran? Feld frei?).
 - `getResult` liefert `{ winners: string[], message?: string }`; leeres `winners` = Unentschieden.
 - Exceptions in `validateMove` werden abgefangen und als „Ungültiger Zug“ gemeldet.
+- **Zeitlimit (optional):** Liefert `nextDeadline` einen Zeitpunkt, setzt der Raum einen
+  DO-Alarm und ruft dort `onTimeout` auf – auch wenn niemand mehr verbunden ist.
+  `onTimeout` muss die Deadline nach hinten schieben oder auf `null` setzen.
+  Für einen Countdown im Client die Serverzeit (`ctx.now()`) mit in die `View` legen,
+  damit falsch gehende Handy-Uhren keine Rolle spielen (Beispiel: `games/krater`).
+- **Gemeinsamer reiner Code** (z. B. Physik, die der Client für Animationen braucht) darf in
+  einer eigenen Datei im Spielordner liegen (z. B. `games/krater/logic.ts`) und von
+  `server.ts` und `client.ts` normal importiert werden – solange sie rein ist (kein DOM,
+  keine Cloudflare-APIs, kein Zufall, keine Zeit) und nichts Geheimes enthält.
 
 ### Client (`games/client-types.ts`)
 

@@ -205,17 +205,57 @@ export class GameRoom extends DurableObject<Env> {
     await this.webSocketClose(ws, 1011);
   }
 
-  /** Aufräumen: Raum löschen, wenn lange nichts passiert ist und niemand verbunden ist. */
+  /**
+   * Alarm: (1) Zeitlimit des Spiels (nextDeadline → onTimeout),
+   * (2) Aufräumen – Raum löschen, wenn lange nichts passiert ist und niemand verbunden ist.
+   */
   async alarm(): Promise<void> {
     const room = this.room;
     if (!room) return void (await this.ctx.storage.deleteAll());
+
+    const game = getGame(room.gameId);
+    const deadline = game ? this.deadline(room, game) : null;
+    if (game?.onTimeout && deadline !== null && Date.now() >= deadline) {
+      try {
+        room.gameState = game.onTimeout(room.gameState, this.context(room));
+        this.checkEnd(room, game);
+      } catch (e) {
+        console.error("onTimeout", e);
+      }
+      await this.touchAndBroadcast(); // speichert und plant den nächsten Alarm
+      return;
+    }
+
     const idleUntil = room.lastActivity + IDLE_TTL_MS;
-    if (Date.now() < idleUntil || this.openSockets().length > 0) {
-      await this.ctx.storage.setAlarm(Math.max(idleUntil, Date.now() + IDLE_TTL_MS / 6));
+    if (Date.now() < idleUntil || this.openSockets().length > 0 || deadline !== null) {
+      await this.scheduleAlarm(Math.max(idleUntil, Date.now() + IDLE_TTL_MS / 6));
       return;
     }
     this.room = null;
     await this.ctx.storage.deleteAll();
+  }
+
+  /** Zeitlimit des laufenden Spiels (oder null). */
+  private deadline(room: RoomState, game: AnyGame): number | null {
+    if (room.phase !== "playing" || !game.nextDeadline || !game.onTimeout) return null;
+    try {
+      const d = game.nextDeadline(room.gameState, this.context(room));
+      return typeof d === "number" && Number.isFinite(d) ? d : null;
+    } catch (e) {
+      console.error("nextDeadline", e);
+      return null;
+    }
+  }
+
+  /** Nächsten Alarm setzen: frühestens Spiel-Zeitlimit, sonst Aufräum-Zeitpunkt. */
+  private async scheduleAlarm(idleAt: number): Promise<void> {
+    const room = this.room;
+    if (!room) return;
+    const game = getGame(room.gameId);
+    const deadline = game ? this.deadline(room, game) : null;
+    // Mindestens 1 s Abstand, falls ein Spiel ein Zeitlimit in der Vergangenheit meldet.
+    const target = deadline !== null ? Math.max(Math.min(deadline, idleAt), Date.now() + 1000) : idleAt;
+    if ((await this.ctx.storage.getAlarm()) !== target) await this.ctx.storage.setAlarm(target);
   }
 
   // ---------------------------------------------------------------- Spielablauf
@@ -383,8 +423,6 @@ export class GameRoom extends DurableObject<Env> {
   private async save(): Promise<void> {
     if (!this.room) return;
     await this.ctx.storage.put(STORAGE_KEY, this.room);
-    if ((await this.ctx.storage.getAlarm()) === null) {
-      await this.ctx.storage.setAlarm(Date.now() + IDLE_TTL_MS);
-    }
+    await this.scheduleAlarm(this.room.lastActivity + IDLE_TTL_MS);
   }
 }

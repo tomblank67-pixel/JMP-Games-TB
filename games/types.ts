@@ -83,6 +83,20 @@ export interface GameDefinition<S, M, V> {
 
   /** Spielende: `null` solange das Spiel läuft, sonst das Ergebnis. */
   getResult(state: S, ctx: GameContext): GameResult | null;
+
+  /**
+   * OPTIONAL – Zeitlimit (z. B. Zug-Timer).
+   * Liefert den Zeitpunkt (ms, gleiche Skala wie `ctx.now()`), zu dem `onTimeout`
+   * laufen soll, oder `null` für „kein Timer“. Der Raum fragt das nach jeder
+   * Änderung ab und weckt sich per Alarm – auch wenn niemand mehr etwas schickt.
+   */
+  nextDeadline?(state: S, ctx: GameContext): number | null;
+
+  /**
+   * OPTIONAL – wird aufgerufen, wenn `nextDeadline` erreicht ist (z. B. Zug verfällt).
+   * Muss den Zustand so ändern, dass `nextDeadline` danach später liegt oder null ist.
+   */
+  onTimeout?(state: S, ctx: GameContext): S;
 }
 
 /** Hilfsfunktion für Typinferenz: `export default defineGame<S, M, V>({...})`. */

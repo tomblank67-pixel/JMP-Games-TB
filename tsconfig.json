@@ -12,6 +12,6 @@
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true
   },
-  "include": ["src/**/*.ts", "games/**/*.ts", "shared/**/*.ts"],
-  "exclude": ["games/**/client.ts", "games/client-types.ts", "node_modules"]
+  "include": ["src/**/*.ts", "games/**/*.ts", "shared/**/*.ts", "tests/**/*.ts"],
+  "exclude": ["games/**/client.ts", "games/**/client-*.ts", "games/client-types.ts", "node_modules"]
 }

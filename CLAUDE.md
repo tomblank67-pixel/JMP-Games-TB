@@ -118,6 +118,9 @@ games/
     server.ts           Regeln, Zustand, Züge, Sicht pro Spieler, Spielende
     client.ts           UI im Browser
   <id>/                 weitere Spiele, gleicher Aufbau
+                        (optional: rules.ts = reine, von Server UND UI genutzte Regel-Helfer;
+                         client-*.ts = weitere Browser-Dateien, z. B. client-sound.ts)
+  schiffe/              „Schiffe versenken“ (1 gegen 1, weitere Spieler schauen zu)
 client/                 Frontend (Vanilla TypeScript, wird mit esbuild gebündelt)
   main.ts               Router: /, /spiel/<id>/<CODE>, /gruppe/<id>, /freunde, /konto
   session.ts            Login-Zustand, Hub-WebSocket, Einladungs-Popups (onSession abonnieren)
@@ -140,6 +143,8 @@ client/                 Frontend (Vanilla TypeScript, wird mit esbuild gebündel
 public/                 statische Dateien (index.html, styles.css, favicon.svg)
   build/                ⚠ generiert von `npm run build:client` – nicht einchecken, nicht editieren
 scripts/smoke-test.mjs  End-to-End-Test mit zwei simulierten Spielern
+scripts/smoke-schiffe.mjs  E2E-Test Schiffe versenken (inkl. Leak-Check über das Netz)
+tests/                  Logik-Tests (`npm test`, ohne Framework: esbuild bündelt, Node führt aus)
 wrangler.jsonc          Worker-Konfiguration (Assets, DO-Binding, Migrationen, Build-Befehl)
 tsconfig.json           TS-Config für den Worker (ohne DOM, ohne games/**/client.ts)
 ```
@@ -256,7 +261,9 @@ Beispiel: Spiel-ID `schiffe` („Schiffe versenken“).
 | `npm run build`     | Frontend bauen (`public/build/`)                                |
 | `npm run typecheck` | TypeScript prüfen (Worker + Frontend getrennt)                  |
 | `npm run check`     | Typecheck + Deploy-Probelauf ohne Upload                        |
+| `npm test`          | Logik-Tests der Spiele (`tests/*.test.ts`)                      |
 | `npm run smoke`     | E2E-Test gegen laufenden Server (Standard `localhost:8787`)     |
+| `npm run smoke:schiffe` | E2E-Test Schiffe versenken gegen laufenden Server           |
 | `npm run deploy`    | Manuell deployen (`wrangler deploy`)                            |
 
 `wrangler.jsonc` → `build.command` sorgt dafür, dass `wrangler dev` und `wrangler deploy`

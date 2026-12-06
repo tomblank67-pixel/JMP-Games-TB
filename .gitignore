@@ -5,3 +5,4 @@ public/build/
 !.dev.vars.example
 .DS_Store
 *.log
+.test-build/

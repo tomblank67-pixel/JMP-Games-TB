@@ -11,5 +11,5 @@
     "isolatedModules": true,
     "skipLibCheck": true
   },
-  "include": ["./**/*.ts", "../games/**/client.ts", "../games/client-types.ts", "../games/types.ts", "../shared/**/*.ts"]
+  "include": ["./**/*.ts", "../games/**/client.ts", "../games/**/client-*.ts", "../games/client-types.ts", "../games/types.ts", "../shared/**/*.ts"]
 }

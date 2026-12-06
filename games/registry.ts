@@ -10,10 +10,12 @@
  */
 import type { AnyGame } from "./types";
 import vorlage from "./_vorlage/server";
+import schiffe from "./schiffe/server";
 
 export const GAMES: AnyGame[] = [
   vorlage,
-  // schiffe,   ← so kommen weitere Spiele dazu
+  schiffe,
+  // weitere Spiele hier eintragen
 ];
 
 const byId = new Map(GAMES.map((g) => [g.meta.id, g]));

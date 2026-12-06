@@ -367,3 +367,39 @@ export function driveTo(terrain: number[], x: number, dir: -1 | 1, dist: number)
   }
   return cur;
 }
+
+/**
+ * Zielhilfe: Anfang der Flugbahn OHNE Wind (Punkte x,y abwechselnd, alle PATH_DT).
+ * Zeigt nur `fraction` der Flugzeit bis zur Landehöhe des Startpunkts – der Rest bleibt
+ * Gefühlssache. Stoppt am Gelände und am Weltrand.
+ */
+export function previewPath(
+  terrain: number[],
+  start: { x: number; y: number },
+  angle: number,
+  power: number,
+  fraction = 0.4,
+): number[] {
+  const a = (angle * Math.PI) / 180;
+  let vx = Math.cos(a) * power * POWER_SCALE;
+  let vy = Math.sin(a) * power * POWER_SCALE;
+  // Flugzeit bis zur Starthöhe (mind. 0,35 s, damit flache Schüsse auch etwas zeigen)
+  const flight = Math.max(0.35, (2 * Math.max(vy, 0)) / GRAVITY);
+  const maxT = Math.min(flight * fraction, 1.6);
+  let x = start.x;
+  let y = start.y;
+  const pts = [x, y];
+  let t = 0;
+  let step = 0;
+  while (t < maxT) {
+    vy -= GRAVITY * SIM_DT;
+    x += vx * SIM_DT;
+    y += vy * SIM_DT;
+    t += SIM_DT;
+    step++;
+    if (x < 0 || x > WORLD_W || y <= 0) break;
+    if (y <= groundAt(terrain, x)) break;
+    if (step % PATH_EVERY === 0) pts.push(x, y);
+  }
+  return pts;
+}

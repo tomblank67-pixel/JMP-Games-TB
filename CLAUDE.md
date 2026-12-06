@@ -123,6 +123,8 @@ games/
     client.ts           UI im Browser
   krater/               „Kraterkrawall“: Panzer-Artillerie (Canvas, Zug-Timer, Animation)
     logic.ts            reine Physik (Gelände, Waffen, Flugbahnen) – Server UND Client
+    client-render.ts    Canvas: Kamera, Landschaft, Panzer, Effekte, Schuss-Animation
+    client-sound.ts     Soundeffekte (Web Audio, abschaltbar)
   <id>/                 weitere Spiele, gleicher Aufbau
                         (optional: rules.ts = reine, von Server UND UI genutzte Regel-Helfer;
                          client-*.ts = weitere Browser-Dateien, z. B. client-sound.ts)

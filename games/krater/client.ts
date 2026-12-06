@@ -1,110 +1,98 @@
 /**
- * KRATERKRAWALL – Client-UI.
+ * KRATERKRAWALL – Client-UI (Steuerung, Layout, Ton). Das Spielfeld selbst
+ * (Kamera, Landschaft, Effekte, Schuss-Animation) steckt in ./client-render.ts.
  *
- * - Canvas-Spielfeld mit Kamera: ein Finger schiebt, zwei Finger zoomen (Mausrad am PC).
- *   Ziehen vom EIGENEN Panzer aus zielt (Richtung = Winkel, Länge = Kraft).
- * - Steuerung darunter: Waffe, Winkel/Kraft (Regler + −/+ zum Feinjustieren),
- *   Fahren, Items, Feuer.
- * - Neue Schüsse werden animiert: Bahnen + Ereignisse kommen fertig vom Server,
- *   Krater werden mit derselben Gelände-Funktion (./logic) live nachgebaut.
+ * Bedienung:
+ * - Eigener Zug: mit EINEM Finger irgendwo auf der Karte ziehen = zielen wie mit einer
+ *   Schleuder (nach hinten ziehen, Länge = Kraft). Zwei Finger schieben/zoomen.
+ *   −/+ zum Feinjustieren, Waffen und Items als Auswahl-Fenster.
+ * - Sonst: ein Finger schiebt die Karte, zwei Finger zoomen. Am PC: Mausrad zoomt,
+ *   rechte Maustaste schiebt.
  */
 import { defineClient } from "../client-types";
-import { h, injectStyle } from "../../client/dom";
-import type { Move, Tank, View, LastShot } from "./server";
-import {
-  ITEMS,
-  MAX_HP,
-  PATH_DT,
-  TANK_H,
-  TANK_W,
-  WEAPONS,
-  WEAPON_BY_ID,
-  WORLD_H,
-  WORLD_W,
-  addDirt,
-  clamp,
-  digCrater,
-  groundAt,
-  muzzle,
-  tankCenterY,
-  type ItemId,
-  type WeaponId,
-} from "./logic";
+import { h, injectStyle, modal } from "../../client/dom";
+import type { Move, Tank, View } from "./server";
+import { ITEMS, MAX_HP, TANK_W, WEAPONS, WEAPON_BY_ID, WORLD_W, clamp, type ItemId, type WeaponId } from "./logic";
+import { Battlefield } from "./client-render";
+import { Sfx } from "./client-sound";
 
 const CSS = `
 .krater { display: grid; gap: var(--space-3); }
-.krater-status { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); font-weight: 700; min-height: 2rem; }
-.krater-time { font-variant-numeric: tabular-nums; color: var(--muted); }
-.krater-time.krater-low { color: var(--danger); }
-.krater-stage { position: relative; border-radius: var(--radius); overflow: hidden; border: 1px solid var(--border); background: var(--bg); }
-.krater-canvas { display: block; width: 100%; touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; }
+.krater-stage { position: relative; height: clamp(260px, calc(100dvh - 330px), 640px); border-radius: var(--radius-lg); overflow: hidden; background: var(--sky); box-shadow: var(--shadow); }
+.krater-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.krater-hud { position: absolute; left: var(--space-2); right: var(--space-2); top: var(--space-2); display: flex; gap: var(--space-2); align-items: flex-start; pointer-events: none; }
+.krater-hud > * { pointer-events: auto; }
+.krater-pill { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 36px; padding: 0 var(--space-3); border-radius: 999px; background: var(--glass); box-shadow: var(--shadow); font-weight: 700; font-size: .9rem; white-space: nowrap; }
+.krater-who { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.krater-who.krater-mine { background: var(--accent); color: var(--on-accent); }
+.krater-time { font-variant-numeric: tabular-nums; }
+.krater-time.krater-low { color: var(--danger); animation: krater-pulse 1s infinite; }
+.krater-round { width: 44px; height: 44px; padding: 0; justify-content: center; border: none; cursor: pointer; font-size: 1.15rem; color: var(--text); }
+.krater-wind-bar { display: inline-flex; gap: 2px; }
+.krater-wind-bar i { width: 4px; height: 12px; border-radius: 2px; background: var(--border); }
+.krater-wind-bar i.on { background: var(--fun-5); }
+.krater-msg { position: absolute; left: 50%; top: 56px; transform: translateX(-50%); max-width: calc(100% - 2 * var(--space-3)); padding: var(--space-2) var(--space-3); border-radius: var(--radius); background: var(--glass); box-shadow: var(--shadow); font-weight: 600; text-align: center; pointer-events: none; opacity: 0; transition: opacity .3s; }
+.krater-msg.show { opacity: 1; }
+.krater-hint { position: absolute; left: var(--space-2); right: calc(44px + 2 * var(--space-2)); bottom: var(--space-2); display: flex; justify-content: center; text-align: center; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--radius); background: var(--glass); box-shadow: var(--shadow); font-size: .85rem; pointer-events: none; }
 .krater-hint button { pointer-events: auto; }
-.krater-hint { pointer-events: none; position: absolute; left: var(--space-2); right: var(--space-2); top: var(--space-2); display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-2) var(--space-3); background: var(--surface); border: 1px solid var(--accent); border-radius: var(--radius); font-size: .9rem; }
-.krater-bar { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); }
-.krater-zoom { display: flex; gap: var(--space-2); }
-.krater-zoom .btn { min-width: var(--tap); padding: 0 var(--space-3); }
-.krater-msg { text-align: center; min-height: 1.45em; }
-.krater-weapons, .krater-items { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-2); }
-.krater-pick { min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: var(--space-1); border-radius: var(--radius); border: 2px solid var(--border); background: var(--surface-2); color: var(--text); font: inherit; font-size: .78rem; line-height: 1.15; text-align: center; touch-action: manipulation; cursor: pointer; }
-.krater-pick b { font-size: 1.15rem; font-weight: 400; }
-.krater-pick.krater-sel { border-color: var(--accent); }
-.krater-pick:disabled { opacity: .4; cursor: default; }
-.krater-row { display: grid; grid-template-columns: 3.6rem var(--tap) 1fr var(--tap); gap: var(--space-2); align-items: center; }
-.krater-row .btn { padding: 0; font-size: 1.2rem; }
-.krater-row input[type=range] { width: 100%; height: var(--tap); margin: 0; accent-color: var(--accent); }
-.krater-val { font-variant-numeric: tabular-nums; font-weight: 700; }
-.krater-val small { display: block; font-weight: 400; color: var(--muted); }
-.krater-fuel { height: .75rem; background: var(--surface-2); border-radius: 999px; overflow: hidden; }
-.krater-fuel > span { display: block; height: 100%; background: var(--warning); transition: width .15s; }
-.krater-fire { width: 100%; font-size: 1.25rem; }
-.krater-player { display: grid; grid-template-columns: 1.2rem 1fr 5.5rem 2.2rem; gap: var(--space-2); align-items: center; }
+.krater-zoom { position: absolute; right: var(--space-2); bottom: var(--space-2); display: flex; flex-direction: column; gap: var(--space-2); }
+.krater-zoom .krater-pill { width: 44px; height: 44px; padding: 0; justify-content: center; border: none; color: var(--text); font-size: 1.2rem; cursor: pointer; }
+.krater-panel { display: grid; gap: var(--space-2); padding: var(--space-3); }
+.krater-aim { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
+.krater-num { display: grid; grid-template-columns: var(--tap) 1fr var(--tap); align-items: center; background: var(--surface-2); border-radius: var(--radius); }
+.krater-num .btn { padding: 0; min-width: 0; font-size: 1.3rem; border: none; background: transparent; }
+.krater-num div { text-align: center; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.krater-num b { font-size: 1.15rem; }
+.krater-num small { display: block; color: var(--muted); font-size: .7rem; }
+.krater-row2 { display: grid; grid-template-columns: 1fr auto; gap: var(--space-2); }
+.krater-choose { justify-content: flex-start; gap: var(--space-2); padding: 0 var(--space-3); min-width: 0; }
+.krater-choose span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.krater-choose .krater-ammo { margin-left: auto; color: var(--muted); font-weight: 600; }
+.krater-row3 { display: grid; grid-template-columns: var(--tap) 1fr var(--tap) 1.25fr; gap: var(--space-2); align-items: center; }
+.krater-row3 .btn { padding: 0; }
+.krater-fuel { position: relative; height: var(--tap); border-radius: var(--radius); background: var(--surface-2); overflow: hidden; display: grid; place-items: center; font-size: .75rem; color: var(--muted); }
+.krater-fuel > span { position: absolute; left: 0; top: 0; bottom: 0; background: var(--fun-3); opacity: .7; transition: width .15s; }
+.krater-fuel > em { position: relative; font-style: normal; font-weight: 700; }
+.krater-fire { font-size: 1.1rem; padding: 0 var(--space-2) !important; }
+.krater-wait { text-align: center; padding: var(--space-3); }
+.krater-players { display: grid; gap: var(--space-2); }
+.krater-player { display: grid; grid-template-columns: 1rem 1fr 5rem 2rem; gap: var(--space-2); align-items: center; font-size: .95rem; }
 .krater-player.krater-dead { color: var(--muted); text-decoration: line-through; }
-.krater-swatch { width: .9rem; height: .9rem; border-radius: 50%; }
-.krater-hp { height: .6rem; background: var(--surface-2); border-radius: 999px; overflow: hidden; }
+.krater-swatch { width: .9rem; height: .9rem; border-radius: 50%; box-shadow: inset 0 0 0 1.5px rgb(0 0 0 / .2); }
+.krater-hp { height: .55rem; background: var(--surface-2); border-radius: 999px; overflow: hidden; }
 .krater-hp > span { display: block; height: 100%; background: var(--success); transition: width .3s; }
-.krater-num { text-align: right; font-variant-numeric: tabular-nums; }
+.krater-hp > span.mid { background: var(--warning); }
+.krater-hp > span.low { background: var(--danger); }
+.krater-right { text-align: right; font-variant-numeric: tabular-nums; }
+.krater-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: var(--space-2); }
+.krater-card { display: grid; grid-template-columns: 2rem 1fr; grid-template-rows: auto auto; column-gap: var(--space-2); align-items: center; text-align: left; padding: var(--space-2) var(--space-3); min-height: 64px; border-radius: var(--radius); border: 2px solid var(--border); background: var(--surface); color: var(--text); font: inherit; cursor: pointer; touch-action: manipulation; }
+.krater-card b { grid-row: span 2; font-size: 1.5rem; font-weight: 400; text-align: center; }
+.krater-card strong { font-size: .92rem; display: flex; justify-content: space-between; gap: var(--space-1); }
+.krater-card small { color: var(--muted); font-size: .75rem; line-height: 1.2; }
+.krater-card.krater-sel { border-color: var(--accent); background: var(--surface-2); }
+.krater-card:disabled { opacity: .45; cursor: default; }
+.krater:fullscreen { background: var(--bg); padding: max(var(--space-2), env(safe-area-inset-top)) max(var(--space-2), env(safe-area-inset-right)) max(var(--space-2), env(safe-area-inset-bottom)) max(var(--space-2), env(safe-area-inset-left)); grid-template-rows: 1fr auto; overflow: auto; }
+.krater:fullscreen .krater-stage { height: auto; min-height: 200px; }
+.krater:fullscreen .krater-extra { display: none; }
+@media (orientation: landscape) {
+  .krater:fullscreen { grid-template-columns: 1fr minmax(270px, 36%); grid-template-rows: 1fr; }
+  .krater:fullscreen .krater-side { overflow: auto; align-self: end; }
+}
+@media (orientation: landscape) and (max-height: 560px) {
+  .krater-stage { height: calc(100dvh - 84px); min-height: 220px; }
+}
+@keyframes krater-pulse { 50% { opacity: .5; } }
+@media (prefers-reduced-motion: reduce) { .krater-time.krater-low { animation: none; } }
 `;
 
-/** Spielerfarben – nur Design-Variablen (Reihenfolge = Sitzplatz) */
-const PLAYER_VARS = ["--accent", "--danger", "--warning", "--success", "--text", "--muted"];
-
-const css = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || "gray";
-
-interface Effect {
-  kind: "boom" | "laser" | "text";
-  t0: number;
-  x: number;
-  y: number;
-  r?: number;
-  dirt?: boolean;
-  x2?: number;
-  y2?: number;
-  text?: string;
-}
-
-interface Anim {
-  shot: LastShot;
-  start: number;
-  terrain: number[];
-  tanks: { id: string; x: number; hp: number; shield: number; alive: boolean }[];
-  applied: number;
-}
+const PLAYER_VARS = ["--fun-1", "--fun-5", "--fun-3", "--fun-4", "--fun-6", "--fun-2"];
+const HINT_KEY = "krater-aimhint";
 
 export default defineClient<View, Move>((root, api) => {
   injectStyle("krater", CSS);
-  const color = {
-    bg: css("--sky"),
-    ground: css("--ground"),
-    groundEdge: css("--ground-edge"),
-    text: css("--text"),
-    muted: css("--muted"),
-    accent: css("--accent"),
-    danger: css("--danger"),
-    warning: css("--warning"),
-    success: css("--success"),
-    surface: css("--surface"),
-  };
-  const playerColors = PLAYER_VARS.map(css);
+  const cssVar = (n: string) => getComputedStyle(document.documentElement).getPropertyValue(n).trim() || "gray";
+  const playerColors = PLAYER_VARS.map(cssVar);
+  const sfx = new Sfx();
 
   // ---------------------------------------------------------------- Zustand
 
@@ -112,59 +100,97 @@ export default defineClient<View, Move>((root, api) => {
   let you = "";
   let players: { id: string; name: string; seat: number }[] = [];
   let phase: "lobby" | "playing" | "finished" = "playing";
-  let clockOffset = 0; // Serverzeit − lokale Zeit
+  let clockOffset = 0;
   let lastShotId = -1;
   let turnKey = "";
-  let anim: Anim | null = null;
-  let effects: Effect[] = [];
   let weapon: WeaponId = "erbse";
   let angle = 45;
   let power = 60;
   let teleportMode = false;
+  let msgKey = "";
+  let msgTimer: number | undefined;
+  let hintDone = (() => {
+    try {
+      return localStorage.getItem(HINT_KEY) === "1";
+    } catch {
+      return false;
+    }
+  })();
 
   const serverNow = () => Date.now() + clockOffset;
   const nameOf = (id: string) => players.find((p) => p.id === id)?.name ?? "?";
   const colorOf = (id: string) => playerColors[(players.find((p) => p.id === id)?.seat ?? 0) % playerColors.length];
   const myTank = (): Tank | undefined => view?.tanks.find((t) => t.id === you);
   const isMyTurn = () => !!view && phase === "playing" && view.tanks[view.turn]?.id === you && !!myTank()?.alive;
-  const canAct = () => isMyTurn() && !anim && serverNow() >= view!.busyUntil - 300;
+  const canAct = () => isMyTurn() && !bf.anim && serverNow() >= view!.busyUntil - 300;
 
-  // ---------------------------------------------------------------- DOM
-
-  const statusWho = h("span");
-  const statusTime = h("span", { class: "krater-time" });
-  const status = h("div", { class: "krater-status" }, statusWho, statusTime);
+  // ---------------------------------------------------------------- Spielfeld
 
   const canvas = h("canvas", { class: "krater-canvas", "aria-label": "Spielfeld" });
-  const g = canvas.getContext("2d")!;
-  const hintText = h("span", null, "Tippe auf die Karte, wo du hinwillst.");
-  const hint = h(
-    "div",
-    { class: "krater-hint", hidden: true },
-    hintText,
-    h("button", { class: "btn btn-small", type: "button", onclick: () => setTeleport(false) }, "Abbrechen"),
-  );
-  const stage = h("div", { class: "krater-stage" }, canvas, hint);
+  const bf = new Battlefield(canvas, {
+    nameOf,
+    colorOf,
+    onEvent(ev, hits) {
+      if (ev.type === "boom") (ev.dirt ? sfx.thud() : sfx.boom(ev.r));
+      for (const hit of hits) {
+        if (hit.killed) sfx.wreck(0.05);
+        else if (hit.dmg > 0) sfx.clank(0.05);
+        if (hit.id === you) navigator.vibrate?.(hit.killed ? 300 : 90);
+      }
+      refreshPlayers();
+    },
+    onShotEnd() {
+      refreshAll();
+    },
+  });
 
-  const windEl = h("span", { class: "small" });
+  // ---------------------------------------------------------------- DOM: Bühne
+
+  const whoPill = h("span", { class: "krater-pill krater-who" });
+  const timePill = h("span", { class: "krater-pill krater-time" });
+  const windBar = h("span", { class: "krater-wind-bar" }, [1, 2, 3, 4, 5].map(() => h("i")));
+  const windText = h("span");
+  const windPill = h("span", { class: "krater-pill", title: "Wind" }, windText, windBar);
+  const soundBtn = h(
+    "button",
+    { class: "btn btn-ghost btn-small", type: "button", "aria-label": "Ton an/aus" },
+    sfx.enabled ? "🔊 Ton an" : "🔇 Ton aus",
+  );
+  soundBtn.addEventListener("click", () => (soundBtn.textContent = sfx.toggle() ? "🔊 Ton an" : "🔇 Ton aus"));
+  const container = h("div", { class: "krater" });
+  const fsBtn = h("button", { class: "btn btn-ghost btn-small", type: "button" }, "⛶ Vollbild");
+  fsBtn.hidden = !document.fullscreenEnabled;
+  fsBtn.addEventListener("click", () => {
+    sfx.unlock();
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void container.requestFullscreen?.().catch(() => api.toast("Vollbild geht hier leider nicht"));
+  });
+  const hud = h("div", { class: "krater-hud" }, whoPill, timePill, windPill);
+
+  const msg = h("div", { class: "krater-msg", role: "status" });
+  const hintText = h("span");
+  const hintCancel = h(
+    "button",
+    { class: "btn btn-small", type: "button", onclick: () => setTeleport(false) },
+    "Abbrechen",
+  );
+  const hint = h("div", { class: "krater-hint", hidden: true }, hintText, hintCancel);
+
   const zoomBtn = (label: string, aria: string, fn: () => void) =>
-    h("button", { class: "btn btn-small", type: "button", "aria-label": aria, onclick: fn }, label);
-  const bar = h(
+    h("button", { class: "krater-pill", type: "button", "aria-label": aria, onclick: fn }, label);
+  const zoom = h(
     "div",
-    { class: "krater-bar" },
-    windEl,
-    h(
-      "div",
-      { class: "krater-zoom" },
-      zoomBtn("−", "Herauszoomen", () => zoomAt(1 / 1.5, cw / 2, ch / 2)),
-      zoomBtn("⤢", "Ganze Karte", () => fitAll()),
-      zoomBtn("+", "Hineinzoomen", () => zoomAt(1.5, cw / 2, ch / 2)),
-    ),
+    { class: "krater-zoom" },
+    zoomBtn("+", "Hineinzoomen", () => bf.zoomAt(1.4, bf.cw / 2, bf.ch / 2)),
+    zoomBtn("−", "Herauszoomen", () => bf.zoomAt(1 / 1.4, bf.cw / 2, bf.ch / 2)),
+    zoomBtn("⤢", "Ganze Karte", () => bf.fitAll()),
   );
-  const msg = h("p", { class: "krater-msg" });
+  const stage = h("div", { class: "krater-stage" }, canvas, hud, msg, hint, zoom);
 
-  // Wiederholen beim Gedrückthalten (Feinjustieren, Fahren)
-  function holdButton(label: string, aria: string, fn: () => void, every = 90): HTMLButtonElement {
+  // ---------------------------------------------------------------- DOM: Steuerung
+
+  /** Knopf, der beim Gedrückthalten wiederholt */
+  function holdButton(label: string, aria: string, fn: () => void, every = 70): HTMLButtonElement {
     let timer: number | undefined;
     const stop = () => {
       clearTimeout(timer);
@@ -175,90 +201,40 @@ export default defineClient<View, Move>((root, api) => {
     btn.addEventListener("pointerdown", (e) => {
       if (btn.disabled) return;
       e.preventDefault();
+      sfx.unlock();
       stop();
       fn();
-      timer = window.setTimeout(() => (timer = window.setInterval(() => (btn.disabled ? stop() : fn()), every)), 350);
+      timer = window.setTimeout(() => (timer = window.setInterval(() => (btn.disabled ? stop() : fn()), every)), 320);
     });
     for (const ev of ["pointerup", "pointerleave", "pointercancel"]) btn.addEventListener(ev, stop);
     btn.addEventListener("contextmenu", (e) => e.preventDefault());
     return btn;
   }
 
-  // Waffen
-  const weaponBtns = new Map<WeaponId, HTMLButtonElement>();
-  const weaponGrid = h(
+  const angleVal = h("div");
+  const powerVal = h("div");
+  const angleBox = h(
     "div",
-    { class: "krater-weapons" },
-    WEAPONS.map((w) => {
-      const btn = h(
-        "button",
-        { class: "krater-pick", type: "button", onclick: () => ((weapon = w.id), refreshControls(), draw()) },
-        h("b", null, w.icon),
-        h("span", null, w.name),
-        h("span", { class: "muted" }),
-      );
-      weaponBtns.set(w.id, btn);
-      return btn;
-    }),
-  );
-  const weaponDesc = h("p", { class: "muted small" });
-
-  // Winkel & Kraft
-  const angleRange = h("input", { type: "range", min: 0, max: 180, step: 1, "aria-label": "Winkel" });
-  const powerRange = h("input", { type: "range", min: 1, max: 100, step: 1, "aria-label": "Kraft" });
-  const angleVal = h("span", { class: "krater-val" });
-  const powerVal = h("span", { class: "krater-val" });
-  angleRange.addEventListener("input", () => setAim(Number(angleRange.value), power));
-  powerRange.addEventListener("input", () => setAim(angle, Number(powerRange.value)));
-  // Winkel-Knöpfe drehen im Uhrzeigersinn (◀ = nach links neigen)
-  const angleRow = h(
-    "div",
-    { class: "krater-row" },
-    angleVal,
+    { class: "krater-num" },
     holdButton("−", "Winkel kleiner", () => setAim(angle - 1, power)),
-    angleRange,
+    angleVal,
     holdButton("+", "Winkel größer", () => setAim(angle + 1, power)),
   );
-  const powerRow = h(
+  const powerBox = h(
     "div",
-    { class: "krater-row" },
-    powerVal,
+    { class: "krater-num" },
     holdButton("−", "Weniger Kraft", () => setAim(angle, power - 1)),
-    powerRange,
+    powerVal,
     holdButton("+", "Mehr Kraft", () => setAim(angle, power + 1)),
   );
 
-  // Fahren
-  const fuelBar = h("span");
-  const driveL = holdButton("◀", "Nach links fahren", () => canAct() && api.sendMove({ type: "drive", dir: -1 }), 160);
-  const driveR = holdButton("▶", "Nach rechts fahren", () => canAct() && api.sendMove({ type: "drive", dir: 1 }), 160);
-  const driveRow = h(
-    "div",
-    { class: "krater-row" },
-    h("span", { class: "krater-val" }, "⛽", h("small", null, "fahren")),
-    driveL,
-    h("div", { class: "krater-fuel" }, fuelBar),
-    driveR,
-  );
+  const weaponBtn = h("button", { class: "btn krater-choose", type: "button", onclick: () => openWeapons() });
+  const itemBtn = h("button", { class: "btn krater-choose", type: "button", onclick: () => openItems() });
 
-  // Items
-  const itemBtns = new Map<ItemId, HTMLButtonElement>();
-  const itemGrid = h(
-    "div",
-    { class: "krater-items" },
-    ITEMS.map((it) => {
-      const btn = h(
-        "button",
-        { class: "krater-pick", type: "button", title: it.desc, onclick: () => useItem(it.id) },
-        h("b", null, it.icon),
-        h("span", null, it.name),
-        h("span", { class: "muted" }),
-      );
-      itemBtns.set(it.id, btn);
-      return btn;
-    }),
-  );
-
+  const fuelFill = h("span");
+  const fuelText = h("em");
+  const driveL = holdButton("◀", "Nach links fahren", () => canAct() && api.sendMove({ type: "drive", dir: -1 }), 150);
+  const driveR = holdButton("▶", "Nach rechts fahren", () => canAct() && api.sendMove({ type: "drive", dir: 1 }), 150);
   const fireBtn = h(
     "button",
     {
@@ -273,19 +249,22 @@ export default defineClient<View, Move>((root, api) => {
     "🔥 Feuer!",
   );
 
-  const controls = h(
+  const panel = h(
     "section",
-    { class: "card stack" },
-    weaponGrid,
-    weaponDesc,
-    angleRow,
-    powerRow,
-    driveRow,
-    itemGrid,
-    fireBtn,
+    { class: "card krater-panel" },
+    h("div", { class: "krater-aim" }, angleBox, powerBox),
+    h("div", { class: "krater-row2" }, weaponBtn, itemBtn),
+    h(
+      "div",
+      { class: "krater-row3" },
+      driveL,
+      h("div", { class: "krater-fuel", "aria-label": "Treibstoff" }, fuelFill, fuelText),
+      driveR,
+      fireBtn,
+    ),
   );
-  const waitInfo = h("p", { class: "muted center small" });
-  const playersCard = h("section", { class: "card stack" });
+  const waitCard = h("section", { class: "card krater-wait" });
+  const playersCard = h("section", { class: "card krater-players krater-extra" });
   const surrenderBtn = h(
     "button",
     {
@@ -295,109 +274,127 @@ export default defineClient<View, Move>((root, api) => {
     },
     "🏳️ Aufgeben",
   );
-  const footer = h("div", { class: "center" }, surrenderBtn);
+  const side = h("div", { class: "krater-side stack" }, panel, waitCard);
+  container.append(stage, side, playersCard, h("div", { class: "btn-row krater-extra" }, soundBtn, fsBtn, surrenderBtn));
+  root.append(container);
+  container.addEventListener("pointerdown", () => sfx.unlock(), { capture: true });
 
-  root.append(h("div", { class: "krater" }, status, stage, bar, msg, waitInfo, controls, playersCard, footer));
+  const ro = new ResizeObserver(() => bf.resize(canvas.clientWidth, canvas.clientHeight));
+  ro.observe(stage);
 
   // ---------------------------------------------------------------- Aktionen
 
   function setAim(a: number, p: number) {
     angle = clamp(Math.round(a), 0, 180);
     power = clamp(Math.round(p), 1, 100);
-    angleRange.value = String(angle);
-    powerRange.value = String(power);
-    replace2(angleVal, `${angle}°`, "Winkel");
-    replace2(powerVal, String(power), "Kraft");
-    draw();
-  }
-
-  function replace2(el: HTMLElement, big: string, small: string) {
-    el.replaceChildren(big, h("small", null, small));
-  }
-
-  function useItem(id: ItemId) {
-    if (!canAct()) return;
-    if (id === "teleport") return setTeleport(!teleportMode);
-    api.sendMove({ type: "item", item: id });
+    angleVal.replaceChildren(h("b", null, `${angle}°`), h("small", null, "Winkel"));
+    powerVal.replaceChildren(h("b", null, String(power)), h("small", null, "Kraft"));
+    bf.aim.angle = angle;
+    bf.aim.power = power;
   }
 
   function setTeleport(on: boolean) {
     teleportMode = on;
-    hint.hidden = !on;
     canvas.style.cursor = on ? "crosshair" : "";
+    refreshHint();
     refreshControls();
   }
 
-  // ---------------------------------------------------------------- Kamera
-
-  let cw = 0;
-  let ch = 0;
-  let dpr = 1;
-  const cam = { zoom: 1, cx: WORLD_W / 2, cy: WORLD_H / 2 };
-  const scale = () => (cw / WORLD_W) * cam.zoom;
-
-  function clampCam() {
-    const s = scale();
-    const vw = cw / s;
-    const vh = ch / s;
-    cam.cx = clamp(cam.cx, vw / 2, WORLD_W - vw / 2);
-    const top = Math.max(WORLD_H, vh);
-    cam.cy = clamp(cam.cy, vh / 2, top - vh / 2);
-  }
-  const toScreen = (x: number, y: number): [number, number] => {
-    const s = scale();
-    return [(x - cam.cx) * s + cw / 2, ch / 2 - (y - cam.cy) * s];
-  };
-  const toWorld = (sx: number, sy: number): [number, number] => {
-    const s = scale();
-    return [(sx - cw / 2) / s + cam.cx, (ch / 2 - sy) / s + cam.cy];
-  };
-
-  function zoomAt(factor: number, sx: number, sy: number) {
-    const [wx, wy] = toWorld(sx, sy);
-    cam.zoom = clamp(cam.zoom * factor, 1, 5);
-    const s = scale();
-    cam.cx = wx - (sx - cw / 2) / s;
-    cam.cy = wy - (ch / 2 - sy) / s;
-    clampCam();
-    draw();
+  function refreshHint() {
+    if (teleportMode) {
+      hintText.textContent = "✨ Tippe auf die Karte, wo du hinwillst";
+      hintCancel.hidden = false;
+      hint.hidden = false;
+    } else if (canAct() && !hintDone) {
+      hintText.textContent = "👆 Nach hinten ziehen = zielen · 2 Finger = Karte bewegen";
+      hintCancel.hidden = true;
+      hint.hidden = false;
+    } else hint.hidden = true;
   }
 
-  function fitAll() {
-    cam.zoom = 1;
-    cam.cx = WORLD_W / 2;
-    cam.cy = 0;
-    clampCam();
-    draw();
+  function openWeapons() {
+    const me = myTank();
+    if (!me) return;
+    let close = () => {};
+    const cards = WEAPONS.map((w) => {
+      const n = me.ammo[w.id];
+      return h(
+        "button",
+        {
+          class: `krater-card${w.id === weapon ? " krater-sel" : ""}`,
+          type: "button",
+          disabled: n === 0,
+          onclick: () => {
+            weapon = w.id;
+            bf.aim.weapon = weapon;
+            refreshControls();
+            close();
+          },
+        },
+        h("b", null, w.icon),
+        h("strong", null, h("span", null, w.name), h("span", { class: "muted" }, n < 0 ? "∞" : `×${n}`)),
+        h("small", null, w.desc),
+      );
+    });
+    close = sheet(h("h2", { class: "h2" }, "Waffe wählen"), h("div", { class: "krater-grid" }, cards));
   }
 
-  function centerOn(x: number, y: number) {
-    cam.cx = x;
-    cam.cy = y;
-    clampCam();
+  function openItems() {
+    const me = myTank();
+    if (!me) return;
+    let close = () => {};
+    const cards = ITEMS.map((it) => {
+      const n = me.items[it.id];
+      const why =
+        me.itemUsed ? "Nur ein Item pro Zug"
+        : n <= 0 ? "Aufgebraucht"
+        : it.id === "heilung" && me.hp >= MAX_HP ? "Du bist schon fit"
+        : it.id === "schild" && me.shield > 0 ? "Schild hält noch"
+        : "";
+      return h(
+        "button",
+        {
+          class: "krater-card",
+          type: "button",
+          disabled: !!why || !canAct(),
+          onclick: () => {
+            close();
+            useItem(it.id);
+          },
+        },
+        h("b", null, it.icon),
+        h("strong", null, h("span", null, it.name), h("span", { class: "muted" }, `×${n}`)),
+        h("small", null, why || it.desc),
+      );
+    });
+    close = sheet(
+      h("h2", { class: "h2" }, "Items"),
+      h("p", { class: "muted small" }, "Ein Item pro Zug – danach darfst du noch schießen."),
+      h("div", { class: "krater-grid" }, cards),
+    );
   }
 
-  function resize() {
-    const w = Math.round(stage.clientWidth);
-    if (!w) return;
-    cw = w;
-    ch = Math.round(clamp(w * 0.68, 220, window.innerHeight * 0.6));
-    dpr = Math.min(window.devicePixelRatio || 1, 3);
-    canvas.width = Math.round(cw * dpr);
-    canvas.height = Math.round(ch * dpr);
-    canvas.style.height = `${ch}px`;
-    clampCam();
-    draw();
+  /** Auswahl-Fenster (unten). Im Vollbild muss es IM Vollbild-Element hängen, sonst ist es unsichtbar. */
+  function sheet(...children: HTMLElement[]): () => void {
+    const close = modal(h("div", { class: "card stack" }, ...children));
+    const backdrop = document.querySelectorAll(".modal-backdrop");
+    const el = backdrop[backdrop.length - 1];
+    if (el && document.fullscreenElement === container) container.append(el);
+    return close;
   }
-  const ro = new ResizeObserver(resize);
-  ro.observe(stage);
+
+  function useItem(id: ItemId) {
+    if (!canAct()) return;
+    if (id === "teleport") return setTeleport(true);
+    api.sendMove({ type: "item", item: id });
+  }
 
   // ---------------------------------------------------------------- Eingabe auf dem Spielfeld
 
   const pointers = new Map<number, { x: number; y: number }>();
   type Gesture =
     | { kind: "pan"; sx: number; sy: number; cx: number; cy: number; moved: boolean }
-    | { kind: "aim" }
+    | { kind: "aim"; x0: number; y0: number; moved: boolean }
     | { kind: "pinch"; dist0: number; zoom0: number; wx: number; wy: number };
   let gesture: Gesture | null = null;
 
@@ -405,41 +402,26 @@ export default defineClient<View, Move>((root, api) => {
     const r = canvas.getBoundingClientRect();
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   };
-
-  function startPan(p: { x: number; y: number }) {
-    gesture = { kind: "pan", sx: p.x, sy: p.y, cx: cam.cx, cy: cam.cy, moved: false };
-  }
-
-  function aimFrom(p: { x: number; y: number }) {
-    const t = myTank();
-    if (!t) return;
-    const [tx, ty] = toScreen(t.x, tankCenterY(t));
-    const dx = p.x - tx;
-    const dy = ty - p.y;
-    let a = (Math.atan2(dy, dx) * 180) / Math.PI;
-    if (a < 0) a = dx >= 0 ? 0 : 180;
-    const dist = Math.hypot(dx, dy);
-    setAim(a, (dist / (Math.min(cw, ch) * 0.42)) * 100);
-  }
+  const startPan = (p: { x: number; y: number }) => {
+    gesture = { kind: "pan", sx: p.x, sy: p.y, cx: bf.cam.cx, cy: bf.cam.cy, moved: false };
+  };
+  const startPinch = () => {
+    const [a, b] = [...pointers.values()];
+    const [wx, wy] = bf.toWorld((a.x + b.x) / 2, (a.y + b.y) / 2);
+    gesture = { kind: "pinch", dist0: Math.hypot(a.x - b.x, a.y - b.y) || 1, zoom0: bf.cam.zoom, wx, wy };
+    bf.drag = null;
+  };
 
   canvas.addEventListener("pointerdown", (e) => {
     const p = local(e);
     canvas.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, p);
-    if (pointers.size === 2) {
-      const [a, b] = [...pointers.values()];
-      const [wx, wy] = toWorld((a.x + b.x) / 2, (a.y + b.y) / 2);
-      gesture = { kind: "pinch", dist0: Math.hypot(a.x - b.x, a.y - b.y) || 1, zoom0: cam.zoom, wx, wy };
-      return;
-    }
+    if (pointers.size === 2) return startPinch();
     if (pointers.size > 2) return;
-    const t = myTank();
-    if (t && canAct() && !teleportMode) {
-      const [tx, ty] = toScreen(t.x, tankCenterY(t));
-      if (Math.hypot(p.x - tx, p.y - ty) < 40) {
-        gesture = { kind: "aim" };
-        return;
-      }
+    const leftButton = e.pointerType !== "mouse" || e.button === 0;
+    if (canAct() && !teleportMode && leftButton) {
+      gesture = { kind: "aim", x0: p.x, y0: p.y, moved: false };
+      return;
     }
     startPan(p);
   });
@@ -451,27 +433,28 @@ export default defineClient<View, Move>((root, api) => {
     if (!gesture) return;
     if (gesture.kind === "pinch" && pointers.size >= 2) {
       const [a, b] = [...pointers.values()];
-      const dist = Math.hypot(a.x - b.x, a.y - b.y);
-      cam.zoom = clamp((gesture.zoom0 * dist) / gesture.dist0, 1, 5);
-      const s = scale();
+      const zoom = clamp((gesture.zoom0 * Math.hypot(a.x - b.x, a.y - b.y)) / gesture.dist0, 1, 5);
+      const s = bf.scale(zoom);
       const mx = (a.x + b.x) / 2;
       const my = (a.y + b.y) / 2;
-      cam.cx = gesture.wx - (mx - cw / 2) / s;
-      cam.cy = gesture.wy - (ch / 2 - my) / s;
-      clampCam();
-      draw();
+      bf.setManual(zoom, gesture.wx - (mx - bf.cw / 2) / s, gesture.wy - (bf.ch / 2 - my) / s);
     } else if (gesture.kind === "aim") {
-      aimFrom(p);
+      const dx = gesture.x0 - p.x; // Schleuder: nach hinten ziehen
+      const dy = p.y - gesture.y0; // Bildschirm-y zeigt nach unten
+      const len = Math.hypot(dx, dy);
+      if (!gesture.moved && len < 10) return;
+      gesture.moved = true;
+      let a = (Math.atan2(dy, dx) * 180) / Math.PI;
+      if (a < 0) a = dx >= 0 ? 0 : 180;
+      setAim(a, (len / (Math.min(bf.cw, bf.ch) * 0.45)) * 100);
+      bf.drag = { x0: gesture.x0, y0: gesture.y0, x1: p.x, y1: p.y };
     } else if (gesture.kind === "pan") {
       const dx = p.x - gesture.sx;
       const dy = p.y - gesture.sy;
-      if (Math.hypot(dx, dy) > 6) gesture.moved = true;
+      if (!gesture.moved && Math.hypot(dx, dy) > 6) gesture.moved = true;
       if (gesture.moved) {
-        const s = scale();
-        cam.cx = gesture.cx - dx / s;
-        cam.cy = gesture.cy + dy / s;
-        clampCam();
-        draw();
+        const s = bf.scale();
+        bf.setManual(bf.cam.zoom, gesture.cx - dx / s, gesture.cy + dy / s);
       }
     }
   });
@@ -480,370 +463,125 @@ export default defineClient<View, Move>((root, api) => {
     if (!pointers.has(e.pointerId)) return;
     const p = local(e);
     pointers.delete(e.pointerId);
+    if (gesture?.kind === "aim" && gesture.moved && !hintDone) {
+      hintDone = true;
+      try {
+        localStorage.setItem(HINT_KEY, "1");
+      } catch {
+        /* egal */
+      }
+      refreshHint();
+    }
     if (gesture?.kind === "pan" && !gesture.moved && e.type === "pointerup" && teleportMode && canAct()) {
-      const [wx] = toWorld(p.x, p.y);
-      const x = Math.round(clamp(wx, TANK_W / 2, WORLD_W - TANK_W / 2));
-      api.sendMove({ type: "item", item: "teleport", x });
+      const [wx] = bf.toWorld(p.x, p.y);
+      api.sendMove({ type: "item", item: "teleport", x: Math.round(clamp(wx, TANK_W / 2, WORLD_W - TANK_W / 2)) });
       setTeleport(false);
     }
-    // Nach dem Zoomen mit dem verbleibenden Finger nahtlos weiterschieben
+    bf.drag = null;
     if (pointers.size === 1) startPan([...pointers.values()][0]);
     else if (pointers.size === 0) gesture = null;
   };
   canvas.addEventListener("pointerup", endPointer);
   canvas.addEventListener("pointercancel", endPointer);
-
+  canvas.addEventListener("contextmenu", (e) => e.preventDefault());
   canvas.addEventListener(
     "wheel",
     (e) => {
       e.preventDefault();
       const p = local(e);
-      zoomAt(e.deltaY < 0 ? 1.15 : 1 / 1.15, p.x, p.y);
+      bf.zoomAt(e.deltaY < 0 ? 1.15 : 1 / 1.15, p.x, p.y);
     },
     { passive: false },
   );
 
-  // ---------------------------------------------------------------- Animation
-
-  function startAnim(shot: LastShot, before: View) {
-    anim = {
-      shot,
-      start: performance.now(),
-      terrain: [...before.terrain],
-      tanks: before.tanks.map((t) => ({ id: t.id, x: t.x, hp: t.hp, shield: t.shield, alive: t.alive })),
-      applied: 0,
-    };
-    setTeleport(false);
-    loop();
-  }
-
-  let raf = 0;
-  function loop() {
-    cancelAnimationFrame(raf);
-    raf = requestAnimationFrame(frame);
-  }
-
-  function frame() {
-    raf = 0;
-    const nowMs = performance.now();
-    if (anim) {
-      const t = (nowMs - anim.start) / 1000;
-      const evs = anim.shot.events;
-      while (anim.applied < evs.length && evs[anim.applied].t <= t) {
-        const ev = evs[anim.applied++];
-        if (ev.type === "boom") {
-          if (ev.dirt) addDirt(anim.terrain, ev.x, ev.y, ev.r);
-          else digCrater(anim.terrain, ev.x, ev.y, ev.r);
-          effects.push({ kind: "boom", t0: nowMs, x: ev.x, y: ev.y, r: ev.r, dirt: ev.dirt });
-        } else {
-          effects.push({ kind: "laser", t0: nowMs, x: ev.x1, y: ev.y1, x2: ev.x2, y2: ev.y2 });
-        }
-        for (const hit of ev.hits) {
-          const tk = anim.tanks.find((x) => x.id === hit.id);
-          if (!tk || !tk.alive) continue;
-          const absorbed = Math.min(tk.shield, hit.dmg);
-          tk.shield -= absorbed;
-          tk.hp = Math.max(0, tk.hp - (hit.dmg - absorbed));
-          if (tk.hp === 0) tk.alive = false;
-          const ty = groundAt(anim.terrain, tk.x) + TANK_H + 14;
-          effects.push({ kind: "text", t0: nowMs, x: tk.x, y: ty, text: absorbed >= hit.dmg ? "🛡️" : `−${hit.dmg - absorbed}` });
-          if (hit.id === you) navigator.vibrate?.(80);
-        }
-        refreshPlayers();
-      }
-      if (t >= anim.shot.duration) {
-        anim = null;
-        refreshAll();
-      }
-    }
-    effects = effects.filter((fx) => nowMs - fx.t0 < (fx.kind === "text" ? 1300 : 700));
-    draw();
-    if (anim || effects.length) loop();
-  }
-
-  // ---------------------------------------------------------------- Zeichnen
-
-  function draw() {
-    if (!cw || !view) return;
-    const v = view;
-    const s = scale();
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.fillStyle = color.bg;
-    g.fillRect(0, 0, cw, ch);
-
-    const terrain = anim ? anim.terrain : v.terrain;
-
-    // Gelände
-    g.beginPath();
-    const [x0] = toScreen(0, 0);
-    g.moveTo(x0, ch);
-    const step = Math.max(1, Math.floor(1 / (s * 2))); // bei weitem Zoom nicht jede Spalte
-    for (let i = 0; i < terrain.length; i += step) {
-      const [sx, sy] = toScreen((i + 0.5) * (WORLD_W / terrain.length), terrain[i]);
-      g.lineTo(sx, sy);
-    }
-    const [xe, ye] = toScreen(WORLD_W, terrain[terrain.length - 1]);
-    g.lineTo(xe, ye);
-    g.lineTo(xe, ch);
-    g.closePath();
-    g.fillStyle = color.ground;
-    g.fill();
-    g.lineWidth = 2;
-    g.strokeStyle = color.groundEdge;
-    g.stroke();
-
-    // Panzer
-    const current = phase === "playing" ? v.tanks[v.turn]?.id : null;
-    for (const t of v.tanks) {
-      const a = anim?.tanks.find((x) => x.id === t.id);
-      const x = a ? a.x : t.x;
-      const y = groundAt(terrain, x);
-      const hp = a ? a.hp : t.hp;
-      const shield = a ? a.shield : t.shield;
-      const alive = a ? a.alive : t.alive;
-      const ang = t.id === you && isMyTurn() ? angle : t.angle;
-      drawTank(t.id, x, y, ang, hp, shield, alive, t.id === current && !anim);
-    }
-
-    // Zielhilfe: Pfeil in Schussrichtung, Länge ~ Kraft
-    if (canAct()) {
-      const t = myTank()!;
-      const m = muzzle(t, angle);
-      const [mx, my] = toScreen(m.x, m.y);
-      const len = 20 + power * 0.9;
-      const rad = (angle * Math.PI) / 180;
-      g.setLineDash([4, 5]);
-      g.strokeStyle = color.text;
-      g.globalAlpha = 0.6;
-      g.lineWidth = 2;
-      g.beginPath();
-      g.moveTo(mx, my);
-      g.lineTo(mx + Math.cos(rad) * len, my - Math.sin(rad) * len);
-      g.stroke();
-      g.setLineDash([]);
-      g.globalAlpha = 1;
-    }
-
-    // Geschosse
-    if (anim) {
-      const t = (performance.now() - anim.start) / 1000;
-      for (const tr of anim.shot.tracks) {
-        const n = tr.pts.length / 2;
-        const f = (t - tr.t0) / PATH_DT;
-        if (f < 0 || f > n - 1) continue;
-        const i = Math.floor(f);
-        const k = f - i;
-        const j = Math.min(i + 1, n - 1);
-        const px = tr.pts[i * 2] * (1 - k) + tr.pts[j * 2] * k;
-        const py = tr.pts[i * 2 + 1] * (1 - k) + tr.pts[j * 2 + 1] * k;
-        // Schweif
-        g.strokeStyle = color.warning;
-        g.globalAlpha = 0.5;
-        g.lineWidth = 2;
-        g.beginPath();
-        for (let q = Math.max(0, i - 8); q <= i; q++) {
-          const [sx, sy] = toScreen(tr.pts[q * 2], tr.pts[q * 2 + 1]);
-          if (q === Math.max(0, i - 8)) g.moveTo(sx, sy);
-          else g.lineTo(sx, sy);
-        }
-        const [sx, sy] = toScreen(px, py);
-        g.lineTo(sx, sy);
-        g.stroke();
-        g.globalAlpha = 1;
-        if (sy < 0) {
-          // Über dem Bildrand: kleiner Pfeil
-          g.fillStyle = color.warning;
-          g.beginPath();
-          g.moveTo(sx, 4);
-          g.lineTo(sx - 6, 14);
-          g.lineTo(sx + 6, 14);
-          g.fill();
-        } else {
-          g.fillStyle = color.text;
-          g.beginPath();
-          g.arc(sx, sy, Math.max(2.5, 4 * Math.min(s, 1.5)), 0, Math.PI * 2);
-          g.fill();
-        }
-      }
-    }
-
-    // Effekte
-    const nowMs = performance.now();
-    for (const fx of effects) {
-      const p = (nowMs - fx.t0) / (fx.kind === "text" ? 1300 : 700);
-      const [sx, sy] = toScreen(fx.x, fx.y);
-      if (fx.kind === "boom") {
-        const r = (fx.r ?? 20) * s * (0.4 + 0.8 * Math.min(1, p * 2));
-        g.globalAlpha = Math.max(0, 1 - p);
-        g.fillStyle = fx.dirt ? color.ground : p < 0.3 ? color.warning : color.danger;
-        g.beginPath();
-        g.arc(sx, sy, r, 0, Math.PI * 2);
-        g.fill();
-        g.globalAlpha = 1;
-      } else if (fx.kind === "laser") {
-        const [ex, ey] = toScreen(fx.x2!, fx.y2!);
-        g.globalAlpha = Math.max(0, 1 - p);
-        g.strokeStyle = color.danger;
-        g.lineWidth = 4;
-        g.beginPath();
-        g.moveTo(sx, sy);
-        g.lineTo(ex, ey);
-        g.stroke();
-        g.strokeStyle = color.text;
-        g.lineWidth = 1.5;
-        g.stroke();
-        g.globalAlpha = 1;
-      } else {
-        g.globalAlpha = Math.max(0, 1 - p * p);
-        g.fillStyle = color.danger;
-        g.font = "800 15px system-ui, sans-serif";
-        g.textAlign = "center";
-        g.fillText(fx.text ?? "", sx, sy - p * 30);
-        g.globalAlpha = 1;
-      }
-    }
-  }
-
-  function drawTank(id: string, x: number, y: number, ang: number, hp: number, shield: number, alive: boolean, active: boolean) {
-    // Ohne Zoom wären Panzer auf dem Handy winzig → mindestens in lesbarer Größe zeichnen
-    const s = Math.max(scale(), 0.75);
-    const col = alive ? colorOf(id) : color.muted;
-    const [sx, sy] = toScreen(x, y);
-    const w = TANK_W * s;
-    const hgt = TANK_H * s;
-    const cx = sx;
-    const cy = sy - (TANK_H / 2 + 2) * s;
-
-    g.globalAlpha = alive ? 1 : 0.5;
-    // Rohr
-    const rad = (ang * Math.PI) / 180;
-    g.strokeStyle = col;
-    g.lineWidth = Math.max(2, 3 * s);
-    g.lineCap = "round";
-    g.beginPath();
-    g.moveTo(cx, cy);
-    g.lineTo(cx + Math.cos(rad) * 16 * s, cy - Math.sin(rad) * 16 * s);
-    g.stroke();
-    // Kuppel
-    g.fillStyle = col;
-    g.beginPath();
-    g.arc(cx, cy, 6 * s, Math.PI, 0);
-    g.fill();
-    // Wanne
-    g.beginPath();
-    g.roundRect(sx - w / 2, sy - hgt * 0.75, w, hgt * 0.75, 3 * s);
-    g.fill();
-    g.globalAlpha = 1;
-
-    if (!alive) return;
-    // Schild
-    if (shield > 0) {
-      g.strokeStyle = color.accent;
-      g.globalAlpha = 0.7;
-      g.lineWidth = 2;
-      g.beginPath();
-      g.arc(cx, cy - 2 * s, 22 * s, 0, Math.PI * 2);
-      g.stroke();
-      g.globalAlpha = 1;
-    }
-    // Lebensbalken + Name
-    const bw = Math.max(28, w * 1.2);
-    const by = sy - hgt - Math.max(14, 20 * s);
-    g.fillStyle = color.surface;
-    g.fillRect(sx - bw / 2, by, bw, 4);
-    g.fillStyle = hp > 40 ? color.success : hp > 20 ? color.warning : color.danger;
-    g.fillRect(sx - bw / 2, by, (bw * hp) / MAX_HP, 4);
-    g.fillStyle = color.text;
-    g.font = `${id === you ? 800 : 600} 11px system-ui, sans-serif`;
-    g.textAlign = "center";
-    g.fillText(id === you ? "Du" : nameOf(id), sx, by - 4);
-    if (active) {
-      const bob = Math.sin(performance.now() / 200) * 2;
-      g.fillStyle = col;
-      g.beginPath();
-      g.moveTo(sx, by - 18 + bob);
-      g.lineTo(sx - 6, by - 26 + bob);
-      g.lineTo(sx + 6, by - 26 + bob);
-      g.fill();
-    }
-  }
-
-  // ---------------------------------------------------------------- Anzeige aktualisieren
+  // ---------------------------------------------------------------- Anzeige
 
   function refreshControls() {
-    const v = view;
     const me = myTank();
-    if (!v || !me) {
-      controls.hidden = true;
-      return;
-    }
     const mine = isMyTurn();
-    controls.hidden = !mine;
+    panel.hidden = !mine || !me;
+    waitCard.hidden = mine || phase !== "playing";
+    bf.aim.show = canAct();
+    if (!me) return;
     const act = canAct();
-    for (const w of WEAPONS) {
-      const btn = weaponBtns.get(w.id)!;
-      const n = me.ammo[w.id];
-      btn.classList.toggle("krater-sel", weapon === w.id);
-      btn.disabled = !act || n === 0;
-      (btn.lastChild as HTMLElement).textContent = n < 0 ? "∞" : `×${n}`;
-    }
     if (me.ammo[weapon] === 0) weapon = "erbse";
-    weaponDesc.textContent = `${WEAPON_BY_ID[weapon].icon} ${WEAPON_BY_ID[weapon].desc}`;
-    for (const it of ITEMS) {
-      const btn = itemBtns.get(it.id)!;
-      const n = me.items[it.id];
-      btn.classList.toggle("krater-sel", it.id === "teleport" && teleportMode);
-      btn.disabled =
-        !act ||
-        me.itemUsed ||
-        n <= 0 ||
-        (it.id === "heilung" && me.hp >= MAX_HP) ||
-        (it.id === "schild" && me.shield > 0);
-      (btn.lastChild as HTMLElement).textContent = `×${n}`;
-    }
-    for (const el of [angleRange, powerRange, fireBtn]) el.disabled = !act;
-    for (const btn of angleRow.querySelectorAll("button")) btn.disabled = !act;
-    for (const btn of powerRow.querySelectorAll("button")) btn.disabled = !act;
+    bf.aim.weapon = weapon;
+    const w = WEAPON_BY_ID[weapon];
+    const n = me.ammo[weapon];
+    weaponBtn.replaceChildren(
+      h("b", null, w.icon),
+      h("span", null, w.name),
+      h("span", { class: "krater-ammo" }, n < 0 ? "∞" : `×${n}`, " ▾"),
+    );
+    const itemsLeft = ITEMS.reduce((sum, it) => sum + me.items[it.id], 0);
+    itemBtn.replaceChildren(h("b", null, "🎒"), h("span", { class: "krater-ammo" }, me.itemUsed ? "✓" : `×${itemsLeft}`));
+    itemBtn.setAttribute("aria-label", "Items");
+    weaponBtn.disabled = itemBtn.disabled = !act;
+    for (const b of [...angleBox.querySelectorAll("button"), ...powerBox.querySelectorAll("button")]) b.disabled = !act;
     driveL.disabled = driveR.disabled = !act || me.fuel <= 0;
-    fuelBar.style.width = `${(me.fuel / 100) * 100}%`;
-    fireBtn.textContent = act ? `🔥 Feuer! (${WEAPON_BY_ID[weapon].name})` : "Warte kurz …";
+    fuelFill.style.width = `${clamp(me.fuel, 0, 100)}%`;
+    fuelText.textContent = me.fuel > 0 ? "⛽ fahren" : "⛽ leer";
+    fireBtn.disabled = !act;
+    fireBtn.textContent = act ? "🔥 Feuer!" : "Warte …";
+    refreshHint();
   }
 
   function refreshStatus() {
     const v = view;
     if (!v) return;
     const cur = v.tanks[v.turn];
+    const shooting = bf.anim?.shot.by;
+    whoPill.classList.toggle("krater-mine", isMyTurn() && !bf.anim);
     if (phase !== "playing") {
-      statusWho.textContent = "Spiel vorbei";
-      statusTime.textContent = "";
+      whoPill.textContent = "🏁 Spiel vorbei";
+      timePill.hidden = true;
     } else {
-      statusWho.textContent = anim
-        ? `${anim.shot.by === you ? "Du schießt" : `${nameOf(anim.shot.by)} schießt`} …`
+      whoPill.textContent = shooting
+        ? `${shooting === you ? "Du schießt" : `${nameOf(shooting)} schießt`} …`
         : cur.id === you
           ? "🎯 Du bist dran!"
           : `${nameOf(cur.id)} ist dran`;
       const left = Math.max(0, Math.ceil((v.turnDeadline - serverNow()) / 1000));
-      statusTime.textContent = `⏱ ${left} s`;
-      statusTime.classList.toggle("krater-low", left <= 10);
+      timePill.hidden = !!bf.anim;
+      timePill.textContent = `⏱ ${left}`;
+      timePill.classList.toggle("krater-low", left <= 10);
     }
-    windEl.textContent =
-      v.wind === 0 ? "🍃 Windstill" : `💨 Wind ${v.wind < 0 ? "←" : "→"} ${Math.abs(v.wind)}`;
-    msg.textContent = anim ? "" : v.message;
+    const w = v.wind;
+    windText.textContent = w === 0 ? "🍃" : w < 0 ? "💨 ←" : "💨 →";
+    const bars = Math.ceil((Math.abs(w) / 10) * 5);
+    windBar.querySelectorAll("i").forEach((el, i) => el.classList.toggle("on", i < bars));
+    windPill.title = w === 0 ? "Windstill" : `Wind ${Math.abs(w)} nach ${w < 0 ? "links" : "rechts"}`;
+
     const me = myTank();
-    waitInfo.hidden = phase !== "playing" || isMyTurn();
-    waitInfo.textContent = me && !me.alive ? "Dein Panzer ist Schrott – schau den anderen zu." : "Warte auf deinen Zug …";
+    waitCard.textContent =
+      me && !me.alive
+        ? "💀 Dein Panzer ist Schrott – schau den anderen zu."
+        : cur
+          ? `⏳ Warte auf ${nameOf(cur.id)} …`
+          : "";
     surrenderBtn.hidden = phase !== "playing" || !me?.alive;
+
+    // Kommentar nach dem Schuss kurz einblenden
+    if (!bf.anim) {
+      const key = `${v.message}|${v.shotCount}|${v.round}|${v.turn}`;
+      if (key !== msgKey) {
+        msgKey = key;
+        msg.textContent = v.message;
+        msg.classList.add("show");
+        clearTimeout(msgTimer);
+        msgTimer = window.setTimeout(() => msg.classList.remove("show"), 3500);
+      }
+    }
   }
 
   function refreshPlayers() {
     const v = view;
     if (!v) return;
-    const cur = anim ? anim.shot.by : v.tanks[v.turn]?.id;
-    const shown = (t: Tank) => anim?.tanks.find((x) => x.id === t.id) ?? t;
+    const cur = bf.anim ? bf.anim.shot.by : v.tanks[v.turn]?.id;
     playersCard.replaceChildren(
-      h("h2", { class: "h2" }, `Runde ${v.round}`),
+      h("div", { class: "row-between" }, h("h2", { class: "h2" }, `Runde ${v.round}`)),
       ...v.tanks.map((t) => {
-        const a = shown(t);
+        const a = bf.anim?.tanks.get(t.id) ?? t;
         return h(
           "div",
           { class: `krater-player${a.alive ? "" : " krater-dead"}` },
@@ -855,31 +593,67 @@ export default defineClient<View, Move>((root, api) => {
             t.id === you ? `${nameOf(t.id)} (du)` : nameOf(t.id),
             a.shield > 0 ? " 🛡️" : "",
           ),
-          h("div", { class: "krater-hp" }, h("span", { style: `width:${a.hp}%` })),
-          h("span", { class: "krater-num small" }, String(a.hp)),
+          h(
+            "div",
+            { class: "krater-hp" },
+            h("span", { class: a.hp > 50 ? "" : a.hp > 25 ? "mid" : "low", style: `width:${a.hp}%` }),
+          ),
+          h("span", { class: "krater-right small" }, String(a.hp)),
         );
       }),
     );
   }
 
   function refreshAll() {
+    bf.current = phase === "playing" && view ? (view.tanks[view.turn]?.id ?? null) : null;
     refreshControls();
     refreshStatus();
     refreshPlayers();
-    draw();
   }
 
-  // Countdown + „Warte kurz“ → „Feuer“ freischalten, sobald die Animation beim Server vorbei ist
   const ticker = window.setInterval(() => {
     if (!view) return;
     refreshStatus();
-    refreshControls();
-    if (isMyTurn() && !anim) draw(); // Pfeil über dem aktiven Panzer wippt
+    const act = canAct();
+    if (act !== bf.aim.show) refreshControls();
   }, 250);
+
+  const onFs = () => {
+    // Meldungen (Toast) hängen am <body> – im Vollbild wären sie unsichtbar
+    let t = document.getElementById("toast");
+    if (document.fullscreenElement === container) {
+      if (!t) t = h("div", { id: "toast", class: "toast", role: "status", "aria-live": "polite" });
+      container.append(t);
+    } else if (t && t.parentElement === container) document.body.append(t);
+    fsBtn.textContent = document.fullscreenElement ? "⛶ Vollbild aus" : "⛶ Vollbild";
+    setTimeout(() => bf.resize(canvas.clientWidth, canvas.clientHeight), 50);
+  };
+  document.addEventListener("fullscreenchange", onFs);
+
+  setAim(angle, power);
 
   // ---------------------------------------------------------------- Update vom Server
 
-  setAim(angle, power);
+  /** Effekte für Dinge, die zwischen zwei Ständen passiert sind (Items, Fahren). */
+  function diffEffects(prev: View, next: View) {
+    if (next.shotCount !== prev.shotCount) return;
+    for (const t of next.tanks) {
+      const o = prev.tanks.find((x) => x.id === t.id);
+      if (!o) continue;
+      if (Math.abs(t.x - o.x) > 30) {
+        bf.fxTeleport(t.id, o.x, o.y);
+        sfx.teleport();
+      } else if (t.x !== o.x) sfx.drive();
+      if (t.hp > o.hp) {
+        bf.fxHeal(t.id);
+        sfx.heal();
+      }
+      if (t.shield > 0 && o.shield === 0) {
+        bf.fxShield(t.id);
+        sfx.shield();
+      }
+    }
+  }
 
   return {
     update(state) {
@@ -889,32 +663,53 @@ export default defineClient<View, Move>((root, api) => {
       players = state.players;
       phase = state.phase;
       clockOffset = view.now - Date.now();
+      bf.setView(view, you);
 
-      // Neuer Schuss? → animieren (nicht beim ersten Laden/Neuladen)
       const shot = view.shot;
       if (shot && shot.id !== lastShotId) {
-        if (prev && lastShotId !== -1) startAnim(shot, prev);
+        // Neuer Schuss → animieren (nicht beim ersten Laden/Neuladen)
+        if (prev && lastShotId !== -1) {
+          bf.playShot(shot, prev);
+          setTeleport(false);
+          if (shot.weapon === "laser") sfx.laser();
+          else {
+            sfx.fire();
+            const longest = Math.max(...shot.tracks.map((tr) => tr.t0 + (tr.pts.length / 2) * 0.033));
+            sfx.whistle(longest - 0.2);
+          }
+        }
         lastShotId = shot.id;
-      } else if (lastShotId === -1) {
-        lastShotId = 0;
+      } else {
+        if (lastShotId === -1) lastShotId = 0;
+        if (prev) diffEffects(prev, view);
       }
 
-      // Neuer Zug → Zielwerte vom eigenen Panzer übernehmen, Kamera ggf. hinfahren
       const key = `${view.round}-${view.turn}`;
       if (key !== turnKey) {
+        const firstUpdate = turnKey === "";
         turnKey = key;
         const me = myTank();
-        if (isMyTurn() && me) setAim(me.angle, me.power);
+        if (isMyTurn() && me) {
+          setAim(me.angle, me.power);
+          if (!firstUpdate) {
+            sfx.turn();
+            navigator.vibrate?.(30);
+          }
+        }
         setTeleport(false);
         const cur = view.tanks[view.turn];
-        if (cam.zoom > 1 && cur) centerOn(cur.x, cur.y + 60);
+        if (cur && !bf.anim) bf.focus(cur.x, cur.y);
       }
       refreshAll();
     },
     destroy() {
       clearInterval(ticker);
-      cancelAnimationFrame(raf);
+      clearTimeout(msgTimer);
       ro.disconnect();
+      bf.destroy();
+      sfx.close();
+      document.removeEventListener("fullscreenchange", onFs);
+      if (document.fullscreenElement === container) void document.exitFullscreen();
     },
   };
 });

@@ -13,12 +13,14 @@ import vorlage from "./_vorlage/server";
 import krater from "./krater/server";
 import schiffe from "./schiffe/server";
 import tom from "./tom/server";
+import madn from "./madn/server";
 
 export const GAMES: AnyGame[] = [
   vorlage,
   krater,
   schiffe,
   tom,
+  madn,
   // weitere Spiele hier eintragen
 ];
 

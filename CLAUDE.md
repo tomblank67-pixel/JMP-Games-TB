@@ -131,6 +131,10 @@ games/
   schiffe/              „Schiffe versenken“ (1 gegen 1, weitere Spieler schauen zu)
   tom/                  „Schlag den Tom“ (Whac-A-Mole, alle gleichzeitig, eigenes Foto)
                         rules.ts = Ablauf/Punkte/Bild-Prüfung, Standardbild: public/tom/tom.webp
+  madn/                 „Mensch ärgere dich nicht“ (2–6 Plätze, Bots 🤖, Pass & Play 📱, Mystery-Chaos)
+                        board.ts = Geometrie 4er-Kreuz/6er-Stern, rules.ts = Zugregeln + Bot + Fx,
+                        client-render.ts = SVG-Brett (2.5D), Vorbereitung (Modus/Bots) im Spiel
+                        selbst (Phase "prep"); Bots ziehen per nextDeadline/onTimeout
 client/                 Frontend (Vanilla TypeScript, wird mit esbuild gebündelt)
   main.ts               Router: /, /spiel/<id>/<CODE>, /gruppe/<id>, /freunde, /konto
   session.ts            Login-Zustand, Hub-WebSocket, Einladungs-Popups (onSession abonnieren)

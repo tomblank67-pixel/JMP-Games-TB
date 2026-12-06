@@ -131,6 +131,12 @@ games/
   schiffe/              „Schiffe versenken“ (1 gegen 1, weitere Spieler schauen zu)
   tom/                  „Schlag den Tom“ (Whac-A-Mole, alle gleichzeitig, eigenes Foto)
                         rules.ts = Ablauf/Punkte/Bild-Prüfung, Standardbild: public/tom/tom.webp
+  stadtbaron/           „Stadtbaron“: Brettspiel um Straßen/Häuser/Hotels (40 Felder, 2–6 Plätze)
+                        board.ts = Felder, Preise, Karten, Figuren · rules.ts = Zustand + Regel-Helfer
+                        bot.ts = KI (nur Server) · client-board.ts = Brett, Szene, Figuren, Würfel
+                        client-panels.ts = Tisch, Aktionen, Dashboard, Karten, Handel
+                        Tisch-Aufbau im Spiel: Bots + Pass & Play (ein Gerät steuert mehrere Plätze);
+                        Bots ziehen über nextDeadline/onTimeout
 client/                 Frontend (Vanilla TypeScript, wird mit esbuild gebündelt)
   main.ts               Router: /, /spiel/<id>/<CODE>, /gruppe/<id>, /freunde, /konto
   session.ts            Login-Zustand, Hub-WebSocket, Einladungs-Popups (onSession abonnieren)
@@ -327,7 +333,7 @@ Beispiel: Spiel-ID `schiffe` („Schiffe versenken“).
 | `npm run build`     | Frontend bauen (`public/build/`)                                |
 | `npm run typecheck` | TypeScript prüfen (Worker + Frontend getrennt)                  |
 | `npm run check`     | Typecheck + Deploy-Probelauf ohne Upload                        |
-| `npm test`          | Logik-Tests der Spiele (`tests/*.test.ts`)                      |
+| `npm test`          | Logik-Tests der Spiele (`tests/*.test.ts`, inkl. Bot-Simulation) |
 | `npm run smoke`     | E2E-Test gegen laufenden Server (Standard `localhost:8787`)     |
 | `npm run smoke:schiffe` | E2E-Test Schiffe versenken gegen laufenden Server           |
 | `npm run deploy`    | Manuell deployen (`wrangler deploy`)                            |

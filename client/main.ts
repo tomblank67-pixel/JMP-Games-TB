@@ -7,6 +7,7 @@
  *   /konto                 → Anmelden / Registrieren / Profil
  */
 import { sessionReady } from "./session";
+import { initTheme } from "./theme";
 import { renderAccount } from "./views/account";
 import { renderFriends } from "./views/friends";
 import { renderGroup } from "./views/group";
@@ -53,6 +54,7 @@ document.addEventListener("click", (e) => {
 });
 window.addEventListener("popstate", route);
 
-// Login-Status laden (verbindet bei Bedarf den Hub), dann Seite zeichnen
+// Tag/Nacht anwenden, Login-Status laden (verbindet bei Bedarf den Hub), dann Seite zeichnen
+initTheme();
 sessionReady();
 route();

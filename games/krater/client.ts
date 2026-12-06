@@ -13,7 +13,7 @@ import { defineClient } from "../client-types";
 import { h, injectStyle, modal } from "../../client/dom";
 import type { Move, Tank, View } from "./server";
 import { ITEMS, MAX_HP, TANK_W, WEAPONS, WEAPON_BY_ID, WORLD_W, clamp, type ItemId, type WeaponId } from "./logic";
-import { Battlefield } from "./client-render";
+import { Battlefield, readPalette } from "./client-render";
 import { Sfx } from "./client-sound";
 
 const CSS = `
@@ -279,6 +279,9 @@ export default defineClient<View, Move>((root, api) => {
   root.append(container);
   container.addEventListener("pointerdown", () => sfx.unlock(), { capture: true });
 
+  // Tag/Nacht gewechselt → Farben des Spielfelds neu lesen
+  const onTheme = () => (bf.pal = readPalette());
+  window.addEventListener("themechange", onTheme);
   const ro = new ResizeObserver(() => bf.resize(canvas.clientWidth, canvas.clientHeight));
   ro.observe(stage);
 
@@ -703,6 +706,7 @@ export default defineClient<View, Move>((root, api) => {
       refreshAll();
     },
     destroy() {
+      window.removeEventListener("themechange", onTheme);
       clearInterval(ticker);
       clearTimeout(msgTimer);
       ro.disconnect();

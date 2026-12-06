@@ -34,6 +34,15 @@
 
   --shadow: 0 6px 20px rgb(40 70 120 / 0.12);
   --glass: rgb(255 255 255 / 0.86);
+  --glass-border: rgb(255 255 255 / 0.9);
+  --topbar-bg: rgb(255 255 255 / 0.72);
+  --tint-base: #ffffff; /* Grundton zum Aufhellen bunter Flächen (Kacheln) */
+  --heading-glow: rgb(255 255 255 / 0.9);
+  --dim: rgb(238 246 255 / 0.65); /* Abdimmen der Szene während einer Partie */
+  --sky-gradient: linear-gradient(180deg, #6ec3ff 0%, #a9dcff 38%, #dff1ff 70%, #fff3d9 100%);
+  --hill-1: #9ad97f;
+  --hill-2: #78c565;
+  --hill-3: #5fb252;
 
   /* Abstände (4er-Raster) */
   --space-1: 0.25rem;
@@ -63,9 +72,9 @@ html {
 body {
   margin: 0;
   min-height: 100dvh;
-  /* Himmel: oben kräftig blau, zum Horizont hin warm */
-  background: linear-gradient(180deg, #6ec3ff 0%, #a9dcff 38%, #dff1ff 70%, #fff3d9 100%) fixed;
-  background-color: #a9dcff;
+  /* Himmel: tagsüber blau mit warmem Horizont, nachts dunkelblau-lila (siehe --sky-gradient) */
+  background: var(--sky-gradient) fixed;
+  background-color: var(--sky);
   color: var(--text);
   font-family: var(--font);
   font-size: 1rem;
@@ -124,10 +133,10 @@ a {
   padding: var(--space-2) var(--space-4);
   padding-top: max(var(--space-2), env(safe-area-inset-top));
   min-height: 56px;
-  background: rgb(255 255 255 / 0.72);
+  background: var(--topbar-bg);
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
-  border-bottom: 1px solid rgb(255 255 255 / 0.8);
+  border-bottom: 1px solid var(--glass-border);
   box-shadow: 0 2px 12px rgb(40 70 120 / 0.08);
 }
 .topbar-title {
@@ -178,7 +187,7 @@ a {
 /* Überschriften direkt auf dem Himmel bekommen einen weichen Schein */
 .page > .stack > .h2,
 .page .row-between > .h2 {
-  text-shadow: 0 1px 8px rgb(255 255 255 / 0.9);
+  text-shadow: 0 1px 8px var(--heading-glow);
 }
 .label {
   font-size: 0.85rem;
@@ -205,7 +214,7 @@ a {
   background: var(--glass);
   -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
-  border: 1px solid rgb(255 255 255 / 0.9);
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius-lg);
   padding: var(--space-4);
   box-shadow: var(--shadow);
@@ -388,8 +397,8 @@ a {
   min-height: 160px;
   text-align: left;
   border-radius: var(--radius-lg);
-  border: 2px solid color-mix(in srgb, var(--tile-c) 45%, white);
-  background: linear-gradient(160deg, color-mix(in srgb, var(--tile-c) 22%, white) 0%, var(--glass) 55%);
+  border: 2px solid color-mix(in srgb, var(--tile-c) 45%, var(--tint-base));
+  background: linear-gradient(160deg, color-mix(in srgb, var(--tile-c) 22%, var(--tint-base)) 0%, var(--glass) 55%);
   box-shadow: var(--shadow);
   color: var(--text);
   font: inherit;
@@ -417,8 +426,8 @@ a {
   height: 52px;
   border-radius: 16px;
   font-size: 1.8rem;
-  background: color-mix(in srgb, var(--tile-c) 30%, white);
-  box-shadow: inset 0 -3px 0 color-mix(in srgb, var(--tile-c) 45%, white);
+  background: color-mix(in srgb, var(--tile-c) 30%, var(--tint-base));
+  box-shadow: inset 0 -3px 0 color-mix(in srgb, var(--tile-c) 45%, var(--tint-base));
   margin-bottom: var(--space-1);
 }
 .tile-name {
@@ -556,7 +565,7 @@ a {
   min-height: 64px;
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-lg);
-  border: 1px solid rgb(255 255 255 / 0.9);
+  border: 1px solid var(--glass-border);
   background: var(--glass);
   box-shadow: var(--shadow);
   color: var(--text);
@@ -653,7 +662,7 @@ a {
   top: 14vh;
   width: max(115vw, 520px);
   max-width: 1100px;
-  opacity: 0.55;
+  opacity: 0.3;
   animation: shimmer 8s ease-in-out infinite;
 }
 
@@ -745,8 +754,8 @@ a {
   to { transform: rotate(360deg); }
 }
 @keyframes shimmer {
-  0%, 100% { opacity: 0.5; }
-  50% { opacity: 0.65; }
+  0%, 100% { opacity: 0.26; }
+  50% { opacity: 0.34; }
 }
 @keyframes flutter {
   0% { transform: translate(-10vw, 0) rotate(-8deg); }
@@ -804,10 +813,173 @@ a {
   content: "";
   position: absolute;
   inset: 0;
-  background: rgb(238 246 255 / 0.65);
+  background: var(--dim);
   opacity: 0;
   transition: opacity 0.6s;
 }
 body.in-game .scene::after {
   opacity: 1;
+}
+
+/* =====================================================================
+   NACHTMODUS  (<html data-theme="night">, gesteuert von client/theme.ts)
+   Gleiche Variablen, dunkle Werte → Spiele passen sich automatisch an.
+   ===================================================================== */
+
+html[data-theme="night"] {
+  color-scheme: dark;
+  --bg: #141c3a;
+  --surface: #1c2550;
+  --surface-2: #28336a;
+  --border: #36427a;
+  --text: #eef1ff;
+  --muted: #a6afd6;
+  --accent: #6f7ef7; /* dunkel genug für weiße Schrift auf Knöpfen */
+  --success: #4ade80;
+  --danger: #ff7272;
+  --warning: #fbbf24;
+
+  --sky: #1b2552;
+  --ground: #2f6e45;
+  --ground-edge: #1f4d30;
+
+  --shadow: 0 6px 22px rgb(0 0 0 / 0.4);
+  --glass: rgb(24 32 72 / 0.82);
+  --glass-border: rgb(255 255 255 / 0.1);
+  --topbar-bg: rgb(14 20 48 / 0.75);
+  --tint-base: #1c2550;
+  --heading-glow: rgb(5 8 25 / 0.9);
+  --dim: rgb(8 12 32 / 0.55);
+  --sky-gradient: linear-gradient(180deg, #070b24 0%, #111a45 40%, #2a2d68 72%, #4b3f7a 100%);
+  --hill-1: #23503a;
+  --hill-2: #1b4230;
+  --hill-3: #143525;
+}
+
+/* Elemente nur für die Nacht – tagsüber unsichtbar */
+.moon,
+.stars,
+.firefly {
+  display: none;
+}
+
+/* Hügel färben sich über Variablen (überschreibt die fill-Attribute im SVG) */
+.hills .hill-1 { fill: var(--hill-1); }
+.hills .hill-2 { fill: var(--hill-2); }
+.hills .hill-3 { fill: var(--hill-3); }
+
+html[data-theme="night"] .sun,
+html[data-theme="night"] .rainbow,
+html[data-theme="night"] .bird,
+html[data-theme="night"] .butterfly {
+  display: none;
+}
+html[data-theme="night"] .moon,
+html[data-theme="night"] .stars {
+  display: block;
+}
+html[data-theme="night"] .firefly {
+  display: block;
+}
+html[data-theme="night"] .cloud {
+  fill: #3a4380;
+  opacity: 0.45 !important;
+  filter: none;
+}
+html[data-theme="night"] .plant,
+html[data-theme="night"] .tree {
+  filter: brightness(0.55) saturate(0.8);
+}
+html[data-theme="night"] .tile-meta {
+  color: color-mix(in srgb, var(--tile-c) 70%, var(--text));
+}
+
+/* Mond (Sichel) mit sanftem Schein */
+.moon {
+  position: absolute;
+  top: 26px;
+  right: 30px;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  box-shadow: inset -16px 6px 0 0 #fff4c7;
+  filter: drop-shadow(0 0 14px rgb(255 240 180 / 0.55));
+  transform: rotate(-12deg);
+}
+
+/* Sterne funkeln in drei Gruppen versetzt */
+.stars {
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 70vh;
+  fill: #fff;
+}
+.stars g {
+  animation: twinkle 3s ease-in-out infinite alternate;
+}
+.stars g:nth-child(2) { animation-delay: -1s; animation-duration: 4s; }
+.stars g:nth-child(3) { animation-delay: -2s; animation-duration: 2.5s; }
+
+/* Glühwürmchen schweben über der Wiese */
+.firefly {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #fff59d;
+  box-shadow: 0 0 10px 4px rgb(255 240 120 / 0.6);
+  animation: firefly 9s ease-in-out infinite alternate;
+}
+.firefly.f1 { left: 12%; bottom: 14vh; }
+.firefly.f2 { left: 38%; bottom: 9vh;  animation-duration: 11s; animation-delay: -3s; }
+.firefly.f3 { left: 62%; bottom: 17vh; animation-duration: 8s;  animation-delay: -5s; }
+.firefly.f4 { left: 84%; bottom: 11vh; animation-duration: 12s; animation-delay: -2s; }
+.firefly.f5 { left: 25%; bottom: 20vh; animation-duration: 10s; animation-delay: -7s; }
+
+@keyframes twinkle {
+  from { opacity: 0.35; }
+  to { opacity: 1; }
+}
+@keyframes firefly {
+  0% { transform: translate(0, 0); opacity: 0.2; }
+  30% { opacity: 1; }
+  50% { transform: translate(30px, -25px); opacity: 0.4; }
+  75% { opacity: 1; }
+  100% { transform: translate(-20px, -45px); opacity: 0.15; }
+}
+
+/* Knopf zum Umschalten Tag/Nacht in der Kopfzeile */
+.theme-btn {
+  width: 40px;
+  height: 40px;
+  font-size: 1.2rem;
+  border-radius: 50%;
+  background: var(--glass);
+  border: 1px solid var(--glass-border);
+}
+
+/* Auswahl Automatisch/Tag/Nacht unter /konto */
+.segmented {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+.segmented button {
+  min-height: 44px;
+  border: none;
+  border-radius: calc(var(--radius) - 4px);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.segmented button[aria-pressed="true"] {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow);
 }

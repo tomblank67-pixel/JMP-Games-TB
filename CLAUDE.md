@@ -148,10 +148,14 @@ client/                 Frontend (Vanilla TypeScript, wird mit esbuild gebündel
   game-loader.ts        lädt games/<id>/client.ts automatisch (esbuild Glob-Import)
   dom.ts                Helfer: h(), replace(), toast(), modal(), injectStyle(), confetti()
   storage.ts            localStorage: Name + geheimes Token
+  theme.ts              Tag-/Nachtmodus (auto/Tag/Nacht, Ereignis "themechange")
   api.ts                fetch-Wrapper für /api
   tsconfig.json         TS-Config fürs Frontend (DOM-Typen)
 public/                 statische Dateien: index.html (inkl. Hintergrund-Szene als SVG),
-                        styles.css (Design-Variablen, Komponenten, Szene), favicon.svg (Logo)
+                        styles.css (Design-Variablen, Komponenten, Szene, Nachtmodus),
+                        favicon.svg (Logo), manifest.webmanifest (App auf dem Startbildschirm)
+  icons/                App-Bild: icon.svg (Quelle) + PNGs (192, 512, maskable, apple-touch)
+                        → nach Änderung an icon.svg `node scripts/make-icons.mjs` ausführen
   build/                ⚠ generiert von `npm run build:client` – nicht einchecken, nicht editieren
 scripts/smoke-test.mjs  End-to-End-Test mit zwei simulierten Spielern
 scripts/smoke-schiffe.mjs  E2E-Test Schiffe versenken (inkl. Leak-Check über das Netz)
@@ -176,6 +180,17 @@ lädt die UI per `import(\`../games/${id}/client.ts\`)`. Ein `client.ts` darf au
   steht, kurz halten.
 - Während einer laufenden Partie setzt der Rahmen `body.in-game` → die Szene wird
   abgedimmt. Spiele müssen dafür nichts tun.
+- **Tag-/Nachtmodus** (`client/theme.ts`): `<html data-theme="day|night">`. Standard
+  „Automatisch“ (abends dunkel, je nach Monat), umschaltbar per ☀️/🌙 auf der Startseite
+  und unter /konto (`localStorage` `jmp.theme`). Nachts: Sterne, Mond, Glühwürmchen statt
+  Sonne/Regenbogen/Vögel, dunkle Karten. Alle Farben sind dieselben Variablen mit anderen
+  Werten → **Spiele müssen nur Variablen nutzen, nie feste Farben**. Canvas-Spiele, die
+  Farben zwischenspeichern, hören auf `window`-Ereignis `"themechange"` und lesen neu
+  (Beispiel: `games/krater/client.ts`). Die Auto-Regel steht zusätzlich als Inline-Skript
+  in `public/index.html` (verhindert Aufblitzen) – bei Änderungen beide anpassen.
+- Weiße/helle Werte in globalem CSS immer über Variablen (`--glass-border`, `--topbar-bg`,
+  `--tint-base`, `--heading-glow`, `--dim`, `--sky-gradient`, `--hill-1…3`), damit
+  der Nachtmodus sie umstellen kann.
 - **Nur CSS-Variablen aus `public/styles.css`** verwenden: Grundfarben `--bg`, `--surface`,
   `--surface-2`, `--border`, `--text`, `--muted`, `--accent`, `--success`, `--danger`,
   `--warning`; Landschaft `--sky`, `--ground`, `--ground-edge` (für Spielfelder mit

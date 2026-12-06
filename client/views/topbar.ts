@@ -19,6 +19,7 @@ function logo(): SVGSVGElement {
   return tpl.content.firstElementChild as SVGSVGElement;
 }
 import { getSession, onSession } from "../session";
+import { currentTheme, toggleTheme } from "../theme";
 
 export interface Topbar {
   el: HTMLElement;
@@ -36,6 +37,19 @@ export function topbar(opts: { back?: string; title?: string } = {}): Topbar {
     : h("a", { class: "brand", href: "/", "data-link": true }, logo(), h("span", null, h("span", { class: "brand-mt" }, "MT"), " Games"));
   const extra = h("span", { class: "topbar-extra" });
   const account = h("a", { class: "chip", href: "/konto", "data-link": true });
+
+  // Tag/Nacht-Knopf nur auf Seiten ohne Zurück-Pfeil (Startseite) – sonst wird es zu eng
+  const themeBtn = opts.back
+    ? null
+    : h("button", { class: "icon-btn theme-btn", type: "button", onclick: () => toggleTheme() });
+  const renderTheme = () => {
+    if (!themeBtn) return;
+    const night = currentTheme() === "night";
+    themeBtn.textContent = night ? "☀️" : "🌙";
+    themeBtn.setAttribute("aria-label", night ? "Tagmodus" : "Nachtmodus");
+  };
+  renderTheme();
+  window.addEventListener("themechange", renderTheme);
 
   const render = () => {
     const user = getSession().user;
@@ -58,7 +72,17 @@ export function topbar(opts: { back?: string; title?: string } = {}): Topbar {
     backLink,
     title,
     extra,
+    themeBtn,
     account,
   );
-  return { el, title, extra, backLink, dispose: off };
+  return {
+    el,
+    title,
+    extra,
+    backLink,
+    dispose: () => {
+      off();
+      window.removeEventListener("themechange", renderTheme);
+    },
+  };
 }

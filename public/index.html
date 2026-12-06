@@ -4,10 +4,32 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#6ec3ff" />
-    <meta name="color-scheme" content="light" />
+    <meta name="color-scheme" content="light dark" />
     <meta name="description" content="MT Games – Spiele mit Freunden direkt im Handy-Browser, ohne App." />
     <title>MT Games</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <!-- App-Bild für „Zum Home-Bildschirm“ (Android: manifest, iPhone: apple-touch-icon) -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="MT Games" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <!-- Tag/Nacht sofort setzen (sonst blitzt kurz das falsche Thema auf).
+         Gleiche Regel wie in client/theme.ts – bei Änderungen beide anpassen. -->
+    <script>
+      (function () {
+        var t = "day";
+        try {
+          var p = localStorage.getItem("jmp.theme");
+          var d = new Date(), m = d.getMonth(), h = d.getHours();
+          var from = [17, 18, 19, 20, 21, 21, 21, 21, 20, 19, 17, 17][m];
+          var until = [8, 7, 7, 6, 6, 5, 5, 6, 7, 7, 7, 8][m];
+          t = p === "night" || p === "day" ? p : h >= from || h < until ? "night" : "day";
+        } catch (e) {}
+        document.documentElement.dataset.theme = t;
+      })();
+    </script>
     <link rel="stylesheet" href="/styles.css" />
     <script type="module" src="/build/main.js"></script>
   </head>
@@ -56,6 +78,14 @@
 
       <div class="sun"><div class="sun-rays"></div><div class="sun-core"></div></div>
 
+      <!-- Nacht: Sterne + Mond (nur bei data-theme="night" sichtbar) -->
+      <svg class="stars" viewBox="0 0 200 100" preserveAspectRatio="xMidYMid slice">
+        <g><circle cx="65.1" cy="15.2" r="0.35" /><circle cx="15.3" cy="51.4" r="0.55" /><circle cx="116.4" cy="86.5" r="0.45" /><circle cx="8.4" cy="41.8" r="0.35" /><circle cx="48.7" cy="52.8" r="0.35" /><circle cx="164.7" cy="12.6" r="0.45" /><circle cx="125.9" cy="55.8" r="0.35" /><circle cx="115.3" cy="38.3" r="0.45" /><circle cx="10.2" cy="81.7" r="0.55" /><circle cx="84.0" cy="51.8" r="0.55" /><circle cx="111.9" cy="65.1" r="0.35" /><circle cx="116.2" cy="61.1" r="0.55" /><circle cx="20.3" cy="67.9" r="0.35" /><circle cx="123.6" cy="47.7" r="0.7" /><circle cx="154.9" cy="44.8" r="0.7" /><circle cx="72.6" cy="24.4" r="0.45" /><circle cx="139.4" cy="23.9" r="0.55" /><circle cx="105.0" cy="83.3" r="0.7" /><circle cx="58.0" cy="93.1" r="0.35" /><circle cx="102.4" cy="16.5" r="0.55" /><circle cx="31.1" cy="47.0" r="0.35" /><circle cx="191.5" cy="8.3" r="0.55" /><circle cx="68.3" cy="33.9" r="0.7" /><circle cx="115.8" cy="43.9" r="0.35" /><circle cx="188.0" cy="45.6" r="0.35" /><circle cx="13.0" cy="66.9" r="0.7" /><circle cx="57.3" cy="37.3" r="0.55" /><circle cx="5.5" cy="44.4" r="0.45" /></g>
+        <g><circle cx="122.0" cy="47.4" r="0.45" /><circle cx="153.1" cy="13.2" r="0.45" /><circle cx="79.8" cy="87.2" r="0.7" /><circle cx="17.0" cy="43.2" r="0.55" /><circle cx="175.9" cy="78.0" r="0.55" /><circle cx="140.9" cy="93.7" r="0.7" /><circle cx="190.6" cy="15.2" r="0.45" /><circle cx="31.0" cy="62.9" r="0.35" /><circle cx="97.0" cy="56.4" r="0.55" /><circle cx="56.8" cy="14.7" r="0.55" /><circle cx="121.7" cy="30.9" r="0.45" /><circle cx="137.7" cy="49.5" r="0.35" /><circle cx="91.4" cy="82.9" r="0.7" /><circle cx="79.8" cy="38.0" r="0.7" /><circle cx="126.6" cy="6.9" r="0.35" /><circle cx="196.0" cy="42.4" r="0.35" /><circle cx="68.3" cy="5.9" r="0.35" /><circle cx="113.2" cy="51.4" r="0.55" /><circle cx="122.5" cy="7.6" r="0.45" /><circle cx="122.6" cy="15.0" r="0.55" /><circle cx="190.2" cy="57.6" r="0.7" /><circle cx="25.3" cy="80.8" r="0.7" /><circle cx="96.1" cy="30.3" r="0.45" /><circle cx="21.2" cy="33.2" r="0.55" /><circle cx="95.8" cy="66.1" r="0.35" /><circle cx="41.6" cy="90.5" r="0.55" /><circle cx="30.0" cy="52.1" r="0.35" /><circle cx="151.1" cy="29.0" r="0.35" /></g>
+        <g><circle cx="138.8" cy="25.5" r="0.55" /><circle cx="180.8" cy="34.4" r="0.45" /><circle cx="106.5" cy="74.2" r="0.55" /><circle cx="127.0" cy="58.6" r="0.45" /><circle cx="160.6" cy="77.9" r="0.45" /><circle cx="40.6" cy="47.3" r="0.35" /><circle cx="196.9" cy="75.3" r="0.7" /><circle cx="52.3" cy="66.1" r="0.55" /><circle cx="89.6" cy="89.1" r="0.55" /><circle cx="190.1" cy="35.3" r="0.45" /><circle cx="21.2" cy="45.2" r="0.55" /><circle cx="41.5" cy="59.7" r="0.35" /><circle cx="95.9" cy="62.4" r="0.35" /><circle cx="166.3" cy="12.3" r="0.7" /><circle cx="155.9" cy="71.5" r="0.7" /><circle cx="177.0" cy="41.8" r="0.55" /><circle cx="18.2" cy="89.9" r="0.7" /><circle cx="92.7" cy="70.9" r="0.35" /><circle cx="144.5" cy="17.0" r="0.45" /><circle cx="6.5" cy="56.5" r="0.7" /><circle cx="160.7" cy="14.7" r="0.7" /><circle cx="131.1" cy="33.9" r="0.45" /><circle cx="5.2" cy="76.1" r="0.35" /><circle cx="105.3" cy="88.8" r="0.7" /></g>
+      </svg>
+      <div class="moon"></div>
+
       <svg class="rainbow" viewBox="0 0 200 104" fill="none" stroke-width="6.2">
         <path d="M10 104 A90 90 0 0 1 190 104" stroke="#ff5c5c" />
         <path d="M16 104 A84 84 0 0 1 184 104" stroke="#ff9f43" />
@@ -78,9 +108,9 @@
       <svg class="bird b4" viewBox="0 0 24 12"><path d="M1 6 Q6 0 12 6 Q18 0 23 6" /></svg>
 
       <svg class="hills" viewBox="0 0 400 100" preserveAspectRatio="none">
-        <path d="M0 55 Q60 20 130 45 T260 38 T400 30 V100 H0 Z" fill="#9ad97f" />
-        <path d="M0 70 Q80 45 170 65 T330 58 T400 62 V100 H0 Z" fill="#78c565" />
-        <path d="M0 85 Q100 70 200 82 T400 80 V100 H0 Z" fill="#5fb252" />
+        <path class="hill-1" d="M0 55 Q60 20 130 45 T260 38 T400 30 V100 H0 Z" fill="#9ad97f" />
+        <path class="hill-2" d="M0 70 Q80 45 170 65 T330 58 T400 62 V100 H0 Z" fill="#78c565" />
+        <path class="hill-3" d="M0 85 Q100 70 200 82 T400 80 V100 H0 Z" fill="#5fb252" />
       </svg>
 
       <svg class="tree t1" viewBox="0 0 80 110"><use href="#tree" /></svg>
@@ -94,6 +124,12 @@
       <svg class="plant p6" viewBox="0 0 30 60" style="--petal: #74c0fc"><use href="#flower" /></svg>
 
       <span class="butterfly">🦋</span>
+
+      <span class="firefly f1"></span>
+      <span class="firefly f2"></span>
+      <span class="firefly f3"></span>
+      <span class="firefly f4"></span>
+      <span class="firefly f5"></span>
     </div>
 
     <div id="app"></div>

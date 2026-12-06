@@ -13,12 +13,20 @@ import vorlage from "./_vorlage/server";
 import krater from "./krater/server";
 import schiffe from "./schiffe/server";
 import tom from "./tom/server";
+import pong from "./pong/server";
+import quoridor from "./quoridor/server";
+import madn from "./madn/server";
+import stadtbaron from "./stadtbaron/server";
 
 export const GAMES: AnyGame[] = [
   vorlage,
   krater,
   schiffe,
   tom,
+  pong,
+  quoridor,
+  madn,
+  stadtbaron,
   // weitere Spiele hier eintragen
 ];
 

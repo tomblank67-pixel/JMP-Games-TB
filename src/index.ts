@@ -59,6 +59,24 @@ export default {
       return info ? json(info) : json({ error: "Raum nicht gefunden" }, 404);
     }
 
+    // GET /api/rooms/<CODE>/asset/<key> → Datei eines Spiels (z. B. hochgeladenes Foto)
+    const assetMatch = path.match(/^\/api\/rooms\/([^/]+)\/asset\/([A-Za-z0-9_-]{1,64})$/);
+    if (assetMatch && request.method === "GET") {
+      const code = normalizeCode(decodeURIComponent(assetMatch[1]));
+      if (!isValidCode(code)) return json({ error: "Ungültiger Raumcode" }, 400);
+      const asset = await roomStub(env, code).asset(assetMatch[2]);
+      if (!asset) return json({ error: "Nicht gefunden" }, 404);
+      return new Response(asset.body, {
+        headers: {
+          "content-type": asset.type,
+          // Schlüssel enthält einen Hash → Inhalt ändert sich nie
+          "cache-control": "private, max-age=86400, immutable",
+          "x-content-type-options": "nosniff",
+          "content-security-policy": "default-src 'none'",
+        },
+      });
+    }
+
     // GET /ws/<CODE> → WebSocket an das Durable Object des Raums durchreichen
     const wsMatch = path.match(/^\/ws\/([^/]+)$/);
     if (wsMatch) {

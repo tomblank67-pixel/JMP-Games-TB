@@ -12,11 +12,13 @@ import type { AnyGame } from "./types";
 import vorlage from "./_vorlage/server";
 import krater from "./krater/server";
 import schiffe from "./schiffe/server";
+import tom from "./tom/server";
 
 export const GAMES: AnyGame[] = [
   vorlage,
   krater,
   schiffe,
+  tom,
   // weitere Spiele hier eintragen
 ];
 

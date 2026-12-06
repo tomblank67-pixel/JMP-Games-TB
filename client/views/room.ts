@@ -340,6 +340,7 @@ export function renderRoom(root: HTMLElement, gameId: string, code: string): () 
         ui = factory(gameRoot, {
           sendMove: (move) => conn?.send({ type: "move", move }),
           toast,
+          assetUrl: (key) => `/api/rooms/${encodeURIComponent(snap.code)}/asset/${encodeURIComponent(key)}`,
         });
         updateUI(latest);
       })

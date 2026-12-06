@@ -26,6 +26,13 @@ export interface GameContext {
   random(): number;
   /** Aktueller Zeitstempel (ms). */
   now(): number;
+  /** Öffentliche ID des Raum-Hosts (z. B. für „nur der Host darf starten“). */
+  hostId?: string | null;
+  /**
+   * Was das Spiel beim „Nochmal spielen“ per `carryOver` aus der letzten Partie
+   * mitgegeben hat (z. B. ein hochgeladenes Foto) – sonst null.
+   */
+  carry?: unknown;
 }
 
 /** Ergebnis einer beendeten Partie. */
@@ -97,6 +104,20 @@ export interface GameDefinition<S, M, V> {
    * Muss den Zustand so ändern, dass `nextDeadline` danach später liegt oder null ist.
    */
   onTimeout?(state: S, ctx: GameContext): S;
+
+  /**
+   * OPTIONAL – Daten, die beim „Nochmal spielen“ in die nächste Partie wandern
+   * (landen in `ctx.carry` von `setup`). Muss per structured clone speicherbar sein.
+   */
+  carryOver?(state: S): unknown;
+
+  /**
+   * OPTIONAL – große Dateien (z. B. ein hochgeladenes Foto) NICHT in jede View packen,
+   * sondern per HTTP ausliefern: GET /api/rooms/<CODE>/asset/<key>.
+   * Liefert eine `data:image/…;base64,…`-URL oder null. Der Schlüssel sollte einen
+   * Hash enthalten (die Antwort wird lange gecacht). Nur Bilder werden ausgeliefert.
+   */
+  getAsset?(state: S, key: string): string | null;
 }
 
 /** Hilfsfunktion für Typinferenz: `export default defineGame<S, M, V>({...})`. */

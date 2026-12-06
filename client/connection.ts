@@ -10,6 +10,8 @@ export interface ConnectionHandlers {
   onStatus(status: ConnectionStatus): void;
   /** Verbindung endgültig beendet (kein Reconnect), mit Grund */
   onFatal(code: number, reason: string): void;
+  /** Echtzeit-Daten eines Mitspielers (siehe ClientMessage "relay") */
+  onRelay?(from: string, data: unknown): void;
 }
 
 export class RoomConnection {
@@ -33,6 +35,7 @@ export class RoomConnection {
             return;
           }
           if (msg.type === "snapshot") handlers.onSnapshot(msg.room);
+          else if (msg.type === "relay") handlers.onRelay?.(msg.from, msg.data);
           else if (msg.type === "error") {
             this.lastError = msg.message;
             handlers.onError(msg.message);
@@ -49,6 +52,11 @@ export class RoomConnection {
     const ok = this.socket.send(JSON.stringify(msg));
     if (!ok) this.handlers.onError("Keine Verbindung – Moment…");
     return ok;
+  }
+
+  /** Relay senden – still (keine Fehlermeldung, Echtzeit-Daten dürfen verloren gehen). */
+  relay(data: unknown, to?: string): void {
+    this.socket.send(JSON.stringify({ type: "relay", data, to } satisfies ClientMessage));
   }
 
   setName(name: string): void {

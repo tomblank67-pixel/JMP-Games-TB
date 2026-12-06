@@ -63,8 +63,6 @@ const CSS = `
 .krater-wind-bar { display: inline-flex; gap: 2px; }
 .krater-wind-bar i { width: 4px; height: 12px; border-radius: 2px; background: var(--border); }
 .krater-wind-bar i.on { background: var(--fun-5); }
-.krater-msg { position: absolute; left: 50%; top: 56px; transform: translateX(-50%); max-width: calc(100% - 2 * var(--space-3)); padding: var(--space-2) var(--space-3); border-radius: var(--radius); background: var(--glass); box-shadow: var(--shadow); font-weight: 600; text-align: center; pointer-events: none; opacity: 0; transition: opacity .3s; }
-.krater-msg.show { opacity: 1; }
 .krater-hint { position: absolute; left: var(--space-2); right: calc(44px + 2 * var(--space-2)); bottom: var(--space-2); display: flex; justify-content: center; text-align: center; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--radius); background: var(--glass); box-shadow: var(--shadow); font-size: .85rem; pointer-events: none; }
 .krater-hint button { pointer-events: auto; }
 .krater-zoom { position: absolute; right: var(--space-2); bottom: var(--space-2); display: flex; flex-direction: column; gap: var(--space-2); }
@@ -167,8 +165,6 @@ export default defineClient<View, Move>((root, api) => {
   let angle = 45;
   let power = 60;
   let target: TargetMode = null;
-  let msgKey = "";
-  let msgTimer: number | undefined;
   let lastDriveSound = 0;
   let hintDone = (() => {
     try {
@@ -263,7 +259,6 @@ export default defineClient<View, Move>((root, api) => {
   const styleBtn = h("button", { class: "btn btn-ghost btn-small", type: "button", onclick: () => openStyle() }, "🎨 Aussehen");
   const hud = h("div", { class: "krater-hud" }, whoPill, timePill, windPill);
 
-  const msg = h("div", { class: "krater-msg", role: "status" });
   const hintText = h("span");
   const hintCancel = h("button", { class: "btn btn-small", type: "button", onclick: () => setTarget(null) }, "Abbrechen");
   const hint = h("div", { class: "krater-hint", hidden: true }, hintText, hintCancel);
@@ -277,7 +272,7 @@ export default defineClient<View, Move>((root, api) => {
     zoomBtn("−", "Herauszoomen", () => bf.zoomAt(1 / 1.4, bf.cw / 2, bf.ch / 2)),
     zoomBtn("⤢", "Ganze Karte", () => bf.fitAll()),
   );
-  const stage = h("div", { class: "krater-stage" }, canvas, hud, msg, hint, zoom);
+  const stage = h("div", { class: "krater-stage" }, canvas, hud, hint, zoom);
 
   // ---------------------------------------------------------------- DOM: Steuerung
 
@@ -1041,18 +1036,6 @@ export default defineClient<View, Move>((root, api) => {
             : "";
     surrenderBtn.hidden = phase !== "playing" || !me?.alive;
     styleBtn.hidden = !me;
-
-    // Kommentar nach dem Schuss kurz einblenden
-    if (!bf.anim && v.message) {
-      const key = `${v.message}|${v.shotCount}|${v.round}|${v.turn}`;
-      if (key !== msgKey) {
-        msgKey = key;
-        msg.textContent = v.message;
-        msg.classList.add("show");
-        clearTimeout(msgTimer);
-        msgTimer = window.setTimeout(() => msg.classList.remove("show"), 3800);
-      }
-    }
   }
 
   function refreshPlayers() {
@@ -1312,7 +1295,6 @@ export default defineClient<View, Move>((root, api) => {
       window.removeEventListener("keydown", keys);
       window.removeEventListener("keyup", keys);
       clearInterval(ticker);
-      clearTimeout(msgTimer);
       ro.disconnect();
       bf.destroy();
       sfx.close();

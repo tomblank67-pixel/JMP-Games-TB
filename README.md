@@ -52,7 +52,11 @@ Der Test prüft Räume, Reconnect, Konten, Freunde, Online-Status, Einladungen u
 Er legt dabei Testkonten mit zufälligen Namen an (`anna_xxxxx` …) – gegen die Live-Seite
 also nur gelegentlich laufen lassen.
 
-Weitere Befehle: `npm run typecheck`, `npm run check` (Typecheck + Deploy-Probelauf).
+Weitere Befehle: `npm run typecheck`, `npm run check` (Typecheck + Deploy-Probelauf),
+`npm test` (Logik-Tests der Spiele), `npm run smoke:schiffe` (E2E-Test Schiffe versenken).
+
+**Wichtig für Cloudflare Workers Builds:** Als *Production branch* muss `main` eingestellt sein –
+nur dieser Branch wird mit `npx wrangler deploy` veröffentlicht.
 
 ## Deployen
 

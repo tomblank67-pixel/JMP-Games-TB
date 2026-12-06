@@ -23,6 +23,8 @@ export interface GameUIApi<M> {
   sendMove(move: M): void;
   /** Kurze Meldung unten einblenden. */
   toast(message: string): void;
+  /** URL einer Datei, die das Spiel per `getAsset` ausliefert (siehe games/types.ts). */
+  assetUrl(key: string): string;
 }
 
 export interface GameUI<V> {

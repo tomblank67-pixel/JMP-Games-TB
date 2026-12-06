@@ -46,6 +46,8 @@ interface RoomState {
   gameState: unknown;
   result: GameResult | null;
   version: number;
+  /** Übertrag aus der letzten Partie (GameDefinition.carryOver), z. B. ein Foto */
+  carry?: unknown;
 }
 
 /** Was an jedem WebSocket hängt (übersteht Hibernation). */
@@ -110,6 +112,30 @@ export class GameRoom extends DurableObject<Env> {
       phase: this.room.phase,
       players: this.room.players.length,
     };
+  }
+
+  /**
+   * Datei eines Spiels (GameDefinition.getAsset), z. B. ein hochgeladenes Foto.
+   * Nur Bilder; liegt im Spielzustand und verschwindet mit dem Raum.
+   */
+  async asset(key: string): Promise<{ type: string; body: Uint8Array } | null> {
+    const room = this.room;
+    if (!room || room.gameState === null || room.gameState === undefined) return null;
+    const game = getGame(room.gameId);
+    if (!game?.getAsset) return null;
+    let url: string | null;
+    try {
+      url = game.getAsset(room.gameState, key);
+    } catch (e) {
+      console.error("getAsset", e);
+      return null;
+    }
+    const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/.exec(url ?? "");
+    if (!m) return null;
+    const bin = atob(m[2]);
+    const body = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) body[i] = bin.charCodeAt(i);
+    return { type: m[1], body };
   }
 
   // ---------------------------------------------------------------- WebSocket-Verbindung
@@ -302,6 +328,12 @@ export class GameRoom extends DurableObject<Env> {
         if (!isHost) return "Nur der Host kann das";
         if (room.phase !== "finished") return "Das Spiel ist noch nicht vorbei";
         room.phase = "lobby";
+        try {
+          room.carry = game.carryOver ? game.carryOver(room.gameState) : null;
+        } catch (e) {
+          console.error("carryOver", e);
+          room.carry = null;
+        }
         room.gameState = null;
         room.result = null;
         room.matchPlayers = [];
@@ -354,6 +386,8 @@ export class GameRoom extends DurableObject<Env> {
       players: room.matchPlayers,
       random: () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32,
       now: () => Date.now(),
+      hostId: room.hostId,
+      carry: room.carry ?? null,
     };
   }
 

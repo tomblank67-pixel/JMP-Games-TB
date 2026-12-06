@@ -129,6 +129,8 @@ games/
                         (optional: rules.ts = reine, von Server UND UI genutzte Regel-Helfer;
                          client-*.ts = weitere Browser-Dateien, z. B. client-sound.ts)
   schiffe/              „Schiffe versenken“ (1 gegen 1, weitere Spieler schauen zu)
+  tom/                  „Schlag den Tom“ (Whac-A-Mole, alle gleichzeitig, eigenes Foto)
+                        rules.ts = Ablauf/Punkte/Bild-Prüfung, Standardbild: public/tom/tom.webp
 client/                 Frontend (Vanilla TypeScript, wird mit esbuild gebündelt)
   main.ts               Router: /, /spiel/<id>/<CODE>, /gruppe/<id>, /freunde, /konto
   session.ts            Login-Zustand, Hub-WebSocket, Einladungs-Popups (onSession abonnieren)
@@ -218,10 +220,20 @@ export default defineGame<State, Move, View>({
   // optional – Zeitlimit (z. B. Zug-Timer):
   nextDeadline?(state, ctx): number | null,            // Zeitpunkt (ms) oder null
   onTimeout?(state, ctx): State,                       // läuft, wenn der Zeitpunkt erreicht ist
+  // optional – Übertrag in die nächste Partie („Nochmal spielen“) → landet in ctx.carry:
+  carryOver?(state): unknown,
+  // optional – große Dateien (Bilder) per HTTP statt in jeder View:
+  getAsset?(state, key): string | null,               // data:image/…;base64,… oder null
 });
 ```
 
-- `ctx.players`: Spieler der Partie (`{ id, name, seat }`), `ctx.random()`, `ctx.now()`.
+- `ctx.players`: Spieler der Partie (`{ id, name, seat }`), `ctx.random()`, `ctx.now()`,
+  `ctx.hostId` (Host des Raums), `ctx.carry` (Rückgabe von `carryOver` der letzten Partie oder null).
+- **Bilder/Uploads:** nicht in die View packen (jede Änderung schickt allen die komplette View!).
+  Bild als Daten-URL im Zustand halten (Größe + Format im `validateMove` prüfen, max. ~60 KB wegen
+  64-KB-Nachrichtenlimit), in der View nur einen Schlüssel mit Hash liefern; der Client lädt es über
+  `api.assetUrl(key)` → `GET /api/rooms/<CODE>/asset/<key>` → `getAsset`. Es verschwindet mit dem
+  Raum (Aufräum-Alarm). Beispiel: `games/tom`.
 - `validateMove` bekommt `unknown` – **immer Form prüfen** (`typeof`, Bereichsgrenzen,
   ganze Zahlen …) und dann Regeln (Wer ist dran? Feld frei?).
 - `getResult` liefert `{ winners: string[], message?: string }`; leeres `winners` = Unentschieden.
@@ -248,7 +260,8 @@ export default defineClient<View, Move>((root, api) => {
 });
 ```
 
-- `api.sendMove(move)` schickt einen Zug; `api.toast(text)` zeigt eine Meldung.
+- `api.sendMove(move)` schickt einen Zug; `api.toast(text)` zeigt eine Meldung;
+  `api.assetUrl(key)` liefert die URL einer per `getAsset` ausgelieferten Datei.
 - `update` wird nach jeder Änderung mit dem kompletten neuen Stand aufgerufen (auch nach Reconnect).
 - `phase` ist `"playing"` oder `"finished"`. Das Ergebnis-Panel und „Nochmal spielen“ rendert
   der Rahmen (`client/views/room.ts`) selbst – die Spiel-UI muss nur ihre Steuerung sperren.

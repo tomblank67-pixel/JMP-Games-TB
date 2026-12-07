@@ -108,12 +108,13 @@ export function renderPrivacy(root: HTMLElement): () => void {
           "Betrieb, Sicherheit, Schutz vor Missbrauch: Art. 6 Abs. 1 lit. f DSGVO (berechtigtes Interesse)",
         ),
       ),
+      // Pflichtangaben nach Art. 13 Abs. 2 DSGVO (Rechte + Beschwerderecht) – freundlich formuliert
       section(
-        "Deine Rechte",
+        "Deine Daten, deine Entscheidung 💙",
         p(
-          "Du hast das Recht auf Auskunft, Berichtigung (Anzeigename jederzeit änderbar), Löschung, ",
-          "Einschränkung der Verarbeitung, Datenübertragbarkeit und Widerspruch (Art. 15–21 DSGVO). ",
-          "Außerdem kannst du dich bei einer Datenschutz-Aufsichtsbehörde beschweren.",
+          "Du kannst jederzeit fragen, was über dich gespeichert ist, deinen Namen ändern oder dein Konto löschen ",
+          "(geht direkt unter „Konto“). Du kannst auch verlangen, dass wir deine Daten nicht mehr nutzen oder sie dir ",
+          "mitgeben. Und falls du mal gar nicht zufrieden bist, darfst du eine Datenschutz-Aufsichtsbehörde kontaktieren.",
         ),
         h("p", { class: "muted small" }, `Stand: ${UPDATED}`),
       ),

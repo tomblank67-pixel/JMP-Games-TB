@@ -188,6 +188,14 @@ games/
   strich/               „Strich-Imposter“ (3–10, reihum je ein Strich als SVG, Abstimmung, Imposter rät)
                         words.ts = Begriffe nach Kategorien, rules.ts = Strich-Prüfung/Vereinfachung,
                         tolerantes Raten, Zeitlimits, Punkte; Kachelbild: public/strich/thumb.svg
+  tomtelefono/          „TomTelefono“ (Stille Post mit Malen, 3–12): Modi Klassik / Chaos (35 s, Start-Ideen
+                        vorgegeben) / Daumenkino (Trickfilm mit Zwiebelschicht); Phase "prep" = Host-Einstellungen
+                        rules.ts = Rotation (Album a → Platz (a+Schritt)%n), Zeiten, Malfarben, Bild-Prüfung,
+                        Bild-Budget (alle Zeichnungen zusammen < 2-MB-Storage-Wert → Größe pro Bild);
+                        words.ts = Start-Ideen; client-canvas.ts = Zeichenfläche (glatte Kurven, Fülleimer,
+                        Undo/Redo, WebP-Kompression); client-show.ts = Gruppenchat-Auflösung, Daumenkino-Player,
+                        Reaktionen (per Relay), Album als PNG speichern; Bilder nur per getAsset, nie in der View;
+                        Malfarben sind bewusst feste Hex-Werte (Bildinhalt, kein UI); Kachelbild: public/tomtelefono/thumb.svg
 client/                 Frontend (Vanilla TypeScript, wird mit esbuild gebündelt)
   main.ts               Router: /, /spiel/<id>/<CODE>, /gruppe/<id>, /freunde, /konto
   session.ts            Login-Zustand, Hub-WebSocket, Einladungs-Popups (onSession abonnieren)

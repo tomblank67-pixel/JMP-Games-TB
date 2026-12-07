@@ -23,6 +23,7 @@ import schach from "./schach/server";
 import letzteKarte from "./letzte-karte/server";
 import kuizzler from "./kuizzler/server";
 import strich from "./strich/server";
+import tomtelefono from "./tomtelefono/server";
 
 export const GAMES: AnyGame[] = [
   vorlage,
@@ -39,6 +40,7 @@ export const GAMES: AnyGame[] = [
   letzteKarte,
   kuizzler,
   strich,
+  tomtelefono,
   // weitere Spiele hier eintragen
 ];
 

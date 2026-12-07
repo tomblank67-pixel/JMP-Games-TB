@@ -131,6 +131,9 @@ games/
   schiffe/              „Schiffe versenken“ (1 gegen 1, weitere Spieler schauen zu)
   tom/                  „Schlag den Tom“ (Whac-A-Mole, alle gleichzeitig, eigenes Foto)
                         rules.ts = Ablauf/Punkte/Bild-Prüfung, Standardbild: public/tom/tom.webp
+  letzte-karte/         „Letzte Karte“ (Ablegespiel: Farbe/Zahl bedienen, Aktionskarten, 2–10 Spieler)
+                        Vor dem Start (Phase prep) wählt der Host Zusatzkarten, Strafen-Stapeln
+                        und Bedenkzeit; rules.ts = Kartenstapel, Legbarkeit, Texte der Zusatzkarten
 client/                 Frontend (Vanilla TypeScript, wird mit esbuild gebündelt)
   main.ts               Router: /, /spiel/<id>/<CODE>, /gruppe/<id>, /freunde, /konto
   session.ts            Login-Zustand, Hub-WebSocket, Einladungs-Popups (onSession abonnieren)

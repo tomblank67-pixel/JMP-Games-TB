@@ -308,7 +308,11 @@ export function renderRoom(root: HTMLElement, gameId: string, code: string): () 
     celebrated = roundKey;
     replace(
       resultCard,
-      h("p", { class: "result-title" }, iWon ? "🏆 Gewonnen!" : names.length ? "Spiel vorbei" : "Unentschieden"),
+      h(
+        "p",
+        { class: "result-title" },
+        snap.result.title ?? (iWon ? "🏆 Gewonnen!" : names.length ? "Spiel vorbei" : "Unentschieden"),
+      ),
       snap.result.message ? h("p", null, snap.result.message) : null,
       names.length && !iWon ? h("p", { class: "muted" }, `Gewinner: ${names.join(", ")}`) : null,
       isHost

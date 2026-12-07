@@ -131,6 +131,11 @@ games/
   schiffe/              „Schiffe versenken“ (1 gegen 1, weitere Spieler schauen zu)
   tom/                  „Schlag den Tom“ (Whac-A-Mole, alle gleichzeitig, eigenes Foto)
                         rules.ts = Ablauf/Punkte/Bild-Prüfung, Standardbild: public/tom/tom.webp
+  schach/               „Schach“: Modus-Wahl im Spiel (online 1:1 / ein Handy / gegen Bot)
+    engine.ts           reine Regeln (Zuggenerierung, Matt/Patt/Remis, Notation) – Server UND Client
+    bot.ts              Bot (Alpha-Beta, 3 Stufen) – rechnet im Browser des Menschen, Server prüft
+    client-board.ts     Brett: Tippen/Ziehen (Figur schwebt über dem Finger), Animationen, Effekte
+    client-pieces.ts    eigene SVG-Figuren; Brett-Themen = CSS-Variablen in client.ts
 client/                 Frontend (Vanilla TypeScript, wird mit esbuild gebündelt)
   main.ts               Router: /, /spiel/<id>/<CODE>, /gruppe/<id>, /freunde, /konto
   session.ts            Login-Zustand, Hub-WebSocket, Einladungs-Popups (onSession abonnieren)
@@ -159,7 +164,8 @@ public/                 statische Dateien: index.html (inkl. Hintergrund-Szene a
   build/                ⚠ generiert von `npm run build:client` – nicht einchecken, nicht editieren
 scripts/smoke-test.mjs  End-to-End-Test mit zwei simulierten Spielern
 scripts/smoke-schiffe.mjs  E2E-Test Schiffe versenken (inkl. Leak-Check über das Netz)
-tests/                  Logik-Tests (`npm test`, ohne Framework: esbuild bündelt, Node führt aus)
+tests/                  Logik-Tests (`npm test`, ohne Framework: esbuild bündelt, Node führt aus;
+                        neue Testdatei auch im `test`-Skript in package.json eintragen)
 wrangler.jsonc          Worker-Konfiguration (Assets, DO-Binding, Migrationen, Build-Befehl)
 tsconfig.json           TS-Config für den Worker (ohne DOM, ohne games/**/client.ts)
 ```
@@ -251,7 +257,9 @@ export default defineGame<State, Move, View>({
   Raum (Aufräum-Alarm). Beispiel: `games/tom`.
 - `validateMove` bekommt `unknown` – **immer Form prüfen** (`typeof`, Bereichsgrenzen,
   ganze Zahlen …) und dann Regeln (Wer ist dran? Feld frei?).
-- `getResult` liefert `{ winners: string[], message?: string }`; leeres `winners` = Unentschieden.
+- `getResult` liefert `{ winners: string[], message?: string, title?: string }`; leeres `winners`
+  = Unentschieden. `title` ersetzt optional die Überschrift des Ergebnis-Panels (z. B. „🤖 Der Bot
+  gewinnt“ – kein Mensch hat gewonnen, aber es ist auch kein Remis).
 - Exceptions in `validateMove` werden abgefangen und als „Ungültiger Zug“ gemeldet.
 - **Zeitlimit (optional):** Liefert `nextDeadline` einen Zeitpunkt, setzt der Raum einen
   DO-Alarm und ruft dort `onTimeout` auf – auch wenn niemand mehr verbunden ist.

@@ -41,6 +41,11 @@ export interface GameResult {
   winners: string[];
   /** Optionaler Text, z. B. "Anna hat alle Schiffe versenkt!" */
   message?: string;
+  /**
+   * Optionale Überschrift statt der Standardtexte („Gewonnen!“/„Spiel vorbei“/„Unentschieden“),
+   * z. B. "🤖 Der Bot gewinnt" – nützlich, wenn kein Mensch gewonnen hat, es aber kein Remis ist.
+   */
+  title?: string;
 }
 
 /** Statische Infos über ein Spiel (erscheinen auf der Startseite). */

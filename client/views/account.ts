@@ -287,7 +287,7 @@ export function renderAccount(root: HTMLElement): () => void {
       "section",
       { class: "card stack" },
       h("p", { class: "label" }, "Profilbild"),
-      h("p", { class: "muted small" }, "Wische zur Seite und tipp dein Tier an. Sehen nur deine Freunde und Gruppen – in Spielen nicht."),
+      h("p", { class: "muted small" }, "Wische zur Seite und tipp dein Tier an. Sehen deine Freunde, Gruppen und Mitspieler im Wartebereich – im Spiel selbst nicht."),
       scroller,
     );
   }

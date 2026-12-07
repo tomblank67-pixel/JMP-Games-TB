@@ -12,6 +12,11 @@ export interface PublicPlayer {
   name: string;
   seat: number;
   connected: boolean;
+  /**
+   * Profilbild (Tier-ID aus shared/account.ts) bei angemeldeten Spielern, null = Gast.
+   * Nur für den Wartebereich – Spiele bekommen es nicht.
+   */
+  avatar: string | null;
 }
 
 /**

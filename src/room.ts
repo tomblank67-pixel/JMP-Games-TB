@@ -23,11 +23,14 @@ import {
   type ServerMessage,
 } from "../shared/protocol";
 import { DIRECTORY_NAME } from "./directory";
+import { isAvatar } from "../shared/account";
 import type { Env } from "./env";
 
 interface StoredPlayer extends Player {
   /** Geheimes Token aus dem localStorage des Browsers – identifiziert den Spieler beim Reconnect. */
   token: string;
+  /** Profilbild für den Wartebereich (null/fehlt = Gast). Vom Browser gemeldet, nur Deko. */
+  avatar?: string | null;
 }
 
 interface RoomState {
@@ -149,6 +152,8 @@ export class GameRoom extends DurableObject<Env> {
     const url = new URL(request.url);
     const token = url.searchParams.get("token") ?? "";
     const name = cleanName(url.searchParams.get("name")) || "Gast";
+    const rawAvatar = url.searchParams.get("avatar");
+    const avatar = isAvatar(rawAvatar) ? rawAvatar : null;
 
     const pair = new WebSocketPair();
     const [client, server] = [pair[0], pair[1]];
@@ -178,11 +183,12 @@ export class GameRoom extends DurableObject<Env> {
         }
       }
       if (name && name !== player.name) player.name = name;
+      player.avatar = avatar;
       if (token === room.hostToken && room.phase === "lobby") room.hostId = player.id;
     } else {
       if (room.phase !== "lobby") return reject(CloseCode.ALREADY_STARTED, "Das Spiel läuft bereits");
       if (room.players.length >= game.meta.maxPlayers) return reject(CloseCode.ROOM_FULL, "Der Raum ist voll");
-      player = { id: `p${room.nextPlayerNum++}`, name, seat: room.players.length, token };
+      player = { id: `p${room.nextPlayerNum++}`, name, seat: room.players.length, token, avatar };
       room.players.push(player);
       if (!room.hostId || token === room.hostToken) room.hostId = player.id;
     }
@@ -431,6 +437,7 @@ export class GameRoom extends DurableObject<Env> {
       name: p.name,
       seat: p.seat,
       connected: online.has(p.id),
+      avatar: p.avatar ?? null,
     }));
     let view: unknown = null;
     if (room.phase !== "lobby" && room.matchPlayers.some((p) => p.id === playerId)) {

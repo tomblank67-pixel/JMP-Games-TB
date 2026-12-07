@@ -15,6 +15,7 @@ import { qrSvg } from "../qr";
 import { getSession, onSession, sessionReady } from "../session";
 import { getName, getToken } from "../storage";
 import { nameForm } from "./name-form";
+import { avatarImg, playerAvatar } from "./avatar";
 import { topbar } from "./topbar";
 
 export function renderRoom(root: HTMLElement, gameId: string, code: string): () => void {
@@ -76,7 +77,7 @@ export function renderRoom(root: HTMLElement, gameId: string, code: string): () 
         if (closeCode === CloseCode.LEFT) return navigate(latest?.groupId ? `/gruppe/${latest.groupId}` : "/");
         showMessage(main, "Verbindung beendet", msgs[closeCode] ?? reason ?? "Unbekannter Fehler");
       },
-    });
+    }, () => getSession().user?.avatar ?? null); // Profilbild nur für den Wartebereich
   };
 
   // Eingeloggt → Anzeigename aus dem Konto; Gast → Name abfragen (falls noch keiner gespeichert)
@@ -238,6 +239,7 @@ export function renderRoom(root: HTMLElement, gameId: string, code: string): () 
               "div",
               { class: "player" },
               h("span", { class: `dot ${c.online ? "on" : "off"}` }),
+              avatarImg(c, 32),
               h("span", { class: "player-name" }, c.displayName),
               btn,
             );
@@ -259,6 +261,8 @@ export function renderRoom(root: HTMLElement, gameId: string, code: string): () 
         "li",
         { class: `player${p.id === snap.you ? " me" : ""}` },
         h("span", { class: `dot ${p.connected ? "on" : "off"}`, title: p.connected ? "online" : "offline" }),
+        // Profilbilder nur im Wartebereich, nicht während/nach dem Spiel
+        snap.phase === "lobby" ? playerAvatar(p.avatar, 32) : null,
         h("span", { class: "player-name" }, p.name, p.id === snap.you ? " (du)" : ""),
         p.id === snap.hostId ? h("span", { class: "badge" }, "Host") : null,
         canKick && p.id !== snap.you
@@ -342,7 +346,9 @@ export function renderRoom(root: HTMLElement, gameId: string, code: string): () 
   // ------------------------------------------------------------ Spiel-UI
 
   function updateUI(snap: RoomSnapshot) {
-    const state = { view: snap.view, you: snap.you, players: snap.players, phase: snap.phase, result: snap.result };
+    // Spiele bekommen kein Profilbild (nur Wartebereich/Hub)
+    const players = snap.players.map(({ avatar: _avatar, ...p }) => ({ ...p, avatar: null }));
+    const state = { view: snap.view, you: snap.you, players, phase: snap.phase, result: snap.result };
     if (ui) return ui.update(state);
     if (uiLoading) return; // wird nach dem Laden mit `latest` aktualisiert
     uiLoading = true;

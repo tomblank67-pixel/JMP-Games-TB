@@ -1351,3 +1351,17 @@ html[data-theme="night"] .tile-meta {
 @media (prefers-reduced-motion: reduce) {
   .avatar-option { transition: none; }
 }
+/* Gast ohne Konto: grauer Kreis, dunkelgraue Person */
+.avatar-guest svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--glass-border), 0 2px 6px rgb(0 0 0 / 0.12);
+}
+.avatar-guest .guest-bg {
+  fill: color-mix(in srgb, var(--muted) 30%, var(--surface));
+}
+.avatar-guest .guest-fg {
+  fill: color-mix(in srgb, var(--muted) 75%, var(--text));
+}

@@ -23,9 +23,16 @@ export class RoomConnection {
     private token: string,
     private name: string,
     private handlers: ConnectionHandlers,
+    /** Profilbild für den Wartebereich (bei jedem Verbinden neu gelesen); null = Gast */
+    private getAvatar: () => string | null = () => null,
   ) {
     this.socket = new ReconnectingSocket(
-      () => wsUrl(`/ws/${encodeURIComponent(code)}?${new URLSearchParams({ token: this.token, name: this.name })}`),
+      () => {
+        const params = new URLSearchParams({ token: this.token, name: this.name });
+        const avatar = this.getAvatar();
+        if (avatar) params.set("avatar", avatar);
+        return wsUrl(`/ws/${encodeURIComponent(code)}?${params}`);
+      },
       {
         onMessage: (data) => {
           let msg: ServerMessage;

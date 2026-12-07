@@ -40,6 +40,7 @@ export function renderRoom(root: HTMLElement, gameId: string, code: string): () 
   const invited = new Set<string>();
   let sharedUrl = "";
   const playersCard = h("section", { class: "card stack" });
+  const rulesCard = h("section", { class: "card stack", hidden: true });
   const actions = h("div", { class: "stack" });
   const gameRoot = h("section", { class: "game-root" });
   const resultCard = h("section", { class: "card stack result", hidden: true });
@@ -54,12 +55,13 @@ export function renderRoom(root: HTMLElement, gameId: string, code: string): () 
     conn = new RoomConnection(code, getToken(), name, {
       onSnapshot: (snap) => {
         if (disposed) return;
-        if (!latest) replace(main, shareCard, resultCard, gameRoot, playersCard, inviteCard, actions);
+        if (!latest) replace(main, shareCard, resultCard, gameRoot, playersCard, rulesCard, inviteCard, actions);
         latest = snap;
         if (snap.game.id !== gameId) history.replaceState(null, "", `/spiel/${snap.game.id}/${snap.code}`);
         render(snap);
       },
       onError: (msg) => toast(msg),
+      onRelay: (from, data) => ui?.relay?.(from, data),
       onStatus: (s) => setStatus(s),
       onFatal: (closeCode, reason) => {
         destroyUI();
@@ -108,8 +110,10 @@ export function renderRoom(root: HTMLElement, gameId: string, code: string): () 
     document.body.classList.toggle("in-game", snap.phase === "playing"); // Hintergrund abdimmen
     shareCard.hidden = !inLobby;
     actions.hidden = !inLobby;
+    rulesCard.hidden = !inLobby || !snap.game.rules?.length;
     if (inLobby) {
       renderShare(snap);
+      renderRules(snap);
       renderLobbyActions(snap, isHost);
     }
     renderInvites(snap);
@@ -171,6 +175,16 @@ export function renderRoom(root: HTMLElement, gameId: string, code: string): () 
         h("button", { class: "btn", type: "button", onclick: copy }, "Kopieren"),
       ),
       h("p", { class: "muted small break" }, url),
+    );
+  }
+
+  /** Kurzregeln des Spiels im Wartebereich (falls das Spiel welche mitbringt). */
+  function renderRules(snap: RoomSnapshot) {
+    if (!snap.game.rules?.length) return;
+    replace(
+      rulesCard,
+      h("h2", { class: "h2" }, "So geht's"),
+      h("ul", { class: "rules-list" }, snap.game.rules.map((r) => h("li", null, r))),
     );
   }
 
@@ -308,7 +322,7 @@ export function renderRoom(root: HTMLElement, gameId: string, code: string): () 
     celebrated = roundKey;
     replace(
       resultCard,
-      h("p", { class: "result-title" }, iWon ? "🏆 Gewonnen!" : (snap.result.title ?? (names.length ? "Spiel vorbei" : "Unentschieden"))),
+      h("p", { class: "result-title" }, iWon ? "🏆 Gewonnen!" : (snap.result.title ?? (names.length || snap.result.message ? "Spiel vorbei" : "Unentschieden"))),
       snap.result.message ? h("p", null, snap.result.message) : null,
       names.length && !iWon ? h("p", { class: "muted" }, `Gewinner: ${names.join(", ")}`) : null,
       isHost
@@ -339,6 +353,7 @@ export function renderRoom(root: HTMLElement, gameId: string, code: string): () 
         gameRoot.replaceChildren();
         ui = factory(gameRoot, {
           sendMove: (move) => conn?.send({ type: "move", move }),
+          relay: (data, to) => conn?.relay(data, to),
           toast,
           assetUrl: (key) => `/api/rooms/${encodeURIComponent(snap.code)}/asset/${encodeURIComponent(key)}`,
         });

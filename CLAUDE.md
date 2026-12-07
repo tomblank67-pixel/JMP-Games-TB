@@ -67,6 +67,11 @@ Browser (Vanilla TS)                  Cloudflare Worker (src/index.ts)
   `HubState` (Freunde mit online/offline, Anfragen, Gruppen mit Mitgliedern + aktuellem
   Spiel). Dazu Ereignisse `invite` und `groupGame` (→ Popup bzw. Auto-Beitritt).
   Online = mindestens ein offener Hub-WebSocket (Tag = User-ID).
+- **Online-Zahl (alle Besucher):** Der Hub läuft für JEDEN Browser, auch Gäste (dann nur
+  Nachricht `guest` + `online`, keine Konto-Daten). Alle Hub-Sockets tragen den Tag `hub`;
+  gezählt werden Konten bzw. bei Gästen die Besucher-ID (`?v=`, localStorage `jmp.visitor`,
+  nicht geheim) → mehrere Tabs = 1. Bei Änderung bekommen alle `{type:"online",count}`;
+  angezeigt als „2 👤“ neben dem Logo (`client/views/topbar.ts`, `onOnlineCount()`).
 - **Wer darf wen sehen/einladen:** nur Freunde und Mitglieder gemeinsamer Gruppen.
   Gruppenmitglieder hinzufügen darf jedes Mitglied – aber nur eigene Freunde.
   Entfernen darf nur der Ersteller; verlässt er die Gruppe, übernimmt das älteste Mitglied.

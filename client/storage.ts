@@ -43,3 +43,23 @@ function randomToken(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(24));
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
+
+const VISITOR_KEY = "jmp.visitor";
+let memoryVisitor: string | null = null;
+
+/**
+ * Zufällige Besucher-ID (NICHT geheim, getrennt vom Token): damit zählt die Online-Anzeige
+ * mehrere Tabs desselben Browsers nur einmal.
+ */
+export function getVisitorId(): string {
+  try {
+    let v = localStorage.getItem(VISITOR_KEY);
+    if (!v || !/^[a-zA-Z0-9_-]{8,40}$/.test(v)) {
+      v = randomToken().replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 32);
+      localStorage.setItem(VISITOR_KEY, v);
+    }
+    return v;
+  } catch {
+    return (memoryVisitor ??= randomToken().replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 32));
+  }
+}

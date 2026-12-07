@@ -18,6 +18,7 @@ import quoridor from "./quoridor/server";
 import madn from "./madn/server";
 import stadtbaron from "./stadtbaron/server";
 import wortspione from "./wortspione/server";
+import imposter from "./imposter/server";
 
 export const GAMES: AnyGame[] = [
   vorlage,
@@ -29,6 +30,7 @@ export const GAMES: AnyGame[] = [
   madn,
   stadtbaron,
   wortspione,
+  imposter,
   // weitere Spiele hier eintragen
 ];
 

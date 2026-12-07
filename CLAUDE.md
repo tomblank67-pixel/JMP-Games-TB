@@ -159,6 +159,9 @@ games/
                         mit 2–3 Spielern Koop-Modus gegen einen Computer-Gegner)
                         words.ts = Wörterpool (>1000 Wörter, einfach erweiterbar),
                         rules.ts = Hinweis-Prüfung; Teamwahl läuft im Spiel (Phase "teams")
+  imposter/             „Imposter“ (Partyspiel, 3–20, jeder sieht seine Rolle auf dem eigenen Handy)
+                        words.ts = Kategorien/Fragen, rules.ts = Einstellungen + Helfer;
+                        Einstellungen im Spiel (Phase "setup"); Kachelbild: public/imposter/thumb.svg
 client/                 Frontend (Vanilla TypeScript, wird mit esbuild gebündelt)
   main.ts               Router: /, /spiel/<id>/<CODE>, /gruppe/<id>, /freunde, /konto
   session.ts            Login-Zustand, Hub-WebSocket, Einladungs-Popups (onSession abonnieren)

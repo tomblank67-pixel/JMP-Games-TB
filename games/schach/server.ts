@@ -235,8 +235,15 @@ export default defineGame<State, Move, View>({
     name: "Schach",
     description: "Das königliche Spiel – online 1 gegen 1, zu zweit an einem Handy oder gegen den Bot.",
     icon: "♟️",
+    thumbnail: "/schach/thumb.svg",
     minPlayers: 1,
     maxPlayers: 8,
+    rules: [
+      "Allein? Spiel gegen den Bot (Entspannt, Mittel oder Stark) – oder zu zweit an einem Handy.",
+      "Online: Jeder spielt am eigenen Handy, alle weiteren im Raum schauen zu.",
+      "Figur antippen zeigt alle erlaubten Felder – dann Ziel antippen oder die Figur ziehen.",
+      "Rochade, en passant und Umwandlung sind dabei. Remis, Zurücknehmen und Aufgeben unten in der Leiste.",
+    ],
   },
 
   setup(ctx) {

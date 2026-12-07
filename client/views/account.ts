@@ -200,51 +200,95 @@ export function renderAccount(root: HTMLElement): () => void {
     );
   }
 
-  /** Profilbild auswählen (16 Tiere). Wird sofort gespeichert. */
+  /**
+   * Profilbild auswählen: EINE Reihe zum Wischen, endlos im Kreis. Start mittig beim aktuellen
+   * Tier; links/rechts schauen Nachbarn hervor → man sieht sofort, dass es weitergeht.
+   * Antippen speichert sofort.
+   */
   function avatarPicker(initial: AvatarId, onChange: (id: AvatarId) => void): HTMLElement {
+    const COPIES = 5; // Liste 5× hintereinander; wir bleiben immer in der mittleren Kopie
+    const MID = Math.floor(COPIES / 2);
     let selected = initial;
-    const buttons = new Map<AvatarId, HTMLButtonElement>();
-    const mark = () => buttons.forEach((b, id) => b.setAttribute("aria-pressed", String(id === selected)));
-    const grid = h(
-      "div",
-      { class: "avatar-picker", role: "group", "aria-label": "Profilbild" },
-      AVATARS.map(([id]) => {
-        const btn = h(
+    const items: { id: AvatarId; btn: HTMLButtonElement }[] = [];
+    const mark = () => items.forEach(({ id, btn }) => btn.setAttribute("aria-pressed", String(id === selected)));
+
+    const pick = async (id: AvatarId, btn: HTMLButtonElement) => {
+      centerOn(btn, true);
+      if (id === selected) return;
+      const before = selected;
+      selected = id;
+      mark();
+      onChange(id);
+      try {
+        await post("/api/me", { avatar: id });
+        toast(`${avatarName(id)} ist jetzt dein Profilbild`);
+      } catch (err) {
+        selected = before;
+        mark();
+        onChange(before);
+        toast((err as Error).message);
+      }
+    };
+
+    const track = h("div", { class: "avatar-track" });
+    for (let c = 0; c < COPIES; c++) {
+      for (const [id] of AVATARS) {
+        const btn: HTMLButtonElement = h(
           "button",
           {
             type: "button",
             class: "avatar-option",
             title: avatarName(id),
-            onclick: async () => {
-              if (id === selected) return;
-              const before = selected;
-              selected = id;
-              mark();
-              onChange(id);
-              try {
-                await post("/api/me", { avatar: id });
-                toast(`${avatarName(id)} ist jetzt dein Profilbild`);
-              } catch (err) {
-                selected = before;
-                mark();
-                onChange(before);
-                toast((err as Error).message);
-              }
-            },
+            // Nur die mittlere Kopie für Screenreader/Tastatur – die anderen sind Wiederholungen
+            tabindex: c === MID ? undefined : "-1",
+            "aria-hidden": c === MID ? undefined : "true",
+            onclick: () => pick(id, btn),
           },
           avatarChoice(id, 64),
         );
-        buttons.set(id, btn);
-        return btn;
-      }),
-    );
+        items.push({ id, btn });
+        track.append(btn);
+      }
+    }
     mark();
+
+    const scroller = h("div", { class: "avatar-scroller", role: "group", "aria-label": "Profilbild – zum Wischen" }, track);
+    const copyWidth = () => track.scrollWidth / COPIES;
+
+    function centerOn(btn: HTMLElement, smooth = false) {
+      const left = btn.offsetLeft - (scroller.clientWidth - btn.offsetWidth) / 2;
+      scroller.scrollTo({ left, behavior: smooth ? "smooth" : "auto" });
+    }
+
+    // Endlos: nach dem Wischen unbemerkt in die mittlere Kopie zurückspringen
+    let settle: number | undefined;
+    const recenter = () => {
+      const w = copyWidth();
+      if (!w) return;
+      const x = scroller.scrollLeft;
+      if (x < w * (MID - 1) || x > w * (MID + 1)) {
+        scroller.scrollLeft = x + Math.round((MID * w - x) / w) * w;
+      }
+    };
+    scroller.addEventListener("scroll", () => {
+      clearTimeout(settle);
+      settle = window.setTimeout(recenter, 150);
+    }, { passive: true });
+
+    // Start: aktuelles Tier in der mittleren Kopie, mittig (sobald das Element im Layout ist)
+    const start = () => {
+      const target = items[MID * AVATARS.length + AVATARS.findIndex(([id]) => id === selected)]?.btn;
+      if (target && scroller.clientWidth) centerOn(target);
+      else requestAnimationFrame(start);
+    };
+    requestAnimationFrame(start);
+
     return h(
       "section",
       { class: "card stack" },
       h("p", { class: "label" }, "Profilbild"),
-      h("p", { class: "muted small" }, "Sehen deine Freunde und Gruppen – in Spielen nicht."),
-      grid,
+      h("p", { class: "muted small" }, "Wische zur Seite und tipp dein Tier an. Sehen nur deine Freunde und Gruppen – in Spielen nicht."),
+      scroller,
     );
   }
 

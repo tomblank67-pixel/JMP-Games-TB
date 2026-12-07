@@ -2,16 +2,21 @@
  * Profilbilder (Tiere) – NUR im Hub (Freunde, Gruppen, Konto, Einladungen), nie in Spielen.
  * Liste + Dateien: shared/account.ts (AVATARS) bzw. public/avatars/<id>.webp.
  */
-import { avatarName, avatarUrl, type AvatarId, type UserInfo } from "../../shared/account";
+import { avatarName, avatarOf, avatarUrl, type AvatarId, type UserInfo } from "../../shared/account";
 import { h } from "../dom";
 
 /** Rundes Profilbild; mit `online` (true/false) zusätzlich ein kleiner Status-Punkt. */
-export function avatarImg(user: Pick<UserInfo, "avatar" | "displayName">, size = 40, online?: boolean): HTMLElement {
+export function avatarImg(
+  user: Pick<UserInfo, "avatar" | "displayName"> & { id?: string },
+  size = 40,
+  online?: boolean,
+): HTMLElement {
   return h(
     "span",
     { class: "avatar", style: `--av:${size}px` },
     h("img", {
-      src: avatarUrl(user.avatar),
+      // Fehlt das Feld (z. B. alte Daten direkt nach einem Update), trotzdem ein Tier zeigen
+      src: avatarUrl(avatarOf(user.id ?? user.displayName, user.avatar)),
       alt: "",
       width: size,
       height: size,

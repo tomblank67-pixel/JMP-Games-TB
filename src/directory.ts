@@ -166,7 +166,18 @@ export class Directory extends DurableObject<Env> {
         this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema', '3')");
       });
     }
-    // Spätere Änderungen: `if (version < 4) { … ; schema = 4 }` – nie alte Blöcke ändern.
+    if (version < 4) {
+      // Sicherheitsnetz: wirklich JEDES Konto ohne gültiges Profilbild bekommt ein zufälliges
+      this.ctx.storage.transactionSync(() => {
+        for (const r of this.sql.exec("SELECT id, avatar FROM users").toArray()) {
+          if (!isAvatar(r.avatar)) {
+            this.sql.exec("UPDATE users SET avatar = ? WHERE id = ?", randomAvatar(Math.random()), String(r.id));
+          }
+        }
+        this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema', '4')");
+      });
+    }
+    // Spätere Änderungen: `if (version < 5) { … ; schema = 5 }` – nie alte Blöcke ändern.
   }
 
   // ================================================================ Spielstatistik (RPC)

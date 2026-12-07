@@ -1294,10 +1294,30 @@ html[data-theme="night"] .tile-meta {
 .account-head .stack {
   min-width: 0;
 }
-.avatar-picker {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
+/* Profilbild-Auswahl: eine Reihe, endlos wischbar, Ränder blenden aus */
+.avatar-scroller {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+  margin: 0 calc(-1 * var(--space-4));
+  padding: var(--space-1) 0;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent);
+}
+.avatar-scroller::-webkit-scrollbar {
+  display: none;
+}
+.avatar-track {
+  display: flex;
   gap: var(--space-2);
+  width: max-content;
+}
+.avatar-track .avatar-option {
+  flex: none;
+  width: 80px;
+  height: 80px;
+  scroll-snap-align: center;
 }
 .avatar-option {
   display: grid;

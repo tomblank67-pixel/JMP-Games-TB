@@ -86,8 +86,10 @@ Browser (Vanilla TS)                  Cloudflare Worker (src/index.ts)
   (Tabelle `game_plays`, Schema v2); `GET /api/games/popular` liefert `{ id: anzahl }`
   (60 s gecacht) für die Sortierung „🔥 Beliebt“.
 - **Profilbilder:** 16 Tiere (`AVATARS` in shared/account.ts, Dateien `public/avatars/<id>.webp`,
-  192 px, rund freigestellt). Spalte `users.avatar` (Schema v3; bestehende Konten bekamen ein
-  zufälliges, neue Konten auch). Ändern per `POST /api/me {avatar}`. Angezeigt NUR im Hub
+  192 px, rund freigestellt). Spalte `users.avatar` (Schema v3, v4 = Reparatur: jedes Konto
+  ohne gültiges Tier bekommt ein zufälliges; neue Konten bei der Registrierung). Client zeigt bei
+  fehlendem Wert ein festes Tier aus der ID (`avatarOf`) – nie ein kaputtes Bild. Auswahl unter
+  /konto = eine endlos wischbare Reihe (Liste 5× kopiert, Start mittig beim aktuellen Tier). Ändern per `POST /api/me {avatar}`. Angezeigt NUR im Hub
   (Freunde, Gruppen, Konto, Kopfzeile, Einladungs-Popup) via `client/views/avatar.ts` –
   **nie in Spielen** (Raum-Kopfzeile: `topbar({ inGame: true })`, Spiele bekommen kein Avatar).
 - **Konto löschen:** `POST /api/me/delete {confirm:"SCHADE"}` (Wort statt Passwort, `DELETE_CONFIRM_WORD`) → löscht Nutzer, Sessions, Freunde,

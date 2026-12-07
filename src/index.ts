@@ -32,6 +32,14 @@ export default {
       return env.DIRECTORY.get(env.DIRECTORY.idFromName(DIRECTORY_NAME)).fetch(request);
     }
 
+    // GET /api/games/popular → { <spielId>: Anzahl gestarteter Partien } (Sortierung „Beliebt“)
+    if (path === "/api/games/popular" && request.method === "GET") {
+      const plays = await env.DIRECTORY.get(env.DIRECTORY.idFromName(DIRECTORY_NAME)).gamePlays();
+      return new Response(JSON.stringify(plays), {
+        headers: { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=60" },
+      });
+    }
+
     // GET /api/games → alle registrierten Spiele (für die Startseite)
     if (path === "/api/games" && request.method === "GET") {
       return json(GAMES.map((g) => g.meta));

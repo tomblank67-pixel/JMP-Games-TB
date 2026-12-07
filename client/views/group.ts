@@ -6,13 +6,13 @@
  */
 import type { GroupInfo } from "../../shared/account";
 import { GROUP_NAME_MAX } from "../../shared/account";
-import { fetchGames, post } from "../api";
+import { post } from "../api";
 import { h, modal, replace, toast } from "../dom";
 import { navigate } from "../main";
 import { onSession, sessionReady, type Session } from "../session";
 import { getToken } from "../storage";
 import { personRow } from "./friends";
-import { gameTile } from "./home";
+import { gameBrowser } from "./game-browser";
 import { topbar } from "./topbar";
 
 /** So lange wird ein gestartetes Spiel als „läuft gerade“ angezeigt */
@@ -22,7 +22,6 @@ export function renderGroup(root: HTMLElement, groupId: string): () => void {
   const bar = topbar({ back: "/", title: "Gruppe" });
   const main = h("main", { class: "page stack-lg" });
   const current = h("section", { class: "card stack current-game" });
-  const tiles = h("div", { class: "tiles" });
   const members = h("section", { class: "card stack" });
   const addCard = h("section", { class: "card stack" });
   const settings = h("section", { class: "stack" });
@@ -39,9 +38,7 @@ export function renderGroup(root: HTMLElement, groupId: string): () => void {
     }
   };
 
-  fetchGames()
-    .then((games) => replace(tiles, games.map((g) => gameTile(g, () => play(g.id)))))
-    .catch((e) => replace(tiles, h("p", { class: "error" }, (e as Error).message)));
+  const browser = gameBrowser((g) => play(g.id));
 
   const render = (s: Session) => {
     if (!s.user || !s.state) return navigate(`/konto?weiter=/gruppe/${groupId}`, true);
@@ -69,7 +66,7 @@ export function renderGroup(root: HTMLElement, groupId: string): () => void {
           { class: "stack" },
           h("h2", { class: "h2" }, "Spiel für die Gruppe starten"),
           h("p", { class: "muted small" }, "Wer gerade hier ist, kommt automatisch mit. Alle anderen Online-Mitglieder bekommen eine Einladung."),
-          tiles,
+          browser.el,
         ),
         members,
         addCard,
@@ -215,5 +212,6 @@ export function renderGroup(root: HTMLElement, groupId: string): () => void {
   return () => {
     off();
     bar.dispose();
+    browser.dispose();
   };
 }

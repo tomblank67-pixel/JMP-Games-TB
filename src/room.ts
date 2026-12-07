@@ -22,6 +22,7 @@ import {
   type RoomSnapshot,
   type ServerMessage,
 } from "../shared/protocol";
+import { DIRECTORY_NAME } from "./directory";
 import type { Env } from "./env";
 
 interface StoredPlayer extends Player {
@@ -310,6 +311,9 @@ export class GameRoom extends DurableObject<Env> {
         room.result = null;
         room.phase = "playing";
         this.checkEnd(room, game);
+        // Für „Beliebt“ mitzählen – im Hintergrund, Fehler egal
+        const dir = this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName(DIRECTORY_NAME));
+        this.ctx.waitUntil(dir.recordPlay(game.meta.id).catch(() => {}));
         return null;
       }
       case "move": {

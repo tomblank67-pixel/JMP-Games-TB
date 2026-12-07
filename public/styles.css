@@ -1001,3 +1001,57 @@ html[data-theme="night"] .tile-meta {
   color: var(--text);
   box-shadow: var(--shadow);
 }
+
+/* =====================================================================
+   STARTSEITE: Schnellleiste (Gruppen/Freunde) + Spiele-Suche/Sortierung
+   ===================================================================== */
+
+/* Waagerecht wischbare Leiste mit Gruppen- und Freunde-Chips */
+.quick-row {
+  display: flex;
+  gap: var(--space-2);
+  overflow-x: auto;
+  margin: 0 calc(-1 * var(--space-4));
+  padding: var(--space-1) var(--space-4);
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.quick-row::-webkit-scrollbar {
+  display: none;
+}
+.quick-chip {
+  flex: none;
+  min-height: 44px;
+  max-width: none;
+  padding: 0 var(--space-4);
+  background: var(--glass);
+  border-color: var(--glass-border);
+  box-shadow: var(--shadow);
+}
+
+/* Suchfeld + Sortierung: auf dem Handy untereinander, ab Tablet nebeneinander */
+.browser-tools {
+  display: grid;
+  gap: var(--space-2);
+}
+@media (min-width: 560px) {
+  .browser-tools {
+    grid-template-columns: 1fr auto;
+    align-items: center;
+  }
+}
+.search-input {
+  background: var(--glass);
+  box-shadow: var(--shadow);
+}
+.browser-tools .segmented {
+  background: var(--glass);
+  box-shadow: var(--shadow);
+}
+.browser-tools .segmented button {
+  padding: 0 var(--space-3);
+  white-space: nowrap;
+}
+.game-browser > .muted.small {
+  text-shadow: 0 1px 6px var(--heading-glow);
+}

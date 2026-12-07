@@ -134,7 +134,40 @@ export class Directory extends DurableObject<Env> {
         this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema', '1')");
       });
     }
-    // Spätere Änderungen: `if (version < 2) { … ; schema = 2 }` – nie alte Blöcke ändern.
+
+    if (version < 2) {
+      // Wie oft wurde welches Spiel gestartet? → Sortierung „Beliebt“ auf der Startseite
+      this.ctx.storage.transactionSync(() => {
+        this.sql.exec(`CREATE TABLE IF NOT EXISTS game_plays (
+          game_id TEXT PRIMARY KEY,
+          plays INTEGER NOT NULL DEFAULT 0,
+          last_played INTEGER NOT NULL DEFAULT 0)`);
+        this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema', '2')");
+      });
+    }
+    // Spätere Änderungen: `if (version < 3) { … ; schema = 3 }` – nie alte Blöcke ändern.
+  }
+
+  // ================================================================ Spielstatistik (RPC)
+
+  /** Vom GameRoom aufgerufen, wenn eine Partie startet (auch bei „Nochmal spielen“). */
+  async recordPlay(gameId: string): Promise<void> {
+    if (!getGame(gameId)) return;
+    this.sql.exec(
+      `INSERT INTO game_plays (game_id, plays, last_played) VALUES (?, 1, ?)
+       ON CONFLICT(game_id) DO UPDATE SET plays = plays + 1, last_played = excluded.last_played`,
+      gameId,
+      Date.now(),
+    );
+  }
+
+  /** Anzahl gestarteter Partien pro Spiel – für GET /api/games/popular */
+  async gamePlays(): Promise<Record<string, number>> {
+    const out: Record<string, number> = {};
+    for (const r of this.sql.exec("SELECT game_id, plays FROM game_plays").toArray()) {
+      out[String(r.game_id)] = Number(r.plays);
+    }
+    return out;
   }
 
   // ================================================================ HTTP

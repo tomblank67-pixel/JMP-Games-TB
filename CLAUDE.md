@@ -77,6 +77,9 @@ Browser (Vanilla TS)                  Cloudflare Worker (src/index.ts)
 - **Host-Reservierung:** Beim Erstellen eines Raums schickt der Browser sein Raum-Token
   mit (`token`). Wer mit diesem Token beitritt, wird Host – auch wenn andere (z. B. per
   Gruppen-Push) schneller im Raum waren.
+- **Beliebtheit:** Beim Start einer Partie ruft `GameRoom` `Directory.recordPlay(gameId)`
+  (Tabelle `game_plays`, Schema v2); `GET /api/games/popular` liefert `{ id: anzahl }`
+  (60 s gecacht) für die Sortierung „🔥 Beliebt“.
 - **Schema-Änderungen:** in `Directory.migrate()` einen neuen Block `if (version < N)`
   anhängen; bestehende Blöcke nie ändern.
 - Ein einziges Directory-Objekt reicht für einen Freundeskreis-Maßstab locker. Sollte es je
@@ -184,7 +187,10 @@ client/                 Frontend (Vanilla TypeScript, wird mit esbuild gebündel
   main.ts               Router: /, /spiel/<id>/<CODE>, /gruppe/<id>, /freunde, /konto
   session.ts            Login-Zustand, Hub-WebSocket, Einladungs-Popups (onSession abonnieren)
   views/topbar.ts       Kopfzeile mit Konto-Knopf (zeigt offene Anfragen)
-  views/home.ts         Startseite: Gruppen, Freunde, Code-Eingabe, Spiel-Kacheln
+  views/home.ts         Startseite: Schnellzeile (Gruppen/Freunde, nur mit Konto), Spiele;
+                        „Mit Code beitreten“ ist ein kleiner Knopf → Modal (keine Code-Karte oben)
+  views/game-browser.ts Spiele-Liste mit Suche + Sortierung (Standard / A–Z / Beliebt,
+                        gemerkt in localStorage `jmp.sort`) – genutzt von Startseite und Gruppe
   views/room.ts         Raum: Name → Verbinden → Wartebereich (Link, QR, Freunde einladen)
                         → Spiel-UI → Ergebnis („Nochmal“ / „Zurück zur Gruppe“)
   views/group.ts        Gruppe: Spiel für alle starten, Mitglieder, Freunde hinzufügen

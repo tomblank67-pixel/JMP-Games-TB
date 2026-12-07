@@ -174,4 +174,40 @@ export class Sfx {
     this.boom(60, delay);
     this.tone(delay + 0.1, 0.9, "sawtooth", 240, 50, 0.05);
   }
+
+  /** Rakete: zischendes Rauschen */
+  rocket(dur: number): void {
+    this.burst(0, Math.min(Math.max(dur, 0.4), 4), "bandpass", 2400, 900, 0.12);
+  }
+
+  /** Hüpfball: Boing */
+  bounce(): void {
+    this.tone(0, 0.22, "sine", 180, 520, 0.14);
+  }
+
+  /** Napalm-Flamme: Knistern */
+  flame(): void {
+    this.burst(0, 0.3, "highpass", 2500, 1200, 0.07);
+  }
+
+  /** Atombombe: tiefes, langes Grollen */
+  nuke(): void {
+    this.burst(0, 2.6, "lowpass", 900, 40, 1);
+    this.tone(0, 2.2, "sine", 70, 22, 0.9);
+  }
+
+  /** Kiste eingesammelt */
+  pickup(): void {
+    [660, 880, 1320].forEach((f, i) => this.tone(i * 0.07, 0.16, "triangle", f, f, 0.08));
+  }
+
+  /** Kiste landet */
+  crate(): void {
+    this.burst(0, 0.18, "lowpass", 700, 200, 0.25);
+  }
+
+  /** Jetpack-Fauchen */
+  jetpack(): void {
+    this.burst(0, 0.95, "bandpass", 700, 1600, 0.2);
+  }
 }

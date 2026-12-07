@@ -42,12 +42,22 @@ export type ClientMessage =
   | { type: "rename"; name: string }
   | { type: "kick"; playerId: string }
   | { type: "leave" }
-  | { type: "backToLobby" };
+  | { type: "backToLobby" }
+  /**
+   * Echtzeit-Daten an Mitspieler weiterreichen (ohne Speichern, ohne Snapshot) –
+   * z. B. Ballposition bei Pong. Nur während einer Partie, max. RELAY_MAX_BYTES.
+   * `to` = Spieler-ID des Empfängers, sonst an alle anderen.
+   */
+  | { type: "relay"; data: unknown; to?: string };
 
 /** Server → Browser */
 export type ServerMessage =
   | { type: "snapshot"; room: RoomSnapshot }
-  | { type: "error"; message: string };
+  | { type: "error"; message: string }
+  | { type: "relay"; from: string; data: unknown };
+
+/** Größte erlaubte Relay-Nachricht (JSON-Zeichen). */
+export const RELAY_MAX_BYTES = 4096;
 
 /** Heartbeat: Der Client sendet PING, der Server antwortet PONG, ohne aufzuwachen. */
 export const PING = "ping";

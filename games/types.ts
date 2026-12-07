@@ -41,6 +41,12 @@ export interface GameResult {
   winners: string[];
   /** Optionaler Text, z. B. "Anna hat alle Schiffe versenkt!" */
   message?: string;
+  /**
+   * Optionale Überschrift statt des Standards („Spiel vorbei“ / „Unentschieden“),
+   * z. B. „Verloren!“ in einem Koop-Spiel, das niemand gewonnen hat.
+   * Gewinner sehen immer „🏆 Gewonnen!“.
+   */
+  title?: string;
 }
 
 /** Statische Infos über ein Spiel (erscheinen auf der Startseite). */
@@ -51,8 +57,12 @@ export interface GameMeta {
   name: string;
   /** Ein Satz Beschreibung für die Kachel */
   description: string;
-  /** Emoji als Kachel-Icon */
+  /** Emoji als Kachel-Icon (Fallback, Raum-Titel) */
   icon: string;
+  /** OPTIONAL: Vorschaubild für die Kachel (Pfad unter public/, z. B. "/quoridor/thumb.svg") */
+  thumbnail?: string;
+  /** OPTIONAL: Kurzregeln – erscheinen im Wartebereich unter „So geht's“ */
+  rules?: string[];
   minPlayers: number;
   maxPlayers: number;
 }

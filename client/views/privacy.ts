@@ -9,7 +9,7 @@ import { topbar } from "./topbar";
 
 /** Verantwortlicher im Sinne der DSGVO – Name und Kontakt (z. B. E-Mail). */
 const OPERATOR_NAME = "";
-const OPERATOR_CONTACT = "";
+const OPERATOR_CONTACT = "kontakt.allgemein.mt@gmail.com";
 const UPDATED = "Dezember 2026";
 
 function section(title: string, ...body: (Node | string)[]): HTMLElement {
@@ -42,7 +42,10 @@ export function renderPrivacy(root: HTMLElement): () => void {
       section(
         "Verantwortlich",
         p(OPERATOR_NAME || "Betreiber von MT Games"),
-        p("Kontakt: ", OPERATOR_CONTACT || "wird noch ergänzt"),
+        p(
+          "Kontakt: ",
+          OPERATOR_CONTACT ? h("a", { href: `mailto:${OPERATOR_CONTACT}` }, OPERATOR_CONTACT) : "wird noch ergänzt",
+        ),
       ),
       section(
         "Ohne Konto (als Gast)",

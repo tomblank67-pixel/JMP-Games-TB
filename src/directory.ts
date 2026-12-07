@@ -15,6 +15,7 @@ import {
   GROUP_MAX_MEMBERS,
   cleanGroupName,
   normalizeUsername,
+  DELETE_CONFIRM_WORD,
   passwordError,
   usernameError,
   type Contact,
@@ -282,23 +283,14 @@ export class Directory extends DurableObject<Env> {
   }
 
   /**
-   * Konto endgültig löschen (DSGVO: Recht auf Löschung). Zur Sicherheit mit Passwort.
+   * Konto endgültig löschen (DSGVO: Recht auf Löschung). Zur Bestätigung muss der Nutzer
+   * „SCHADE“ eintippen (kein Passwort – das hat man vielleicht vergessen; angemeldet ist man ja).
    * Entfernt Nutzer, Sessions, Freundschaften, Anfragen und Gruppen-Mitgliedschaften
    * (Gruppen ohne Mitglieder verschwinden, sonst übernimmt das älteste Mitglied).
    */
   private async deleteAccount(me: UserInfo, body: Record<string, unknown>): Promise<Response> {
-    const now = Date.now();
-    const fails = this.failedLogins.get(me.username);
-    if (fails && fails.count >= LOGIN_MAX_FAILS && fails.until > now) {
-      throw new HttpError(429, "Zu viele Versuche – bitte in 15 Minuten nochmal");
-    }
-    const row = this.sql.exec("SELECT * FROM users WHERE id = ?", me.id).toArray()[0] as UserRow | undefined;
-    const ok = row && typeof body.password === "string" && (await verifyPassword(body.password, row.pw_hash));
-    if (!ok) {
-      const f = fails && fails.until > now ? fails : { count: 0, until: 0 };
-      this.failedLogins.set(me.username, { count: f.count + 1, until: now + LOGIN_LOCK_MS });
-      throw new HttpError(401, "Passwort falsch");
-    }
+    const confirm = typeof body.confirm === "string" ? body.confirm.trim().toUpperCase() : "";
+    if (confirm !== DELETE_CONFIRM_WORD) throw new HttpError(400, `Bitte „${DELETE_CONFIRM_WORD}“ eintippen`);
 
     // Wer danach eine geänderte Liste sehen muss (vor dem Löschen merken)
     const affected = new Set(this.contactsOf(me.id));
@@ -324,8 +316,6 @@ export class Directory extends DurableObject<Env> {
       this.sql.exec("DELETE FROM sessions WHERE user_id = ?", me.id);
       this.sql.exec("DELETE FROM users WHERE id = ?", me.id);
     });
-    this.failedLogins.delete(me.username);
-
     // Offene Hubs dieses Kontos (alle Geräte) schließen → Browser verbinden sich als Gast neu
     for (const ws of this.ctx.getWebSockets(me.id)) closeQuietly(ws, 1000, "Konto gelöscht");
     this.notify([...affected]);

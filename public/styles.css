@@ -1234,3 +1234,8 @@ html[data-theme="night"] .tile-meta {
   display: grid;
   gap: var(--space-1);
 }
+.delete-confirm-input {
+  text-transform: uppercase;
+  letter-spacing: 0.15em;
+  font-weight: 700;
+}

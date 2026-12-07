@@ -85,7 +85,7 @@ Browser (Vanilla TS)                  Cloudflare Worker (src/index.ts)
 - **Beliebtheit:** Beim Start einer Partie ruft `GameRoom` `Directory.recordPlay(gameId)`
   (Tabelle `game_plays`, Schema v2); `GET /api/games/popular` liefert `{ id: anzahl }`
   (60 s gecacht) für die Sortierung „🔥 Beliebt“.
-- **Konto löschen:** `POST /api/me/delete {password}` → löscht Nutzer, Sessions, Freunde,
+- **Konto löschen:** `POST /api/me/delete {confirm:"SCHADE"}` (Wort statt Passwort, `DELETE_CONFIRM_WORD`) → löscht Nutzer, Sessions, Freunde,
   Anfragen, Mitgliedschaften (leere Gruppen weg, sonst übernimmt das älteste Mitglied),
   schließt die Hubs des Kontos und benachrichtigt die Kontakte.
 - **Markennamen:** Spiele nach bekannten Vorbildern bekommen eigene Namen (z. B. „Ärger-Dich“,

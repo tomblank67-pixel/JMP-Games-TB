@@ -1,6 +1,6 @@
 /** /konto – Anmelden, Registrieren, Profil (Name ändern, Abmelden). */
 import { MAX_NAME_LENGTH } from "../../shared/protocol";
-import { PASSWORD_MIN, USERNAME_MAX } from "../../shared/account";
+import { DELETE_CONFIRM_WORD, PASSWORD_MIN, USERNAME_MAX } from "../../shared/account";
 import { post } from "../api";
 import { h, modal, replace, toast } from "../dom";
 import { navigate } from "../main";
@@ -192,17 +192,22 @@ export function renderAccount(root: HTMLElement): () => void {
     );
   }
 
-  /** Sicherheitsabfrage „Willst du dein Konto wirklich löschen?“ + Passwort */
+  /** Sicherheitsabfrage „Willst du dein Konto wirklich löschen?“ + Bestätigungswort tippen */
   function confirmDelete(username: string): void {
+    const word = DELETE_CONFIRM_WORD;
+    const submit = h("button", { class: "btn btn-danger btn-lg", type: "submit", disabled: true }, "Ja, Konto löschen");
     const pw = h("input", {
-      class: "input",
+      class: "input delete-confirm-input",
       id: "delete-pw",
-      type: "password",
-      autocomplete: "current-password",
-      placeholder: "Dein Passwort",
+      type: "text",
+      autocomplete: "off",
+      autocapitalize: "characters",
+      spellcheck: "false",
+      placeholder: word,
       required: true,
+      // Knopf erst aktiv, wenn das Wort stimmt
+      oninput: () => (submit.disabled = pw.value.trim().toUpperCase() !== word),
     });
-    const submit = h("button", { class: "btn btn-danger btn-lg", type: "submit" }, "Ja, Konto löschen");
     const close = modal(
       h(
         "form",
@@ -230,7 +235,7 @@ export function renderAccount(root: HTMLElement): () => void {
           `@${username} wird endgültig gelöscht – mit Freundesliste, Anfragen und Gruppen-Mitgliedschaften. `,
           "Das lässt sich nicht rückgängig machen.",
         ),
-        h("label", { class: "label", for: "delete-pw" }, "Zur Sicherheit: Passwort"),
+        h("label", { class: "label", for: "delete-pw" }, `Zur Sicherheit tippe „${word}“ ein`),
         pw,
         submit,
         h("button", { class: "btn btn-ghost", type: "button", onclick: () => close() }, "Abbrechen"),

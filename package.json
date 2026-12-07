@@ -12,7 +12,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p client/tsconfig.json --noEmit",
     "check": "npm run typecheck && wrangler deploy --dry-run --outdir=.wrangler/dry-run",
     "smoke": "node scripts/smoke-test.mjs",
-    "test": "esbuild tests/*.test.ts --bundle --platform=node --format=esm --outdir=.test-build --log-level=warning && node .test-build/schiffe.test.js && node .test-build/tom.test.js && node .test-build/pong.test.js && node .test-build/quoridor.test.js && node .test-build/madn.test.js && node .test-build/stadtbaron.test.js && node .test-build/krater.test.js && node .test-build/wortspione.test.js && node .test-build/imposter.test.js && node .test-build/schach.test.js && node .test-build/letzte-karte.test.js",
+    "test": "esbuild tests/*.test.ts --bundle --platform=node --format=esm --outdir=.test-build --log-level=warning && node .test-build/schiffe.test.js && node .test-build/tom.test.js && node .test-build/pong.test.js && node .test-build/quoridor.test.js && node .test-build/madn.test.js && node .test-build/stadtbaron.test.js && node .test-build/krater.test.js && node .test-build/wortspione.test.js && node .test-build/imposter.test.js && node .test-build/schach.test.js && node .test-build/letzte-karte.test.js && node .test-build/kuizzler.test.js",
     "smoke:schiffe": "node scripts/smoke-schiffe.mjs"
   },
   "devDependencies": {

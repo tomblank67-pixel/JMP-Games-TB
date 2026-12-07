@@ -171,6 +171,12 @@ games/
   letzte-karte/         „Letzte Karte“ (Ablegespiel: Farbe/Zahl bedienen, Aktionskarten, 2–10 Spieler)
                         Vor dem Start (Phase prep) wählt der Host Zusatzkarten, Strafen-Stapeln
                         und Bedenkzeit; rules.ts = Kartenstapel, Legbarkeit, Texte der Zusatzkarten
+  kuizzler/             „Kuizzler“ (Quiz: 10 Wissens- & Schätzfragen, alle gleichzeitig; mehrere Spieler
+                        pro Handy möglich → Handy weiterreichen; Balken-Auswertung Frage für Frage)
+                        Vorbereitung im Spiel (Phase "prep": Mitspieler am Handy, Kategorien, Zeit);
+                        rules.ts = Typen/Kategorien/Punkte (auch im Browser), client-mascot.ts = Maskottchen,
+                        Kachelbild: public/kuizzler/thumb.svg
+    questions/          Fragenkatalog (>1.100 Fragen) MIT Lösungen – NUR server.ts importiert ihn!
 client/                 Frontend (Vanilla TypeScript, wird mit esbuild gebündelt)
   main.ts               Router: /, /spiel/<id>/<CODE>, /gruppe/<id>, /freunde, /konto
   session.ts            Login-Zustand, Hub-WebSocket, Einladungs-Popups (onSession abonnieren)

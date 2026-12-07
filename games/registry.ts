@@ -21,6 +21,7 @@ import wortspione from "./wortspione/server";
 import imposter from "./imposter/server";
 import schach from "./schach/server";
 import letzteKarte from "./letzte-karte/server";
+import kuizzler from "./kuizzler/server";
 
 export const GAMES: AnyGame[] = [
   vorlage,
@@ -35,6 +36,7 @@ export const GAMES: AnyGame[] = [
   imposter,
   schach,
   letzteKarte,
+  kuizzler,
   // weitere Spiele hier eintragen
 ];
 

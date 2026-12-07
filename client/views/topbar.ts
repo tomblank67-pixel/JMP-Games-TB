@@ -1,5 +1,6 @@
 /** Kopfzeile: links Logo oder Zurück-Pfeil, Mitte Titel, rechts Konto-Knopf. */
 import { h, replace } from "../dom";
+import { avatarImg } from "./avatar";
 
 /** Logo: kleiner Regenbogen über einer Wolke (gleiches Motiv wie favicon.svg) */
 function logo(): SVGSVGElement {
@@ -31,7 +32,10 @@ export interface Topbar {
   dispose(): void;
 }
 
-export function topbar(opts: { back?: string; title?: string } = {}): Topbar {
+/**
+ * `inGame`: im Spielraum kein Profilbild zeigen (Profilbilder gibt es nur im Hub).
+ */
+export function topbar(opts: { back?: string; title?: string; inGame?: boolean } = {}): Topbar {
   // Startseite: neben dem Logo, wie viele Leute gerade online sind (z. B. „2 👤“)
   const online = opts.back ? null : h("span", { class: "online-count", role: "status" });
   const renderOnline = (n: number | null) => {
@@ -73,7 +77,8 @@ export function topbar(opts: { back?: string; title?: string } = {}): Topbar {
     const pending = getSession().state?.incoming.length ?? 0;
     replace(
       account,
-      h("span", { class: "account-name" }, user ? `👤 ${user.displayName}` : "Anmelden"),
+      user && !opts.inGame ? avatarImg(user, 28) : null,
+      h("span", { class: "account-name" }, user ? (opts.inGame ? `👤 ${user.displayName}` : user.displayName) : "Anmelden"),
       pending ? h("span", { class: "dot-badge", "aria-label": `${pending} Anfragen` }, String(pending)) : null,
     );
   };

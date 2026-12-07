@@ -12,6 +12,7 @@ import { h, modal } from "./dom";
 import { navigate } from "./main";
 import { getVisitorId, setName } from "./storage";
 import { ReconnectingSocket, wsUrl } from "./socket";
+import { avatarImg } from "./views/avatar";
 
 /** Muss zu HUB_CLOSE_UNAUTHORIZED in src/directory.ts passen */
 const HUB_CLOSE_UNAUTHORIZED = 4401;
@@ -144,11 +145,12 @@ function handleHub(msg: HubMessage): void {
     setName(msg.state.me.displayName);
     emit();
   } else if (msg.type === "invite") {
-    invitePopup(`${msg.from.displayName} lädt dich ein`, `${msg.gameIcon} ${msg.gameName}`, msg.path);
+    invitePopup(msg.from, `${msg.from.displayName} lädt dich ein`, `${msg.gameIcon} ${msg.gameName}`, msg.path);
   } else if (msg.type === "groupGame") {
     // Wer gerade auf der Gruppenseite ist, wird direkt ins Spiel geholt.
     if (location.pathname === `/gruppe/${msg.groupId}`) return navigate(msg.path);
     invitePopup(
+      msg.from,
       `${msg.from.displayName} hat in „${msg.groupName}“ ein Spiel gestartet`,
       `${msg.gameIcon} ${msg.gameName}`,
       msg.path,
@@ -158,7 +160,7 @@ function handleHub(msg: HubMessage): void {
 
 let closeInvite: (() => void) | null = null;
 
-function invitePopup(title: string, game: string, path: string): void {
+function invitePopup(from: UserInfo, title: string, game: string, path: string): void {
   if (location.pathname === path) return; // schon drin
   closeInvite?.();
   try {
@@ -170,6 +172,7 @@ function invitePopup(title: string, game: string, path: string): void {
     h(
       "div",
       { class: "card stack center invite" },
+      h("div", { class: "invite-avatar" }, avatarImg(from, 72)),
       h("p", { class: "label" }, "Einladung"),
       h("p", { class: "h2" }, title),
       h("p", { class: "invite-game" }, game),

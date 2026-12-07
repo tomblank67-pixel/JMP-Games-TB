@@ -70,7 +70,7 @@ export function renderPrivacy(root: HTMLElement): () => void {
       section(
         "Mit Konto",
         list(
-          "Benutzername und Anzeigename",
+          "Benutzername, Anzeigename und dein Profilbild (eins von 16 Tieren)",
           "Passwort – nur als sicherer Hash (PBKDF2 mit Salt), nie im Klartext",
           "Anmelde-Sitzungen (gespeichert wird nur ein Hash; laufen nach 30 Tagen ohne Nutzung ab)",
           "Freunde, Freundschaftsanfragen, Gruppen und deren Mitglieder",

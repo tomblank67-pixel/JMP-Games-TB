@@ -18,7 +18,7 @@ import { nameForm } from "./name-form";
 import { topbar } from "./topbar";
 
 export function renderRoom(root: HTMLElement, gameId: string, code: string): () => void {
-  const bar = topbar({ back: "/", title: "Raum" });
+  const bar = topbar({ back: "/", title: "Raum", inGame: true });
   const title = bar.title;
   bar.extra.append(h("span", { class: "chip chip-code", "aria-label": "Raumcode" }, code));
   const banner = h("div", { class: "banner", hidden: true, role: "status" });

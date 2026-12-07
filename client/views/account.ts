@@ -1,12 +1,13 @@
 /** /konto – Anmelden, Registrieren, Profil (Name ändern, Abmelden). */
 import { MAX_NAME_LENGTH } from "../../shared/protocol";
-import { DELETE_CONFIRM_WORD, PASSWORD_MIN, USERNAME_MAX } from "../../shared/account";
+import { AVATARS, DELETE_CONFIRM_WORD, PASSWORD_MIN, USERNAME_MAX, avatarName, type AvatarId } from "../../shared/account";
 import { post } from "../api";
 import { h, modal, replace, toast } from "../dom";
 import { navigate } from "../main";
 import { deleteAccount, getSession, login, logout, onSession, register, sessionReady, type Session } from "../session";
 import { getName } from "../storage";
 import { getThemePref, setThemePref, type ThemePref } from "../theme";
+import { avatarChoice, avatarImg } from "./avatar";
 import { siteFooter, topbar } from "./topbar";
 
 export function renderAccount(root: HTMLElement): () => void {
@@ -142,17 +143,24 @@ export function renderAccount(root: HTMLElement): () => void {
 
   function profile(s: Session): HTMLElement {
     const user = s.user!;
+    const current = h("div", { class: "account-avatar" }, avatarImg(user, 72));
     const nameInput = h("input", { class: "input", id: "displayName", maxlength: MAX_NAME_LENGTH, value: user.displayName });
     return h(
       "div",
       { class: "stack-lg" },
       h(
         "section",
-        { class: "card stack" },
-        h("p", { class: "label" }, "Benutzername"),
-        h("p", { class: "h2" }, `@${user.username}`),
-        h("p", { class: "muted small" }, "Diesen Namen gibst du Freunden, damit sie dich hinzufügen können."),
+        { class: "card account-head" },
+        current,
+        h(
+          "div",
+          { class: "stack" },
+          h("p", { class: "label" }, "Benutzername"),
+          h("p", { class: "h2" }, `@${user.username}`),
+          h("p", { class: "muted small" }, "Diesen Namen gibst du Freunden, damit sie dich hinzufügen können."),
+        ),
       ),
+      avatarPicker(user.avatar, (id) => replace(current, avatarImg({ ...user, avatar: id }, 72))),
       h(
         "form",
         {
@@ -189,6 +197,54 @@ export function renderAccount(root: HTMLElement): () => void {
         { class: "btn btn-danger-ghost", type: "button", onclick: () => confirmDelete(user.username) },
         "🗑️ Konto löschen",
       ),
+    );
+  }
+
+  /** Profilbild auswählen (16 Tiere). Wird sofort gespeichert. */
+  function avatarPicker(initial: AvatarId, onChange: (id: AvatarId) => void): HTMLElement {
+    let selected = initial;
+    const buttons = new Map<AvatarId, HTMLButtonElement>();
+    const mark = () => buttons.forEach((b, id) => b.setAttribute("aria-pressed", String(id === selected)));
+    const grid = h(
+      "div",
+      { class: "avatar-picker", role: "group", "aria-label": "Profilbild" },
+      AVATARS.map(([id]) => {
+        const btn = h(
+          "button",
+          {
+            type: "button",
+            class: "avatar-option",
+            title: avatarName(id),
+            onclick: async () => {
+              if (id === selected) return;
+              const before = selected;
+              selected = id;
+              mark();
+              onChange(id);
+              try {
+                await post("/api/me", { avatar: id });
+                toast(`${avatarName(id)} ist jetzt dein Profilbild`);
+              } catch (err) {
+                selected = before;
+                mark();
+                onChange(before);
+                toast((err as Error).message);
+              }
+            },
+          },
+          avatarChoice(id, 64),
+        );
+        buttons.set(id, btn);
+        return btn;
+      }),
+    );
+    mark();
+    return h(
+      "section",
+      { class: "card stack" },
+      h("p", { class: "label" }, "Profilbild"),
+      h("p", { class: "muted small" }, "Sehen deine Freunde und Gruppen – in Spielen nicht."),
+      grid,
     );
   }
 

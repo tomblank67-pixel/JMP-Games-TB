@@ -11,6 +11,7 @@ import { h, modal, replace, toast } from "../dom";
 import { navigate } from "../main";
 import { getSession, onSession, type Session } from "../session";
 import { getName } from "../storage";
+import { avatarImg } from "./avatar";
 import { gameBrowser } from "./game-browser";
 import { nameForm } from "./name-form";
 import { siteFooter, topbar } from "./topbar";
@@ -117,7 +118,14 @@ function quickRow(s: Session): HTMLElement[] {
     h(
       "a",
       { class: "chip quick-chip", href: "/freunde", "data-link": true },
-      "🤝 Freunde",
+      online
+        ? h(
+            "span",
+            { class: "avatar-stack", "aria-hidden": "true" },
+            state.friends.filter((f) => f.online).slice(0, 3).map((f) => avatarImg(f, 24)),
+          )
+        : "🤝",
+      " Freunde",
       h("span", { class: "muted small" }, ` · ${online} online`),
       state.incoming.length ? h("span", { class: "dot-badge" }, String(state.incoming.length)) : null,
     ),

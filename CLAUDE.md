@@ -85,6 +85,11 @@ Browser (Vanilla TS)                  Cloudflare Worker (src/index.ts)
 - **Beliebtheit:** Beim Start einer Partie ruft `GameRoom` `Directory.recordPlay(gameId)`
   (Tabelle `game_plays`, Schema v2); `GET /api/games/popular` liefert `{ id: anzahl }`
   (60 s gecacht) für die Sortierung „🔥 Beliebt“.
+- **Profilbilder:** 16 Tiere (`AVATARS` in shared/account.ts, Dateien `public/avatars/<id>.webp`,
+  192 px, rund freigestellt). Spalte `users.avatar` (Schema v3; bestehende Konten bekamen ein
+  zufälliges, neue Konten auch). Ändern per `POST /api/me {avatar}`. Angezeigt NUR im Hub
+  (Freunde, Gruppen, Konto, Kopfzeile, Einladungs-Popup) via `client/views/avatar.ts` –
+  **nie in Spielen** (Raum-Kopfzeile: `topbar({ inGame: true })`, Spiele bekommen kein Avatar).
 - **Konto löschen:** `POST /api/me/delete {confirm:"SCHADE"}` (Wort statt Passwort, `DELETE_CONFIRM_WORD`) → löscht Nutzer, Sessions, Freunde,
   Anfragen, Mitgliedschaften (leere Gruppen weg, sonst übernimmt das älteste Mitglied),
   schließt die Hubs des Kontos und benachrichtigt die Kontakte.
@@ -225,6 +230,7 @@ client/                 Frontend (Vanilla TypeScript, wird mit esbuild gebündel
   views/privacy.ts      /datenschutz – Datenschutzerklärung; Link in der Fußzeile (siteFooter in topbar.ts).
                         ⚠ Neue gespeicherte Daten/Cookies/Dienste → diese Seite anpassen!
   views/name-form.ts    Namensformular (Gäste)
+  views/avatar.ts       Profilbild-Helfer (avatarImg mit Online-Punkt, avatarChoice) – nur Hub-Seiten
   socket.ts             ReconnectingSocket: Heartbeat + Reconnect (Raum und Hub)
   connection.ts         Raum-Verbindung auf Basis von socket.ts
   qr.ts                 QR-Code als SVG (Bibliothek `uqr`, wird erst bei Bedarf geladen)

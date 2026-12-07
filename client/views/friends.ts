@@ -5,6 +5,7 @@ import { post } from "../api";
 import { h, replace, toast } from "../dom";
 import { navigate } from "../main";
 import { onSession, sessionReady, type Session } from "../session";
+import { avatarImg } from "./avatar";
 import { topbar } from "./topbar";
 
 export function renderFriends(root: HTMLElement): () => void {
@@ -124,12 +125,12 @@ export function renderFriends(root: HTMLElement): () => void {
   };
 }
 
-/** Eine Zeile „Person“: Online-Punkt (falls bekannt), Name, @benutzername, Aktionen */
+/** Eine Zeile „Person“: Profilbild (+ Online-Punkt, falls bekannt), Name, @benutzername, Aktionen */
 export function personRow(u: UserInfo, contact: Contact | null, ...actions: (HTMLElement | null)[]): HTMLElement {
   return h(
     "div",
-    { class: "player" },
-    contact ? h("span", { class: `dot ${contact.online ? "on" : "off"}`, title: contact.online ? "online" : "offline" }) : null,
+    { class: "player person-row" },
+    avatarImg(u, 40, contact ? contact.online : undefined),
     h("span", { class: "player-name" }, u.displayName, " ", h("span", { class: "muted small" }, `@${u.username}`)),
     ...actions,
   );

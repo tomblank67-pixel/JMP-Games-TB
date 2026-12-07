@@ -6,6 +6,58 @@ export interface UserInfo {
   id: string;
   username: string;
   displayName: string;
+  /** Profilbild (Schlüssel aus AVATARS) – nur im Hub (Freunde, Gruppen, Konto), nie in Spielen */
+  avatar: AvatarId;
+}
+
+// ------------------------------------------------------------ Profilbilder
+
+/** Tier-Profilbilder: Datei public/avatars/<id>.webp, Name für Auswahl/Alt-Text */
+export const AVATARS = [
+  ["kuh", "Kuh"],
+  ["schwein", "Schwein"],
+  ["schaf", "Schaf"],
+  ["huhn", "Huhn"],
+  ["pferd", "Pferd"],
+  ["ente", "Ente"],
+  ["ziege", "Ziege"],
+  ["gans", "Gans"],
+  ["katze", "Katze"],
+  ["hund", "Hund"],
+  ["schildkroete", "Schildkröte"],
+  ["frosch", "Frosch"],
+  ["fuchs", "Fuchs"],
+  ["wolf", "Wolf"],
+  ["eichhoernchen", "Eichhörnchen"],
+  ["igel", "Igel"],
+] as const;
+export type AvatarId = (typeof AVATARS)[number][0];
+
+const AVATAR_IDS: readonly string[] = AVATARS.map(([id]) => id);
+
+export function isAvatar(v: unknown): v is AvatarId {
+  return typeof v === "string" && AVATAR_IDS.includes(v);
+}
+
+/** Zufälliges Profilbild (`random` in [0,1)) */
+export function randomAvatar(random: number): AvatarId {
+  return AVATARS[Math.floor(random * AVATARS.length) % AVATARS.length][0];
+}
+
+/** Gültiges Profilbild oder ein festes, aus der ID abgeleitetes (falls in der DB noch keins steht) */
+export function avatarOf(id: string, stored: unknown): AvatarId {
+  if (isAvatar(stored)) return stored;
+  let h = 0;
+  for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return AVATARS[h % AVATARS.length][0];
+}
+
+export function avatarUrl(avatar: AvatarId): string {
+  return `/avatars/${avatar}.webp`;
+}
+
+export function avatarName(avatar: AvatarId): string {
+  return AVATARS.find(([id]) => id === avatar)?.[1] ?? "";
 }
 
 export interface Contact extends UserInfo {

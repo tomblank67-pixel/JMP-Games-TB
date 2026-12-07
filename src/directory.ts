@@ -16,6 +16,9 @@ import {
   cleanGroupName,
   normalizeUsername,
   DELETE_CONFIRM_WORD,
+  avatarOf,
+  isAvatar,
+  randomAvatar,
   passwordError,
   usernameError,
   type Contact,
@@ -58,6 +61,7 @@ interface UserRow {
   username: string;
   display_name: string;
   pw_hash: string;
+  avatar: string | null;
   [key: string]: SqlStorageValue;
 }
 
@@ -152,7 +156,17 @@ export class Directory extends DurableObject<Env> {
         this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema', '2')");
       });
     }
-    // Spätere Änderungen: `if (version < 3) { … ; schema = 3 }` – nie alte Blöcke ändern.
+    if (version < 3) {
+      // Profilbilder: jedes bestehende Konto bekommt ein zufälliges Tier
+      this.ctx.storage.transactionSync(() => {
+        this.sql.exec("ALTER TABLE users ADD COLUMN avatar TEXT");
+        for (const r of this.sql.exec("SELECT id FROM users").toArray()) {
+          this.sql.exec("UPDATE users SET avatar = ? WHERE id = ?", randomAvatar(Math.random()), String(r.id));
+        }
+        this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema', '3')");
+      });
+    }
+    // Spätere Änderungen: `if (version < 4) { … ; schema = 4 }` – nie alte Blöcke ändern.
   }
 
   // ================================================================ Spielstatistik (RPC)
@@ -236,15 +250,17 @@ export class Directory extends DurableObject<Env> {
       id: randomId(12),
       username,
       displayName: cleanName(body.displayName) || cleanName(body.username) || username,
+      avatar: randomAvatar(Math.random()),
     };
     const pwHash = await hashPassword(body.password as string);
     this.sql.exec(
-      "INSERT INTO users (id, username, display_name, pw_hash, created_at) VALUES (?, ?, ?, ?, ?)",
+      "INSERT INTO users (id, username, display_name, pw_hash, created_at, avatar) VALUES (?, ?, ?, ?, ?, ?)",
       user.id,
       user.username,
       user.displayName,
       pwHash,
       Date.now(),
+      user.avatar,
     );
     return this.startSession(user, 201);
   }
@@ -355,10 +371,18 @@ export class Directory extends DurableObject<Env> {
     return res;
   }
 
+  /** Profil ändern: Anzeigename und/oder Profilbild (je nachdem, was mitkommt). */
   private updateMe(me: UserInfo, body: Record<string, unknown>): Response {
-    const name = cleanName(body.displayName);
-    if (!name) throw new HttpError(400, "Name darf nicht leer sein");
-    this.sql.exec("UPDATE users SET display_name = ? WHERE id = ?", name, me.id);
+    if (body.displayName === undefined && body.avatar === undefined) throw new HttpError(400, "Nichts zu ändern");
+    if (body.displayName !== undefined) {
+      const name = cleanName(body.displayName);
+      if (!name) throw new HttpError(400, "Name darf nicht leer sein");
+      this.sql.exec("UPDATE users SET display_name = ? WHERE id = ?", name, me.id);
+    }
+    if (body.avatar !== undefined) {
+      if (!isAvatar(body.avatar)) throw new HttpError(400, "Unbekanntes Profilbild");
+      this.sql.exec("UPDATE users SET avatar = ? WHERE id = ?", body.avatar, me.id);
+    }
     this.notify([me.id, ...this.contactsOf(me.id)]);
     return json({ ok: true });
   }
@@ -371,7 +395,7 @@ export class Directory extends DurableObject<Env> {
     const hash = await sha256(token);
     const row = this.sql
       .exec(
-        `SELECT u.id, u.username, u.display_name, u.pw_hash, s.expires_at FROM sessions s
+        `SELECT u.id, u.username, u.display_name, u.pw_hash, u.avatar, s.expires_at FROM sessions s
          JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?`,
         hash,
       )
@@ -782,7 +806,7 @@ export class Directory extends DurableObject<Env> {
 // ================================================================ Hilfsfunktionen
 
 function toUser(r: UserRow): UserInfo {
-  return { id: r.id, username: r.username, displayName: r.display_name };
+  return { id: r.id, username: r.username, displayName: r.display_name, avatar: avatarOf(r.id, r.avatar) };
 }
 
 function json(data: unknown, status = 200): Response {

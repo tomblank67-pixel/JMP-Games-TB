@@ -65,6 +65,11 @@ export interface GameMeta {
   rules?: string[];
   minPlayers: number;
   maxPlayers: number;
+  /**
+   * OPTIONAL: nicht auf der Startseite/in Gruppen anzeigen (z. B. die Vorlage).
+   * Das Spiel bleibt per API/Raumcode spielbar – nützlich für Tests.
+   */
+  hidden?: boolean;
 }
 
 /**

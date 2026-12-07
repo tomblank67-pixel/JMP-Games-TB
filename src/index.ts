@@ -42,7 +42,7 @@ export default {
 
     // GET /api/games → alle registrierten Spiele (für die Startseite)
     if (path === "/api/games" && request.method === "GET") {
-      return json(GAMES.map((g) => g.meta));
+      return json(GAMES.filter((g) => !g.meta.hidden).map((g) => g.meta));
     }
 
     // POST /api/rooms {gameId} → neuen Raum anlegen (auch ohne Account)

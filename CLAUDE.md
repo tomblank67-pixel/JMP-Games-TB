@@ -126,7 +126,8 @@ games/
   types.ts              ★ SERVER-INTERFACE GameDefinition (jedes Spiel implementiert es)
   client-types.ts       ★ CLIENT-INTERFACE GameUIFactory (jede Spiel-UI implementiert es)
   registry.ts           ★ ZENTRALE REGISTRIERUNG aller Spiele (einzige Stelle!)
-  _vorlage/             Vorlage-Spiel „Wer klickt zuerst“ – zum Kopieren
+  _vorlage/             Vorlage-Spiel „Wer klickt zuerst“ – zum Kopieren; `meta.hidden: true` →
+                        nicht in der Spieleliste (nur noch für smoke-test.mjs spielbar)
     server.ts           Regeln, Zustand, Züge, Sicht pro Spieler, Spielende
     client.ts           UI im Browser
   krater/               „Kraterkrawall“: Panzer-Artillerie (Canvas, Zug-Timer, Animation)
@@ -373,6 +374,7 @@ Beispiel: Spiel-ID `schiffe` („Schiffe versenken“).
 2. **`games/schiffe/server.ts` anpassen:**
    - Typen `State` (voller geheimer Zustand), `Move` (Zug vom Client), `View` (Sicht eines Spielers).
    - `meta`: `id: "schiffe"` (= Ordnername!), Name, Beschreibung, Emoji, min/max Spieler.
+     **`hidden: true` aus der Vorlage löschen**, sonst erscheint das Spiel nirgends.
    - `setup`, `validateMove`, `applyMove`, `getView`, `getResult` implementieren.
    - Geheimes (gegnerische Schiffe, Kartenhände, Nachziehstapel) **nie** in `View` packen.
      Für jede Info fragen: „Darf genau dieser Spieler das sehen?“

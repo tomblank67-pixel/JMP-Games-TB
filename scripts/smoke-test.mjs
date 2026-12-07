@@ -52,7 +52,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 try {
   const games = await (await fetch(`${BASE}/api/games`)).json();
-  ok(games.some((g) => g.id === "_vorlage"), "GET /api/games listet die Vorlage");
+  ok(games.length > 0 && !games.some((g) => g.id === "_vorlage"), "GET /api/games listet Spiele, aber nicht die Vorlage");
 
   const res = await fetch(`${BASE}/api/rooms`, { method: "POST", body: JSON.stringify({ gameId: "_vorlage" }) });
   const room = await res.json();

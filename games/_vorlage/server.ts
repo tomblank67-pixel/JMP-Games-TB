@@ -39,6 +39,9 @@ export default defineGame<State, Move, View>({
     icon: "👆",
     minPlayers: 2,
     maxPlayers: 4,
+    // Nur Vorlage + Testspiel für scripts/smoke-test.mjs → nicht in der Spieleliste.
+    // ⚠ Beim Kopieren für ein neues Spiel diese Zeile LÖSCHEN, sonst ist es unsichtbar!
+    hidden: true,
   },
 
   setup(ctx) {

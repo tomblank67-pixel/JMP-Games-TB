@@ -149,6 +149,8 @@ export function gameBrowser(onPick: (game: GameMeta) => Promise<void> | void): G
         const n = showPlays ? (plays![g.id] ?? 0) : null;
         return gameTile(g, () => onPick(g), !n ? undefined : `${n}× gespielt`);
       }),
+      // Ganz unten (nicht beim Suchen): Hinweis, dass noch mehr kommt
+      q ? null : comingSoon(),
     );
   }
 
@@ -177,6 +179,17 @@ export function gameBrowser(onPick: (game: GameMeta) => Promise<void> | void): G
       alive = false;
     },
   };
+}
+
+/** Box unter dem letzten Spiel: „Weitere Spiele folgen …“ */
+function comingSoon(): HTMLElement {
+  return h(
+    "div",
+    { class: "coming-soon", role: "note" },
+    h("span", { class: "coming-soon-icon", "aria-hidden": "true" }, "🛠️"),
+    h("p", { class: "coming-soon-title" }, "Weitere Spiele folgen …"),
+    h("p", { class: "muted small" }, "Wir basteln schon am nächsten Spiel."),
+  );
 }
 
 /** Spiel-Kachel. `extra` erscheint klein neben der Spielerzahl (z. B. „12× gespielt“). */

@@ -486,6 +486,40 @@ a {
 .tile:nth-child(6n + 4) { --tile-c: var(--fun-6); }
 .tile:nth-child(6n + 5) { --tile-c: var(--fun-1); }
 .tile:nth-child(6n + 6) { --tile-c: var(--fun-3); }
+/* „Weitere Spiele folgen …“ – volle Breite, mittig unter dem letzten Spiel */
+.coming-soon {
+  grid-column: 1 / -1;
+  justify-self: center;
+  width: min(100%, 360px);
+  margin-top: var(--space-2);
+  padding: var(--space-4) var(--space-5);
+  text-align: center;
+  border-radius: var(--radius-lg);
+  border: 2px dashed color-mix(in srgb, var(--accent) 40%, transparent);
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  box-shadow: var(--shadow);
+}
+.coming-soon-icon {
+  display: inline-block;
+  font-size: 1.8rem;
+  animation: coming-soon-wiggle 2.4s ease-in-out infinite;
+}
+.coming-soon-title {
+  margin: var(--space-1) 0 2px;
+  font-weight: 800;
+  font-size: 1.05rem;
+}
+@keyframes coming-soon-wiggle {
+  0%, 70%, 100% { transform: rotate(0); }
+  78% { transform: rotate(-14deg); }
+  86% { transform: rotate(12deg); }
+  94% { transform: rotate(-6deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .coming-soon-icon { animation: none; }
+}
 .tile:active {
   transform: scale(0.97);
 }

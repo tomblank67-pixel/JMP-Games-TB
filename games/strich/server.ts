@@ -210,8 +210,15 @@ export default defineGame<State, Move, View>({
     name: "Strich-Imposter",
     description: "Alle malen reihum ein Bild – nur einer kennt den Begriff nicht. Wer ist der Imposter?",
     icon: "🖍️",
+    thumbnail: "/strich/thumb.svg",
     minPlayers: 3,
     maxPlayers: 10,
+    rules: [
+      "Alle sehen denselben Begriff – nur der Imposter nicht.",
+      "Reihum malt jeder einen Strich, ohne abzusetzen – 2 Runden lang.",
+      "Deutlich genug für die anderen, aber nicht so deutlich, dass der Imposter es errät.",
+      "Dann stimmen alle gleichzeitig ab. Erwischt? Dann darf der Imposter den Begriff raten.",
+    ],
   },
 
   setup(ctx) {

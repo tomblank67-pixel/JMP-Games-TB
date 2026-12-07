@@ -88,6 +88,16 @@ export default {
 
     if (path.startsWith("/api/")) return json({ error: "Nicht gefunden" }, 404);
 
+    // Programm-Dateien: Fehlt eine (z. B. alter Dateiname nach einem Update), echtes 404
+    // statt index.html (SPA-Fallback) – der Client lädt dann einmal neu (client/game-loader.ts).
+    if (path.startsWith("/build/")) {
+      const res = await env.ASSETS.fetch(request);
+      if (res.ok && (res.headers.get("content-type") ?? "").includes("text/html")) {
+        return new Response("Nicht gefunden", { status: 404, headers: { "cache-control": "no-store" } });
+      }
+      return res;
+    }
+
     // Alles andere: statische Dateien
     return env.ASSETS.fetch(request);
   },

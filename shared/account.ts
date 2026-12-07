@@ -47,6 +47,10 @@ export interface HubState {
 /** Server → Browser über /ws/hub */
 export type HubMessage =
   | { type: "state"; state: HubState }
+  /** Wie viele Leute gerade auf der Seite sind (Gäste + Angemeldete) */
+  | { type: "online"; count: number }
+  /** Hub ohne Login (Gast) – nur Online-Zahl, keine Konto-Daten */
+  | { type: "guest" }
   | { type: "invite"; from: UserInfo; gameName: string; gameIcon: string; path: string }
   | {
       type: "groupGame";

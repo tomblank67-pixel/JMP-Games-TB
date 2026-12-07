@@ -1,0 +1,16 @@
+{
+  "name": "MT Games",
+  "short_name": "MT Games",
+  "description": "Spiele mit Freunden direkt im Handy-Browser – ohne App-Store.",
+  "lang": "de",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#a9dcff",
+  "theme_color": "#6ec3ff",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

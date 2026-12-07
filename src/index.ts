@@ -32,6 +32,14 @@ export default {
       return env.DIRECTORY.get(env.DIRECTORY.idFromName(DIRECTORY_NAME)).fetch(request);
     }
 
+    // GET /api/games/popular → { <spielId>: Anzahl gestarteter Partien } (Sortierung „Beliebt“)
+    if (path === "/api/games/popular" && request.method === "GET") {
+      const plays = await env.DIRECTORY.get(env.DIRECTORY.idFromName(DIRECTORY_NAME)).gamePlays();
+      return new Response(JSON.stringify(plays), {
+        headers: { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=60" },
+      });
+    }
+
     // GET /api/games → alle registrierten Spiele (für die Startseite)
     if (path === "/api/games" && request.method === "GET") {
       return json(GAMES.map((g) => g.meta));
@@ -87,6 +95,16 @@ export default {
     }
 
     if (path.startsWith("/api/")) return json({ error: "Nicht gefunden" }, 404);
+
+    // Programm-Dateien: Fehlt eine (z. B. alter Dateiname nach einem Update), echtes 404
+    // statt index.html (SPA-Fallback) – der Client lädt dann einmal neu (client/game-loader.ts).
+    if (path.startsWith("/build/")) {
+      const res = await env.ASSETS.fetch(request);
+      if (res.ok && (res.headers.get("content-type") ?? "").includes("text/html")) {
+        return new Response("Nicht gefunden", { status: 404, headers: { "cache-control": "no-store" } });
+      }
+      return res;
+    }
 
     // Alles andere: statische Dateien
     return env.ASSETS.fetch(request);

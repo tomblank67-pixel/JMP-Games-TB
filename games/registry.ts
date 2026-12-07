@@ -13,12 +13,34 @@ import vorlage from "./_vorlage/server";
 import krater from "./krater/server";
 import schiffe from "./schiffe/server";
 import tom from "./tom/server";
+import pong from "./pong/server";
+import quoridor from "./quoridor/server";
+import madn from "./madn/server";
+import stadtbaron from "./stadtbaron/server";
+import wortspione from "./wortspione/server";
+import imposter from "./imposter/server";
+import schach from "./schach/server";
+import letzteKarte from "./letzte-karte/server";
+import kuizzler from "./kuizzler/server";
+import strich from "./strich/server";
+import tomtelefono from "./tomtelefono/server";
 
 export const GAMES: AnyGame[] = [
   vorlage,
   krater,
   schiffe,
   tom,
+  pong,
+  quoridor,
+  madn,
+  stadtbaron,
+  wortspione,
+  imposter,
+  schach,
+  letzteKarte,
+  kuizzler,
+  strich,
+  tomtelefono,
   // weitere Spiele hier eintragen
 ];
 

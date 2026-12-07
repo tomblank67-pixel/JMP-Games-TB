@@ -69,9 +69,15 @@ interface GroupRow {
 }
 
 interface HubAttachment {
-  userId: string;
-  sid: string; // Hash der Session → beim Logout gezielt schließen
+  /** null = Gast (nicht angemeldet) – zählt nur für „online auf der Plattform“ */
+  userId: string | null;
+  sid: string | null; // Hash der Session → beim Logout gezielt schließen
+  /** Zufällige Browser-ID (localStorage) – mehrere Tabs zählen als EIN Besucher */
+  visitor: string;
 }
+
+/** Tag aller Hub-Sockets (für die Online-Zählung) */
+const HUB_ALL = "hub";
 
 export class Directory extends DurableObject<Env> {
   private sql: SqlStorage;
@@ -134,7 +140,40 @@ export class Directory extends DurableObject<Env> {
         this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema', '1')");
       });
     }
-    // Spätere Änderungen: `if (version < 2) { … ; schema = 2 }` – nie alte Blöcke ändern.
+
+    if (version < 2) {
+      // Wie oft wurde welches Spiel gestartet? → Sortierung „Beliebt“ auf der Startseite
+      this.ctx.storage.transactionSync(() => {
+        this.sql.exec(`CREATE TABLE IF NOT EXISTS game_plays (
+          game_id TEXT PRIMARY KEY,
+          plays INTEGER NOT NULL DEFAULT 0,
+          last_played INTEGER NOT NULL DEFAULT 0)`);
+        this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema', '2')");
+      });
+    }
+    // Spätere Änderungen: `if (version < 3) { … ; schema = 3 }` – nie alte Blöcke ändern.
+  }
+
+  // ================================================================ Spielstatistik (RPC)
+
+  /** Vom GameRoom aufgerufen, wenn eine Partie startet (auch bei „Nochmal spielen“). */
+  async recordPlay(gameId: string): Promise<void> {
+    if (!getGame(gameId)) return;
+    this.sql.exec(
+      `INSERT INTO game_plays (game_id, plays, last_played) VALUES (?, 1, ?)
+       ON CONFLICT(game_id) DO UPDATE SET plays = plays + 1, last_played = excluded.last_played`,
+      gameId,
+      Date.now(),
+    );
+  }
+
+  /** Anzahl gestarteter Partien pro Spiel – für GET /api/games/popular */
+  async gamePlays(): Promise<Record<string, number>> {
+    const out: Record<string, number> = {};
+    for (const r of this.sql.exec("SELECT game_id, plays FROM game_plays").toArray()) {
+      out[String(r.game_id)] = Number(r.plays);
+    }
+    return out;
   }
 
   // ================================================================ HTTP
@@ -524,18 +563,24 @@ export class Directory extends DurableObject<Env> {
 
     const pair = new WebSocketPair();
     const [client, server] = [pair[0], pair[1]];
+    const rawVisitor = new URL(request.url).searchParams.get("v") ?? "";
+    const visitor = /^[a-zA-Z0-9_-]{8,40}$/.test(rawVisitor) ? rawVisitor : crypto.randomUUID();
     const session = await this.sessionUser(request);
     if (!session) {
-      server.accept();
-      server.close(HUB_CLOSE_UNAUTHORIZED, "Nicht angemeldet");
+      // Gast: bekommt nur die Online-Zahl (Konto-Funktionen gibt es nur mit Login)
+      this.ctx.acceptWebSocket(server, [HUB_ALL]);
+      server.serializeAttachment({ userId: null, sid: null, visitor } satisfies HubAttachment);
+      server.send(JSON.stringify({ type: "guest" } satisfies HubMessage));
+      this.onlineChanged(server);
       return new Response(null, { status: 101, webSocket: client });
     }
     const userId = session.user.id;
     const wasOnline = this.isOnline(userId);
-    this.ctx.acceptWebSocket(server, [userId]);
-    server.serializeAttachment({ userId, sid: session.hash } satisfies HubAttachment);
+    this.ctx.acceptWebSocket(server, [userId, HUB_ALL]);
+    server.serializeAttachment({ userId, sid: session.hash, visitor } satisfies HubAttachment);
     server.send(JSON.stringify({ type: "state", state: this.stateFor(userId) } satisfies HubMessage));
     if (!wasOnline) this.notify(this.contactsOf(userId));
+    this.onlineChanged(server);
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -547,7 +592,8 @@ export class Directory extends DurableObject<Env> {
   async webSocketClose(ws: WebSocket, code: number): Promise<void> {
     closeQuietly(ws, code === 1005 || code === 1006 ? 1000 : code, "bye");
     const att = ws.deserializeAttachment() as HubAttachment | null;
-    if (att) this.presenceChanged(att.userId);
+    if (att?.userId) this.presenceChanged(att.userId);
+    this.onlineChanged();
   }
 
   async webSocketError(ws: WebSocket): Promise<void> {
@@ -556,6 +602,36 @@ export class Directory extends DurableObject<Env> {
 
   private presenceChanged(userId: string): void {
     if (!this.isOnline(userId)) this.notify(this.contactsOf(userId));
+  }
+
+  // ================================================================ Online-Zahl (alle Besucher)
+
+  /** Zuletzt verschickte Zahl (geht beim Schlafen verloren → dann einfach neu senden) */
+  private lastOnline = -1;
+
+  /** Besucher mit offenem Hub: angemeldete Nutzer nach Konto, Gäste nach Browser-ID. */
+  private onlineCount(): number {
+    const seen = new Set<string>();
+    for (const ws of this.ctx.getWebSockets(HUB_ALL)) {
+      if (ws.readyState !== WebSocket.OPEN) continue;
+      const att = ws.deserializeAttachment() as HubAttachment | null;
+      if (att) seen.add(att.userId ? `u:${att.userId}` : `v:${att.visitor}`);
+    }
+    return seen.size;
+  }
+
+  /** Zahl an alle schicken, wenn sie sich geändert hat; `fresh` bekommt sie immer. */
+  private onlineChanged(fresh?: WebSocket): void {
+    const count = this.onlineCount();
+    const msg = JSON.stringify({ type: "online", count } satisfies HubMessage);
+    if (count === this.lastOnline) {
+      if (fresh) sendQuietly(fresh, msg);
+      return;
+    }
+    this.lastOnline = count;
+    for (const ws of this.ctx.getWebSockets(HUB_ALL)) {
+      if (ws.readyState === WebSocket.OPEN) sendQuietly(ws, msg);
+    }
   }
 
   // ================================================================ Zustand & Versand

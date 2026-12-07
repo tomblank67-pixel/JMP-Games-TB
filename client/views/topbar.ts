@@ -18,7 +18,8 @@ function logo(): SVGSVGElement {
   </svg>`;
   return tpl.content.firstElementChild as SVGSVGElement;
 }
-import { getSession, onSession } from "../session";
+import { getOnlineCount, getSession, onOnlineCount, onSession } from "../session";
+import { currentTheme, toggleTheme } from "../theme";
 
 export interface Topbar {
   el: HTMLElement;
@@ -31,18 +32,48 @@ export interface Topbar {
 }
 
 export function topbar(opts: { back?: string; title?: string } = {}): Topbar {
+  // Startseite: neben dem Logo, wie viele Leute gerade online sind (z. B. „2 👤“)
+  const online = opts.back ? null : h("span", { class: "online-count", role: "status" });
+  const renderOnline = (n: number | null) => {
+    if (!online) return;
+    online.hidden = n === null;
+    replace(online, String(n ?? ""), h("span", { class: "online-count-icon", "aria-hidden": "true" }, "👤"));
+    online.setAttribute("aria-label", n === 1 ? "1 Person online" : `${n} Leute online`);
+    online.title = online.getAttribute("aria-label") ?? "";
+  };
+  renderOnline(getOnlineCount());
+  const offOnline = online ? onOnlineCount(renderOnline) : () => {};
+
   const title = opts.back
     ? h("span", { class: "topbar-title" }, opts.title ?? "")
-    : h("a", { class: "brand", href: "/", "data-link": true }, logo(), h("span", null, h("span", { class: "brand-mt" }, "MT"), " Games"));
+    : h(
+        "div",
+        { class: "brand-wrap" },
+        h("a", { class: "brand", href: "/", "data-link": true }, logo(), h("span", null, h("span", { class: "brand-mt" }, "MT"), " Games")),
+        online,
+      );
   const extra = h("span", { class: "topbar-extra" });
-  const account = h("a", { class: "chip", href: "/konto", "data-link": true });
+  const account = h("a", { class: "chip account-chip", href: "/konto", "data-link": true });
+
+  // Tag/Nacht-Knopf nur auf Seiten ohne Zurück-Pfeil (Startseite) – sonst wird es zu eng
+  const themeBtn = opts.back
+    ? null
+    : h("button", { class: "icon-btn theme-btn", type: "button", onclick: () => toggleTheme() });
+  const renderTheme = () => {
+    if (!themeBtn) return;
+    const night = currentTheme() === "night";
+    themeBtn.textContent = night ? "☀️" : "🌙";
+    themeBtn.setAttribute("aria-label", night ? "Tagmodus" : "Nachtmodus");
+  };
+  renderTheme();
+  window.addEventListener("themechange", renderTheme);
 
   const render = () => {
     const user = getSession().user;
     const pending = getSession().state?.incoming.length ?? 0;
     replace(
       account,
-      user ? `👤 ${user.displayName}` : "Anmelden",
+      h("span", { class: "account-name" }, user ? `👤 ${user.displayName}` : "Anmelden"),
       pending ? h("span", { class: "dot-badge", "aria-label": `${pending} Anfragen` }, String(pending)) : null,
     );
   };
@@ -58,7 +89,18 @@ export function topbar(opts: { back?: string; title?: string } = {}): Topbar {
     backLink,
     title,
     extra,
+    themeBtn,
     account,
   );
-  return { el, title, extra, backLink, dispose: off };
+  return {
+    el,
+    title,
+    extra,
+    backLink,
+    dispose: () => {
+      off();
+      offOnline();
+      window.removeEventListener("themechange", renderTheme);
+    },
+  };
 }

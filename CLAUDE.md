@@ -67,6 +67,11 @@ Browser (Vanilla TS)                  Cloudflare Worker (src/index.ts)
   `HubState` (Freunde mit online/offline, Anfragen, Gruppen mit Mitgliedern + aktuellem
   Spiel). Dazu Ereignisse `invite` und `groupGame` (→ Popup bzw. Auto-Beitritt).
   Online = mindestens ein offener Hub-WebSocket (Tag = User-ID).
+- **Online-Zahl (alle Besucher):** Der Hub läuft für JEDEN Browser, auch Gäste (dann nur
+  Nachricht `guest` + `online`, keine Konto-Daten). Alle Hub-Sockets tragen den Tag `hub`;
+  gezählt werden Konten bzw. bei Gästen die Besucher-ID (`?v=`, localStorage `jmp.visitor`,
+  nicht geheim) → mehrere Tabs = 1. Bei Änderung bekommen alle `{type:"online",count}`;
+  angezeigt als „2 👤“ neben dem Logo (`client/views/topbar.ts`, `onOnlineCount()`).
 - **Wer darf wen sehen/einladen:** nur Freunde und Mitglieder gemeinsamer Gruppen.
   Gruppenmitglieder hinzufügen darf jedes Mitglied – aber nur eigene Freunde.
   Entfernen darf nur der Ersteller; verlässt er die Gruppe, übernimmt das älteste Mitglied.
@@ -77,6 +82,9 @@ Browser (Vanilla TS)                  Cloudflare Worker (src/index.ts)
 - **Host-Reservierung:** Beim Erstellen eines Raums schickt der Browser sein Raum-Token
   mit (`token`). Wer mit diesem Token beitritt, wird Host – auch wenn andere (z. B. per
   Gruppen-Push) schneller im Raum waren.
+- **Beliebtheit:** Beim Start einer Partie ruft `GameRoom` `Directory.recordPlay(gameId)`
+  (Tabelle `game_plays`, Schema v2); `GET /api/games/popular` liefert `{ id: anzahl }`
+  (60 s gecacht) für die Sortierung „🔥 Beliebt“.
 - **Schema-Änderungen:** in `Directory.migrate()` einen neuen Block `if (version < N)`
   anhängen; bestehende Blöcke nie ändern.
 - Ein einziges Directory-Objekt reicht für einen Freundeskreis-Maßstab locker. Sollte es je
@@ -122,18 +130,80 @@ games/
     server.ts           Regeln, Zustand, Züge, Sicht pro Spieler, Spielende
     client.ts           UI im Browser
   krater/               „Kraterkrawall“: Panzer-Artillerie (Canvas, Zug-Timer, Animation)
-    logic.ts            reine Physik (Gelände, Waffen, Flugbahnen) – Server UND Client
+                        Vorbereitung im Spiel (Phase "prep": Modus/Teams, Übung, Karte, Zugzeit,
+                        Bots, Aussehen; per carryOver gemerkt); Startset klein, Rest aus Kisten
+    logic.ts            reine Physik (Karten, Waffen, Flugbahnen, Fahren an Wänden, Bot-Zielsuche)
+                        – Server UND Client
+    rules.ts            Tabellen: Hüte, Fähnchen, Farben, Bot-Stufen, Zugzeiten
+    bot.ts              Computer-Gegner (nur Server, über nextDeadline/onTimeout)
+    client-render.ts    Canvas: Kamera, Landschaft, Panzer (+Hut/Fahne), Kisten, Effekte,
+                        Schuss-Animation mit Zeitlupe bei K.O.
+    client-sound.ts     Soundeffekte (Web Audio, abschaltbar)
+                        Fahren: Client fährt lokal vorweg (flüssig) und schickt laufend die
+                        Ziel-x; der Server prüft Weglänge gegen Treibstoff
   <id>/                 weitere Spiele, gleicher Aufbau
                         (optional: rules.ts = reine, von Server UND UI genutzte Regel-Helfer;
                          client-*.ts = weitere Browser-Dateien, z. B. client-sound.ts)
   schiffe/              „Schiffe versenken“ (1 gegen 1, weitere Spieler schauen zu)
   tom/                  „Schlag den Tom“ (Whac-A-Mole, alle gleichzeitig, eigenes Foto)
                         rules.ts = Ablauf/Punkte/Bild-Prüfung, Standardbild: public/tom/tom.svg
+  pong/                 „Vier-Eck-Pong“ (Echtzeit, 2–4 Seiten, Bots, mehrere an einem Gerät)
+                        rules.ts = Seiten/Sitze/Einstellungen, logic.ts = Ball-Physik + Bots,
+                        client-render.ts = Canvas, client-sound.ts = Töne
+  quoridor/             „Quoridor“ (2–4 Spieler, SVG-Wiese mit Holzwänden, Brett je Spieler gedreht)
+                        rules.ts = Sprungregeln, Wand-Geometrie, Pfad-Prüfung (BFS) – Server UND Client;
+                        Kachelbild: public/quoridor/thumb.svg
+  madn/                 „Mensch ärgere dich nicht“ (2–6 Plätze, Bots 🤖, Pass & Play 📱, Mystery-Chaos)
+                        board.ts = Geometrie 4er-Kreuz/6er-Stern, rules.ts = Zugregeln + Bot + Fx,
+                        client-render.ts = SVG-Brett (2.5D), Vorbereitung (Modus/Bots) im Spiel
+                        selbst (Phase "prep"); Bots ziehen per nextDeadline/onTimeout
+  stadtbaron/           „Stadtbaron“: Brettspiel um Straßen/Häuser/Hotels (40 Felder, 2–6 Plätze)
+                        board.ts = Felder, Preise, Karten, Figuren · rules.ts = Zustand + Regel-Helfer
+                        bot.ts = KI (nur Server) · client-board.ts = Brett, Szene, Figuren, Würfel
+                        client-panels.ts = Tisch, Aktionen, Dashboard, Karten, Handel
+                        Tisch-Aufbau im Spiel: Bots + Pass & Play (ein Gerät steuert mehrere Plätze);
+                        Bots ziehen über nextDeadline/onTimeout; Kachelbild: public/stadtbaron/thumb.svg
+  wortspione/           „Wortspione“ (Wort-Assoziation, Team Rot gegen Blau, je ein Spionchef;
+                        mit 2–3 Spielern Koop-Modus gegen einen Computer-Gegner)
+                        words.ts = Wörterpool (>1000 Wörter, einfach erweiterbar),
+                        rules.ts = Hinweis-Prüfung; Teamwahl läuft im Spiel (Phase "teams")
+  imposter/             „Imposter“ (Partyspiel, 3–20, jeder sieht seine Rolle auf dem eigenen Handy)
+                        words.ts = Kategorien/Fragen, rules.ts = Einstellungen + Helfer;
+                        Einstellungen im Spiel (Phase "setup"); Kachelbild: public/imposter/thumb.svg
+  schach/               „Schach“: Modus-Wahl im Spiel (online 1:1 / ein Handy / gegen Bot)
+    engine.ts           reine Regeln (Zuggenerierung, Matt/Patt/Remis, Notation) – Server UND Client
+    bot.ts              Bot (Alpha-Beta, 3 Stufen) – rechnet im Browser des Menschen, Server prüft
+    client-board.ts     Brett: Tippen/Ziehen (Figur schwebt über dem Finger), Animationen, Effekte
+    client-pieces.ts    eigene SVG-Figuren; Brett-Themen = CSS-Variablen in client.ts;
+                        Kachelbild: public/schach/thumb.svg
+  letzte-karte/         „Letzte Karte“ (Ablegespiel: Farbe/Zahl bedienen, Aktionskarten, 2–10 Spieler)
+                        Vor dem Start (Phase prep) wählt der Host Zusatzkarten, Strafen-Stapeln
+                        und Bedenkzeit; rules.ts = Kartenstapel, Legbarkeit, Texte der Zusatzkarten
+  kuizzler/             „Kuizzler“ (Quiz: 10 Wissens- & Schätzfragen, alle gleichzeitig; mehrere Spieler
+                        pro Handy möglich → Handy weiterreichen; Balken-Auswertung Frage für Frage)
+                        Vorbereitung im Spiel (Phase "prep": Mitspieler am Handy, Kategorien, Zeit);
+                        rules.ts = Typen/Kategorien/Punkte (auch im Browser), client-mascot.ts = Maskottchen,
+                        Kachelbild: public/kuizzler/thumb.svg
+    questions/          Fragenkatalog (>1.100 Fragen) MIT Lösungen – NUR server.ts importiert ihn!
+  strich/               „Strich-Imposter“ (3–10, reihum je ein Strich als SVG, Abstimmung, Imposter rät)
+                        words.ts = Begriffe nach Kategorien, rules.ts = Strich-Prüfung/Vereinfachung,
+                        tolerantes Raten, Zeitlimits, Punkte; Kachelbild: public/strich/thumb.svg
+  tomtelefono/          „TomTelefono“ (Stille Post mit Malen, 3–12): Modi Klassik / Chaos (35 s, Start-Ideen
+                        vorgegeben) / Daumenkino (Trickfilm mit Zwiebelschicht); Phase "prep" = Host-Einstellungen
+                        rules.ts = Rotation (Album a → Platz (a+Schritt)%n), Zeiten, Malfarben, Bild-Prüfung,
+                        Bild-Budget (alle Zeichnungen zusammen < 2-MB-Storage-Wert → Größe pro Bild);
+                        words.ts = Start-Ideen; client-canvas.ts = Zeichenfläche (glatte Kurven, Fülleimer,
+                        Undo/Redo, WebP-Kompression); client-show.ts = Gruppenchat-Auflösung, Daumenkino-Player,
+                        Reaktionen (per Relay), Album als PNG speichern; Bilder nur per getAsset, nie in der View;
+                        Malfarben sind bewusst feste Hex-Werte (Bildinhalt, kein UI); Kachelbild: public/tomtelefono/thumb.svg
 client/                 Frontend (Vanilla TypeScript, wird mit esbuild gebündelt)
   main.ts               Router: /, /spiel/<id>/<CODE>, /gruppe/<id>, /freunde, /konto
   session.ts            Login-Zustand, Hub-WebSocket, Einladungs-Popups (onSession abonnieren)
   views/topbar.ts       Kopfzeile mit Konto-Knopf (zeigt offene Anfragen)
-  views/home.ts         Startseite: Gruppen, Freunde, Code-Eingabe, Spiel-Kacheln
+  views/home.ts         Startseite: Schnellzeile (Gruppen/Freunde, nur mit Konto), Spiele;
+                        „Mit Code beitreten“ ist ein kleiner Knopf → Modal (keine Code-Karte oben)
+  views/game-browser.ts Spiele-Liste mit Suche + Sortierung (Standard / A–Z / Beliebt,
+                        gemerkt in localStorage `jmp.sort`) – genutzt von Startseite und Gruppe
   views/room.ts         Raum: Name → Verbinden → Wartebereich (Link, QR, Freunde einladen)
                         → Spiel-UI → Ergebnis („Nochmal“ / „Zurück zur Gruppe“)
   views/group.ts        Gruppe: Spiel für alle starten, Mitglieder, Freunde hinzufügen
@@ -143,17 +213,23 @@ client/                 Frontend (Vanilla TypeScript, wird mit esbuild gebündel
   socket.ts             ReconnectingSocket: Heartbeat + Reconnect (Raum und Hub)
   connection.ts         Raum-Verbindung auf Basis von socket.ts
   qr.ts                 QR-Code als SVG (Bibliothek `uqr`, wird erst bei Bedarf geladen)
-  game-loader.ts        lädt games/<id>/client.ts automatisch (esbuild Glob-Import)
+  game-loader.ts        lädt games/<id>/client.ts automatisch (esbuild Glob-Import);
+                        schlägt das fehl (alte Dateinamen nach Update), lädt die Seite 1× neu
   dom.ts                Helfer: h(), replace(), toast(), modal(), injectStyle(), confetti()
   storage.ts            localStorage: Name + geheimes Token
+  theme.ts              Tag-/Nachtmodus (auto/Tag/Nacht, Ereignis "themechange")
   api.ts                fetch-Wrapper für /api
   tsconfig.json         TS-Config fürs Frontend (DOM-Typen)
 public/                 statische Dateien: index.html (inkl. Hintergrund-Szene als SVG),
-                        styles.css (Design-Variablen, Komponenten, Szene), favicon.svg (Logo)
+                        styles.css (Design-Variablen, Komponenten, Szene, Nachtmodus),
+                        favicon.svg (Logo), manifest.webmanifest (App auf dem Startbildschirm)
+  icons/                App-Bild: icon.svg (Quelle) + PNGs (192, 512, maskable, apple-touch)
+                        → nach Änderung an icon.svg `node scripts/make-icons.mjs` ausführen
   build/                ⚠ generiert von `npm run build:client` – nicht einchecken, nicht editieren
 scripts/smoke-test.mjs  End-to-End-Test mit zwei simulierten Spielern
 scripts/smoke-schiffe.mjs  E2E-Test Schiffe versenken (inkl. Leak-Check über das Netz)
-tests/                  Logik-Tests (`npm test`, ohne Framework: esbuild bündelt, Node führt aus)
+tests/                  Logik-Tests (`npm test`, ohne Framework: esbuild bündelt, Node führt aus;
+                        neue Testdatei auch im `test`-Skript in package.json eintragen)
 wrangler.jsonc          Worker-Konfiguration (Assets, DO-Binding, Migrationen, Build-Befehl)
 tsconfig.json           TS-Config für den Worker (ohne DOM, ohne games/**/client.ts)
 ```
@@ -174,6 +250,17 @@ lädt die UI per `import(\`../games/${id}/client.ts\`)`. Ein `client.ts` darf au
   steht, kurz halten.
 - Während einer laufenden Partie setzt der Rahmen `body.in-game` → die Szene wird
   abgedimmt. Spiele müssen dafür nichts tun.
+- **Tag-/Nachtmodus** (`client/theme.ts`): `<html data-theme="day|night">`. Standard
+  „Automatisch“ (abends dunkel, je nach Monat), umschaltbar per ☀️/🌙 auf der Startseite
+  und unter /konto (`localStorage` `jmp.theme`). Nachts: Sterne, Mond, Glühwürmchen statt
+  Sonne/Regenbogen/Vögel, dunkle Karten. Alle Farben sind dieselben Variablen mit anderen
+  Werten → **Spiele müssen nur Variablen nutzen, nie feste Farben**. Canvas-Spiele, die
+  Farben zwischenspeichern, hören auf `window`-Ereignis `"themechange"` und lesen neu
+  (Beispiel: `games/krater/client.ts`). Die Auto-Regel steht zusätzlich als Inline-Skript
+  in `public/index.html` (verhindert Aufblitzen) – bei Änderungen beide anpassen.
+- Weiße/helle Werte in globalem CSS immer über Variablen (`--glass-border`, `--topbar-bg`,
+  `--tint-base`, `--heading-glow`, `--dim`, `--sky-gradient`, `--hill-1…3`), damit
+  der Nachtmodus sie umstellen kann.
 - **Nur CSS-Variablen aus `public/styles.css`** verwenden: Grundfarben `--bg`, `--surface`,
   `--surface-2`, `--border`, `--text`, `--muted`, `--accent`, `--success`, `--danger`,
   `--warning`; Landschaft `--sky`, `--ground`, `--ground-edge` (für Spielfelder mit
@@ -209,7 +296,8 @@ lädt die UI per `import(\`../games/${id}/client.ts\`)`. Ein `client.ts` darf au
 
 ```ts
 export default defineGame<State, Move, View>({
-  meta: { id, name, description, icon, minPlayers, maxPlayers },
+  meta: { id, name, description, icon, minPlayers, maxPlayers,
+          thumbnail?, rules? },  // optional: Kachelbild (Pfad in public/), Kurzregeln für die Lobby
   setup(ctx): State,                                   // Startzustand
   validateMove(state, playerId, move: unknown, ctx): string | null, // Fehlertext oder null
   applyMove(state, playerId, move: Move, ctx): State,  // nur nach erfolgreicher Prüfung
@@ -232,10 +320,21 @@ export default defineGame<State, Move, View>({
   64-KB-Nachrichtenlimit), in der View nur einen Schlüssel mit Hash liefern; der Client lädt es über
   `api.assetUrl(key)` → `GET /api/rooms/<CODE>/asset/<key>` → `getAsset`. Es verschwindet mit dem
   Raum (Aufräum-Alarm). Beispiel: `games/tom`.
+- `meta.thumbnail` (optional) ersetzt auf der Kachel das Emoji durch ein Bild (z. B. SVG unter
+  `public/<id>/thumb.svg`); `meta.rules` (optional, kurze Sätze) zeigt der Wartebereich unter „So geht's“.
 - `validateMove` bekommt `unknown` – **immer Form prüfen** (`typeof`, Bereichsgrenzen,
   ganze Zahlen …) und dann Regeln (Wer ist dran? Feld frei?).
-- `getResult` liefert `{ winners: string[], message?: string }`; leeres `winners` = Unentschieden.
+- `getResult` liefert `{ winners: string[], message?: string, title?: string }`; leeres `winners`
+  = Unentschieden. `title` ersetzt die Überschrift für Nicht-Gewinner (z. B. „Verloren!“ im Koop).
 - Exceptions in `validateMove` werden abgefangen und als „Ungültiger Zug“ gemeldet.
+- **Echtzeit-Spiele (Relay, optional):** Ein Durable Object kann keine 60 Bilder/s rechnen.
+  Für schnelle Spiele (Beispiel: `games/pong`) rechnet der Browser des Hosts die Physik und
+  verteilt flüchtige Daten per `api.relay(data, to?)` → Empfang in `GameUI.relay(from, data)`.
+  Relay-Nachrichten (`type: "relay"` in `shared/protocol.ts`) werden vom Raum nur
+  weitergereicht – kein Speichern, kein Snapshot, max. `RELAY_MAX_BYTES`, nur während
+  `playing` und nur unter Mitspielern der Partie. Sie sind **ungeprüft**: nie Spielstände darüber
+  laufen lassen. Alles, was zählt (Punkte, Leben, Sieg), meldet der Host als normalen Zug,
+  und der Server prüft/zählt es (bei Pong: `goal` mit Ballwechsel-Nummer gegen Doppelmeldungen).
 - **Zeitlimit (optional):** Liefert `nextDeadline` einen Zeitpunkt, setzt der Raum einen
   DO-Alarm und ruft dort `onTimeout` auf – auch wenn niemand mehr verbunden ist.
   `onTimeout` muss die Deadline nach hinten schieben oder auf `null` setzen.
@@ -310,7 +409,7 @@ Beispiel: Spiel-ID `schiffe` („Schiffe versenken“).
 | `npm run build`     | Frontend bauen (`public/build/`)                                |
 | `npm run typecheck` | TypeScript prüfen (Worker + Frontend getrennt)                  |
 | `npm run check`     | Typecheck + Deploy-Probelauf ohne Upload                        |
-| `npm test`          | Logik-Tests der Spiele (`tests/*.test.ts`)                      |
+| `npm test`          | Logik-Tests der Spiele (`tests/*.test.ts`, inkl. Bot-Simulation) |
 | `npm run smoke`     | E2E-Test gegen laufenden Server (Standard `localhost:8787`)     |
 | `npm run smoke:schiffe` | E2E-Test Schiffe versenken gegen laufenden Server           |
 | `npm run deploy`    | Manuell deployen (`wrangler deploy`)                            |

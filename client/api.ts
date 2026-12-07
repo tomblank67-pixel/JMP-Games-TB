@@ -33,3 +33,19 @@ export function createRoom(gameId: string): Promise<{ code: string; gameId: stri
 export function roomInfo(code: string): Promise<{ code: string; gameId: string; phase: string; players: number }> {
   return request(`/api/rooms/${encodeURIComponent(code)}`);
 }
+
+let popularCache: { at: number; data: Promise<Record<string, number>> } | null = null;
+
+/** Wie oft wurde jedes Spiel gestartet? (für Sortierung „Beliebt“, 1 Minute zwischengespeichert) */
+export function fetchPopularity(): Promise<Record<string, number>> {
+  if (!popularCache || Date.now() - popularCache.at > 60_000) {
+    popularCache = {
+      at: Date.now(),
+      data: request<Record<string, number>>("/api/games/popular").catch(() => {
+        popularCache = null;
+        return {};
+      }),
+    };
+  }
+  return popularCache.data;
+}

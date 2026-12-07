@@ -6,12 +6,16 @@ import { h, replace, toast } from "../dom";
 import { navigate } from "../main";
 import { getSession, login, logout, onSession, register, sessionReady, type Session } from "../session";
 import { getName } from "../storage";
+import { getThemePref, setThemePref, type ThemePref } from "../theme";
 import { topbar } from "./topbar";
 
 export function renderAccount(root: HTMLElement): () => void {
   const bar = topbar({ back: "/", title: "Konto" });
   const main = h("main", { class: "page stack-lg" });
+  const content = h("div", { class: "stack-lg" });
   replace(root, bar.el, main);
+  // Darstellung (Tag/Nacht) – auch ohne Konto einstellbar
+  replace(main, content, themeCard());
 
   /** Nach dem Login dorthin zurück, wo man herkam (?weiter=/spiel/…) */
   const next = new URLSearchParams(location.search).get("weiter");
@@ -24,7 +28,7 @@ export function renderAccount(root: HTMLElement): () => void {
     const id = s.user?.id ?? null;
     if (id === shownUser) return; // Formular nicht bei jedem Hub-Update neu zeichnen
     shownUser = id;
-    replace(main, s.user ? profile(s) : authForms());
+    replace(content, s.user ? profile(s) : authForms());
   };
 
   function authForms(): HTMLElement {
@@ -92,13 +96,48 @@ export function renderAccount(root: HTMLElement): () => void {
         type: "button",
         onclick: () => {
           mode = isLogin ? "register" : "login";
-          replace(main, authForms());
+          replace(content, authForms());
         },
       },
       isLogin ? "Noch kein Konto? Registrieren" : "Schon ein Konto? Anmelden",
     );
     queueMicrotask(() => username.focus());
     return h("div", { class: "stack" }, form, toggle);
+  }
+
+  function themeCard(): HTMLElement {
+    const options: [ThemePref, string][] = [
+      ["auto", "🌗 Auto"],
+      ["day", "☀️ Tag"],
+      ["night", "🌙 Nacht"],
+    ];
+    const group = h("div", { class: "segmented", role: "group", "aria-label": "Darstellung" });
+    const draw = () =>
+      replace(
+        group,
+        options.map(([value, label]) =>
+          h(
+            "button",
+            {
+              type: "button",
+              "aria-pressed": String(getThemePref() === value),
+              onclick: () => {
+                setThemePref(value);
+                draw();
+              },
+            },
+            label,
+          ),
+        ),
+      );
+    draw();
+    return h(
+      "section",
+      { class: "card stack" },
+      h("h2", { class: "h2" }, "Darstellung"),
+      group,
+      h("p", { class: "muted small" }, "Automatisch: abends wird es dunkel – im Winter früher, im Sommer später."),
+    );
   }
 
   function profile(s: Session): HTMLElement {
@@ -148,7 +187,7 @@ export function renderAccount(root: HTMLElement): () => void {
     );
   }
 
-  replace(main, h("p", { class: "muted center" }, "Lade…"));
+  replace(content, h("p", { class: "muted center" }, "Lade…"));
   sessionReady().then(render);
   const off = onSession(render);
   return () => {

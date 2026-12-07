@@ -347,6 +347,17 @@ a {
 .btn-ghost {
   background: transparent;
 }
+/* Gefährliche Aktion (z. B. Konto löschen) */
+.btn-danger {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #fff;
+}
+.btn-danger-ghost {
+  background: transparent;
+  border-color: color-mix(in srgb, var(--danger) 45%, transparent);
+  color: var(--danger);
+}
 .btn-lg {
   min-height: 56px;
   font-size: 1.1rem;
@@ -1196,4 +1207,35 @@ html[data-theme="night"] .tile-meta {
 }
 .game-browser > .muted.small {
   text-shadow: 0 1px 6px var(--heading-glow);
+}
+
+/* ================================================================ FUSSZEILE + DATENSCHUTZ */
+.site-footer {
+  text-align: center;
+  font-size: 0.85rem;
+  color: var(--muted);
+  padding: var(--space-2) 0 var(--space-4);
+}
+.site-footer a {
+  color: var(--text);
+  font-weight: 700;
+  display: inline-block;
+  padding: var(--space-2);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.privacy-section p,
+.privacy-list {
+  margin: 0;
+  line-height: 1.5;
+}
+.privacy-list {
+  padding-left: 1.2em;
+  display: grid;
+  gap: var(--space-1);
+}
+.delete-confirm-input {
+  text-transform: uppercase;
+  letter-spacing: 0.15em;
+  font-weight: 700;
 }

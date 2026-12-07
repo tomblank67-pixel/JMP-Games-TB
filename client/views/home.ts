@@ -13,7 +13,7 @@ import { getSession, onSession, type Session } from "../session";
 import { getName } from "../storage";
 import { gameBrowser } from "./game-browser";
 import { nameForm } from "./name-form";
-import { topbar } from "./topbar";
+import { siteFooter, topbar } from "./topbar";
 
 export function renderHome(root: HTMLElement): () => void {
   const bar = topbar();
@@ -40,6 +40,7 @@ export function renderHome(root: HTMLElement): () => void {
         browser.el,
       ),
       bottom,
+      siteFooter(),
     ),
   );
 

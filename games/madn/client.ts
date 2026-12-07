@@ -273,7 +273,7 @@ export default defineClient<View, Move>((root, api) => {
       h(
         "section",
         { class: "card stack" },
-        h("div", { class: "madn-title" }, h("span", { class: "madn-hero" }, "🏰🎲"), h("h2", { class: "h2" }, "Mensch ärgere dich nicht")),
+        h("div", { class: "madn-title" }, h("span", { class: "madn-hero" }, "🏰🎲"), h("h2", { class: "h2" }, "Ärger-Dich")),
         h("p", { class: "label" }, "Spielmodus"),
         h("div", { class: "madn-modes" }, modeBtns),
       ),

@@ -85,6 +85,11 @@ Browser (Vanilla TS)                  Cloudflare Worker (src/index.ts)
 - **Beliebtheit:** Beim Start einer Partie ruft `GameRoom` `Directory.recordPlay(gameId)`
   (Tabelle `game_plays`, Schema v2); `GET /api/games/popular` liefert `{ id: anzahl }`
   (60 s gecacht) für die Sortierung „🔥 Beliebt“.
+- **Konto löschen:** `POST /api/me/delete {confirm:"SCHADE"}` (Wort statt Passwort, `DELETE_CONFIRM_WORD`) → löscht Nutzer, Sessions, Freunde,
+  Anfragen, Mitgliedschaften (leere Gruppen weg, sonst übernimmt das älteste Mitglied),
+  schließt die Hubs des Kontos und benachrichtigt die Kontakte.
+- **Markennamen:** Spiele nach bekannten Vorbildern bekommen eigene Namen (z. B. „Ärger-Dich“,
+  „Wandläufer“) – Spielprinzipien sind frei, Markennamen nicht.
 - **Schema-Änderungen:** in `Directory.migrate()` einen neuen Block `if (version < N)`
   anhängen; bestehende Blöcke nie ändern.
 - Ein einziges Directory-Objekt reicht für einen Freundeskreis-Maßstab locker. Sollte es je
@@ -151,10 +156,10 @@ games/
   pong/                 „Vier-Eck-Pong“ (Echtzeit, 2–4 Seiten, Bots, mehrere an einem Gerät)
                         rules.ts = Seiten/Sitze/Einstellungen, logic.ts = Ball-Physik + Bots,
                         client-render.ts = Canvas, client-sound.ts = Töne
-  quoridor/             „Quoridor“ (2–4 Spieler, SVG-Wiese mit Holzwänden, Brett je Spieler gedreht)
+  quoridor/             „Wandläufer“ (Quoridor-Prinzip, Name wegen Marke geändert; 2–4 Spieler, SVG-Wiese mit Holzwänden, Brett je Spieler gedreht)
                         rules.ts = Sprungregeln, Wand-Geometrie, Pfad-Prüfung (BFS) – Server UND Client;
                         Kachelbild: public/quoridor/thumb.svg
-  madn/                 „Mensch ärgere dich nicht“ (2–6 Plätze, Bots 🤖, Pass & Play 📱, Mystery-Chaos)
+  madn/                 „Ärger-Dich“ (MÄDN-Prinzip, Name wegen Marke geändert; 2–6 Plätze, Bots 🤖, Pass & Play 📱, Mystery-Chaos)
                         board.ts = Geometrie 4er-Kreuz/6er-Stern, rules.ts = Zugregeln + Bot + Fx,
                         client-render.ts = SVG-Brett (2.5D), Vorbereitung (Modus/Bots) im Spiel
                         selbst (Phase "prep"); Bots ziehen per nextDeadline/onTimeout
@@ -216,7 +221,9 @@ client/                 Frontend (Vanilla TypeScript, wird mit esbuild gebündel
                         → Spiel-UI → Ergebnis („Nochmal“ / „Zurück zur Gruppe“)
   views/group.ts        Gruppe: Spiel für alle starten, Mitglieder, Freunde hinzufügen
   views/friends.ts      Freunde: hinzufügen, Anfragen, Liste mit Online-Status
-  views/account.ts      Anmelden / Registrieren / Profil
+  views/account.ts      Anmelden / Registrieren / Profil / Konto löschen (mit Passwort + Rückfrage)
+  views/privacy.ts      /datenschutz – Datenschutzerklärung; Link in der Fußzeile (siteFooter in topbar.ts).
+                        ⚠ Neue gespeicherte Daten/Cookies/Dienste → diese Seite anpassen!
   views/name-form.ts    Namensformular (Gäste)
   socket.ts             ReconnectingSocket: Heartbeat + Reconnect (Raum und Hub)
   connection.ts         Raum-Verbindung auf Basis von socket.ts

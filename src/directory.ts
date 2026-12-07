@@ -15,6 +15,7 @@ import {
   GROUP_MAX_MEMBERS,
   cleanGroupName,
   normalizeUsername,
+  DELETE_CONFIRM_WORD,
   passwordError,
   usernameError,
   type Contact,
@@ -198,6 +199,7 @@ export class Directory extends DurableObject<Env> {
       const body = method === "POST" ? await readBody(request) : {};
 
       if (method === "POST" && path === "/api/me") return this.updateMe(me, body);
+      if (method === "POST" && path === "/api/me/delete") return await this.deleteAccount(me, body);
       if (method === "POST" && path === "/api/friends/request") return this.friendRequest(me, body);
       if (method === "POST" && path === "/api/friends/accept") return this.friendAccept(me, body);
       if (method === "POST" && path === "/api/friends/decline") return this.friendDecline(me, body);
@@ -277,6 +279,48 @@ export class Directory extends DurableObject<Env> {
     );
     const res = json({ user, state: this.stateFor(user.id) }, status);
     res.headers.append("set-cookie", sessionCookie(token, SESSION_TTL_MS));
+    return res;
+  }
+
+  /**
+   * Konto endgültig löschen (DSGVO: Recht auf Löschung). Zur Bestätigung muss der Nutzer
+   * „SCHADE“ eintippen (kein Passwort – das hat man vielleicht vergessen; angemeldet ist man ja).
+   * Entfernt Nutzer, Sessions, Freundschaften, Anfragen und Gruppen-Mitgliedschaften
+   * (Gruppen ohne Mitglieder verschwinden, sonst übernimmt das älteste Mitglied).
+   */
+  private async deleteAccount(me: UserInfo, body: Record<string, unknown>): Promise<Response> {
+    const confirm = typeof body.confirm === "string" ? body.confirm.trim().toUpperCase() : "";
+    if (confirm !== DELETE_CONFIRM_WORD) throw new HttpError(400, `Bitte „${DELETE_CONFIRM_WORD}“ eintippen`);
+
+    // Wer danach eine geänderte Liste sehen muss (vor dem Löschen merken)
+    const affected = new Set(this.contactsOf(me.id));
+    for (const r of this.sql.exec("SELECT from_id, to_id FROM friend_requests WHERE from_id = ? OR to_id = ?", me.id, me.id)) {
+      affected.add(String(r.from_id));
+      affected.add(String(r.to_id));
+    }
+    affected.delete(me.id);
+
+    this.ctx.storage.transactionSync(() => {
+      const groupIds = this.sql
+        .exec("SELECT group_id FROM group_members WHERE user_id = ?", me.id)
+        .toArray()
+        .map((r) => String(r.group_id));
+      this.sql.exec("DELETE FROM group_members WHERE user_id = ?", me.id);
+      for (const groupId of groupIds) {
+        const rest = this.memberIds(groupId);
+        if (rest.length === 0) this.sql.exec("DELETE FROM groups WHERE id = ?", groupId);
+        else this.sql.exec("UPDATE groups SET owner_id = ? WHERE id = ? AND owner_id = ?", rest[0], groupId, me.id);
+      }
+      this.sql.exec("DELETE FROM friends WHERE user_id = ? OR friend_id = ?", me.id, me.id);
+      this.sql.exec("DELETE FROM friend_requests WHERE from_id = ? OR to_id = ?", me.id, me.id);
+      this.sql.exec("DELETE FROM sessions WHERE user_id = ?", me.id);
+      this.sql.exec("DELETE FROM users WHERE id = ?", me.id);
+    });
+    // Offene Hubs dieses Kontos (alle Geräte) schließen → Browser verbinden sich als Gast neu
+    for (const ws of this.ctx.getWebSockets(me.id)) closeQuietly(ws, 1000, "Konto gelöscht");
+    this.notify([...affected]);
+    const res = json({ ok: true });
+    res.headers.append("set-cookie", sessionCookie("", 0));
     return res;
   }
 

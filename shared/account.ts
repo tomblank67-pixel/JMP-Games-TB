@@ -69,6 +69,8 @@ export const USERNAME_MAX = 20;
 export const PASSWORD_MIN = 8;
 export const PASSWORD_MAX = 200;
 export const GROUP_NAME_MAX = 30;
+/** Dieses Wort muss man eintippen, um sein Konto zu löschen. */
+export const DELETE_CONFIRM_WORD = "SCHADE";
 export const GROUP_MAX_MEMBERS = 30;
 
 /** Benutzername: klein, 3–20 Zeichen aus a–z, 0–9, _ . - */

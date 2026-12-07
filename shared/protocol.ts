@@ -45,6 +45,8 @@ export type ClientMessage =
   | { type: "start" }
   | { type: "move"; move: unknown }
   | { type: "rename"; name: string }
+  /** Profilbild im Wartebereich ändern (Tier-ID oder null = Gast) – z. B. nach Wechsel unter „Konto“ */
+  | { type: "avatar"; avatar: string | null }
   | { type: "kick"; playerId: string }
   | { type: "leave" }
   | { type: "backToLobby" }

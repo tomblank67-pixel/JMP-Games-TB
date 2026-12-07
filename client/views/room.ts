@@ -88,7 +88,17 @@ export function renderRoom(root: HTMLElement, gameId: string, code: string): () 
     if (name) start(name);
     else replace(main, nameForm(start, "Beitreten"));
   });
-  const offSession = onSession(() => latest && renderInvites(latest));
+  // Tier unter „Konto“ gewechselt (oder an-/abgemeldet) → im Wartebereich sofort mitziehen
+  let sentAvatar: string | null | undefined;
+  const offSession = onSession((s) => {
+    if (latest) renderInvites(latest);
+    const avatar = s.user?.avatar ?? null;
+    const mine = latest?.players.find((p) => p.id === latest?.you);
+    if (conn && mine && mine.avatar !== avatar && sentAvatar !== avatar) {
+      sentAvatar = avatar;
+      conn.send({ type: "avatar", avatar });
+    }
+  });
 
   // ------------------------------------------------------------ Rendering
 

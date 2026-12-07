@@ -95,6 +95,7 @@ Browser (Vanilla TS)                  Cloudflare Worker (src/index.ts)
   (Raum-Kopfzeile: `topbar({ inGame: true })`; `ctx.players` hat kein Avatar, room.ts setzt für die
   Spiel-UI `avatar: null`). Der Browser meldet sein Tier per `?avatar=` beim Raum-Beitritt (nur Deko,
   nur auf Gültigkeit geprüft) → `PublicPlayer.avatar`; Gäste = null → graues Standardbild (`playerAvatar`).
+  Live: wechselt jemand sein Tier, schickt sein Raum-Tab `{type:"avatar"}` (ClientMessage) → Snapshot an alle.
 - **Konto löschen:** `POST /api/me/delete {confirm:"SCHADE"}` (Wort statt Passwort, `DELETE_CONFIRM_WORD`) → löscht Nutzer, Sessions, Freunde,
   Anfragen, Mitgliedschaften (leere Gruppen weg, sonst übernimmt das älteste Mitglied),
   schließt die Hubs des Kontos und benachrichtigt die Kontakte.

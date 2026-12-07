@@ -308,6 +308,11 @@ export class GameRoom extends DurableObject<Env> {
         for (const p of room.matchPlayers) if (p.id === me.id) p.name = name;
         return null;
       }
+      case "avatar": {
+        if (msg.avatar !== null && !isAvatar(msg.avatar)) return "Unbekanntes Profilbild";
+        me.avatar = msg.avatar;
+        return null;
+      }
       case "start": {
         if (!isHost) return "Nur der Host kann starten";
         if (room.phase !== "lobby") return "Spiel läuft bereits";

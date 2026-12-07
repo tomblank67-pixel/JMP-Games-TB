@@ -1,6 +1,6 @@
 /** /freunde – Freund hinzufügen, Anfragen annehmen, Freundesliste mit Online-Status. */
-import type { Contact, UserInfo } from "../../shared/account";
-import { USERNAME_MAX } from "../../shared/account";
+import type { Contact, ResetRequest, UserInfo } from "../../shared/account";
+import { RESET_CODE_LENGTH, USERNAME_MAX } from "../../shared/account";
 import { post } from "../api";
 import { h, replace, toast } from "../dom";
 import { navigate } from "../main";
@@ -56,12 +56,76 @@ export function renderFriends(root: HTMLElement): () => void {
     }
   };
 
+  /**
+   * Passwort-Hilfe: Karte pro Freund, der sein Passwort vergessen hat. Bleibt beim
+   * Neuzeichnen erhalten (sonst wäre ein halb eingetippter Code weg).
+   */
+  const resetCards = new Map<string, HTMLElement>();
+  const resetCard = (r: ResetRequest): HTMLElement => {
+    const u = r.user;
+    const known = resetCards.get(u.id);
+    if (known) return known;
+    const code = h("input", {
+      class: "input friends-reset-code",
+      inputmode: "numeric",
+      autocomplete: "one-time-code",
+      maxlength: RESET_CODE_LENGTH,
+      placeholder: "Code",
+      "aria-label": `Code von ${u.displayName}`,
+    });
+    const ok = h("button", { class: "btn btn-primary", type: "submit" }, "Bestätigen");
+    const card = h(
+      "form",
+      {
+        class: "card stack",
+        onsubmit: async (e: Event) => {
+          e.preventDefault();
+          ok.disabled = true;
+          try {
+            await post("/api/friends/reset/confirm", { userId: u.id, code: code.value });
+            toast(`Danke! ${u.displayName} kann sich jetzt wieder anmelden 🎉`);
+          } catch (err) {
+            toast((err as Error).message);
+            code.select();
+          }
+          ok.disabled = false;
+        },
+      },
+      h("h2", { class: "h2" }, "🔑 Passwort-Hilfe"),
+      personRow(u, null),
+      h(
+        "p",
+        { class: "small" },
+        `${u.displayName} hat das Passwort vergessen und möchte ein neues. `,
+        h("strong", null, `Bestätige nur, wenn ${u.displayName} dir den Code selbst gesagt hat`),
+        " – am besten persönlich oder am Telefon. Mit dem Code bekommt das Konto das neue Passwort.",
+      ),
+      h("div", { class: "join-row" }, code, ok),
+      h(
+        "button",
+        {
+          class: "btn btn-ghost btn-small",
+          type: "button",
+          onclick: () =>
+            confirm(`Anfrage ablehnen? ${u.displayName} muss dann neu anfragen.`) &&
+            action("/api/friends/reset/decline", u.id, "Abgelehnt")(),
+        },
+        `Das war nicht ${u.displayName} – ablehnen`,
+      ),
+    );
+    resetCards.set(u.id, card);
+    return card;
+  };
+
   const render = (s: Session) => {
     if (!s.user || !s.state) return navigate("/konto?weiter=/freunde", true);
     if (!main.contains(addForm)) replace(main, h("p", { class: "muted small" }, `Dein Benutzername: @${s.user.username}`), addForm, lists);
     const { incoming, outgoing, friends } = s.state;
+    const resets = s.state.resetRequests.filter((r) => r.expiresAt > Date.now());
+    for (const id of [...resetCards.keys()]) if (!resets.some((r) => r.user.id === id)) resetCards.delete(id);
     replace(
       lists,
+      resets.map(resetCard),
       incoming.length
         ? h(
             "section",

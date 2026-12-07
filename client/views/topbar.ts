@@ -19,7 +19,7 @@ function logo(): SVGSVGElement {
   </svg>`;
   return tpl.content.firstElementChild as SVGSVGElement;
 }
-import { getOnlineCount, getSession, onOnlineCount, onSession } from "../session";
+import { getOnlineCount, getSession, onOnlineCount, onSession, pendingCount } from "../session";
 import { currentTheme, toggleTheme } from "../theme";
 
 export interface Topbar {
@@ -74,7 +74,7 @@ export function topbar(opts: { back?: string; title?: string; inGame?: boolean }
 
   const render = () => {
     const user = getSession().user;
-    const pending = getSession().state?.incoming.length ?? 0;
+    const pending = pendingCount(getSession().state);
     replace(
       account,
       user && !opts.inGame ? avatarImg(user, 28) : null,

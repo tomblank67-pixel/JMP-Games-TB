@@ -23,7 +23,7 @@ import {
   type ServerMessage,
 } from "../shared/protocol";
 import { DIRECTORY_NAME } from "./directory";
-import { isAvatar } from "../shared/account";
+import { STATS_MIN_PLAYERS, isAvatar } from "../shared/account";
 import type { Env } from "./env";
 
 interface StoredPlayer extends Player {
@@ -31,6 +31,8 @@ interface StoredPlayer extends Player {
   token: string;
   /** Profilbild für den Wartebereich (null/fehlt = Gast). Vom Browser gemeldet, nur Deko. */
   avatar?: string | null;
+  /** Konto hinter diesem Platz (aus dem Login-Cookie) – nur für Siege, nie an Browser senden */
+  userId?: string | null;
 }
 
 interface RoomState {
@@ -154,6 +156,8 @@ export class GameRoom extends DurableObject<Env> {
     const name = cleanName(url.searchParams.get("name")) || "Gast";
     const rawAvatar = url.searchParams.get("avatar");
     const avatar = isAvatar(rawAvatar) ? rawAvatar : null;
+    // Angemeldet? Dann zählt ein Sieg auf diesem Platz für das Konto (Profil, Ranglisten)
+    const userId = await this.accountOf(request);
 
     const pair = new WebSocketPair();
     const [client, server] = [pair[0], pair[1]];
@@ -184,11 +188,12 @@ export class GameRoom extends DurableObject<Env> {
       }
       if (name && name !== player.name) player.name = name;
       player.avatar = avatar;
+      player.userId = userId;
       if (token === room.hostToken && room.phase === "lobby") room.hostId = player.id;
     } else {
       if (room.phase !== "lobby") return reject(CloseCode.ALREADY_STARTED, "Das Spiel läuft bereits");
       if (room.players.length >= game.meta.maxPlayers) return reject(CloseCode.ROOM_FULL, "Der Raum ist voll");
-      player = { id: `p${room.nextPlayerNum++}`, name, seat: room.players.length, token, avatar };
+      player = { id: `p${room.nextPlayerNum++}`, name, seat: room.players.length, token, avatar, userId };
       room.players.push(player);
       if (!room.hostId || token === room.hostToken) room.hostId = player.id;
     }
@@ -401,6 +406,34 @@ export class GameRoom extends DurableObject<Env> {
     if (result) {
       room.result = result;
       room.phase = "finished";
+      this.recordResult(room, game, result);
+    }
+  }
+
+  /** Siege/Partien der angemeldeten Mitspieler ans Directory melden (im Hintergrund). */
+  private recordResult(room: RoomState, game: AnyGame, result: GameResult): void {
+    if (room.matchPlayers.length < STATS_MIN_PLAYERS) return; // allein gegen Bots zählt nicht
+    const winners = new Set(Array.isArray(result.winners) ? result.winners : []);
+    const byUser = new Map<string, boolean>(); // ein Konto auf zwei Plätzen zählt einmal
+    for (const mp of room.matchPlayers) {
+      const userId = room.players.find((p) => p.id === mp.id)?.userId;
+      if (userId) byUser.set(userId, (byUser.get(userId) ?? false) || winners.has(mp.id));
+    }
+    if (!byUser.size) return;
+    const entries = [...byUser].map(([userId, won]) => ({ userId, won }));
+    const dir = this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName(DIRECTORY_NAME));
+    this.ctx.waitUntil(dir.recordResult(game.meta.id, room.groupId ?? null, entries).catch(() => {}));
+  }
+
+  /** Konto-ID zum Login-Cookie `sid` (oder null, auch bei Fehlern) */
+  private async accountOf(request: Request): Promise<string | null> {
+    const m = /(?:^|;\s*)sid=([0-9a-f]{64})(?:;|$)/.exec(request.headers.get("Cookie") ?? "");
+    if (!m) return null;
+    try {
+      const dir = this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName(DIRECTORY_NAME));
+      return await dir.accountForSession(m[1]);
+    } catch {
+      return null;
     }
   }
 

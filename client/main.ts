@@ -62,3 +62,12 @@ window.addEventListener("popstate", route);
 initTheme();
 sessionReady();
 route();
+
+// Service Worker: zeigt /offline.html, wenn die Seite ohne Netz geöffnet wird (public/sw.js)
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch(() => {
+      /* z. B. privater Modus – dann eben ohne Offline-Seite */
+    });
+  });
+}

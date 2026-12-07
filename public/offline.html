@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#6ec3ff" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Keine Verbindung · MT Games</title>
+    <!-- Wird vom Service Worker (sw.js) gezeigt, wenn beim Öffnen kein Netz da ist.
+         Muss ohne andere Dateien auskommen → alles inline. Farben wie in styles.css. -->
+    <script>
+      (function () {
+        var t = "day";
+        try {
+          var p = localStorage.getItem("jmp.theme");
+          var d = new Date(), m = d.getMonth(), h = d.getHours();
+          var from = [17, 18, 19, 20, 21, 21, 21, 21, 20, 19, 17, 17][m];
+          var until = [8, 7, 7, 6, 6, 5, 5, 6, 7, 7, 7, 8][m];
+          t = p === "night" || p === "day" ? p : h >= from || h < until ? "night" : "day";
+        } catch (e) {}
+        document.documentElement.dataset.theme = t;
+      })();
+    </script>
+    <style>
+      :root {
+        --sky: linear-gradient(180deg, #6ec3ff 0%, #a9dcff 38%, #dff1ff 70%, #fff3d9 100%);
+        --card: rgb(255 255 255 / 0.82);
+        --text: #1c2740;
+        --muted: #5d6b85;
+        --accent: #5468f0;
+      }
+      [data-theme="night"] {
+        --sky: linear-gradient(180deg, #070b24 0%, #111a45 40%, #2a2d68 72%, #4b3f7a 100%);
+        --card: rgb(22 30 56 / 0.85);
+        --text: #eef1ff;
+        --muted: #a6afd6;
+        --accent: #6f7ef7;
+      }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; min-height: 100dvh; }
+      body {
+        display: grid;
+        place-items: center;
+        padding: max(24px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom));
+        background: var(--sky);
+        color: var(--text);
+        font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      }
+      main {
+        width: min(100%, 420px);
+        padding: 32px 24px;
+        border-radius: 24px;
+        background: var(--card);
+        box-shadow: 0 10px 30px rgb(0 0 0 / 0.15);
+        text-align: center;
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+      }
+      .icon { font-size: 3.5rem; line-height: 1; animation: wobble 2.4s ease-in-out infinite; }
+      h1 { font-size: 1.5rem; margin: 16px 0 8px; }
+      p { color: var(--muted); margin: 0 0 24px; line-height: 1.45; }
+      button {
+        min-height: 48px;
+        width: 100%;
+        border: 0;
+        border-radius: 999px;
+        background: var(--accent);
+        color: #fff;
+        font: inherit;
+        font-weight: 700;
+        font-size: 1.05rem;
+        touch-action: manipulation;
+        cursor: pointer;
+      }
+      @keyframes wobble { 50% { transform: translateY(-6px) rotate(-6deg); } }
+      @media (prefers-reduced-motion: reduce) { .icon { animation: none; } }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="icon" aria-hidden="true">📡</div>
+      <h1>Keine Verbindung</h1>
+      <p>Dein Handy ist gerade offline. Sobald das Internet wieder da ist, geht es automatisch weiter.</p>
+      <button type="button" onclick="location.reload()">Nochmal versuchen</button>
+    </main>
+    <script>
+      addEventListener("online", function () { location.reload(); });
+      // Manche Handys melden „online“ nicht zuverlässig → alle 5 s leise nachsehen
+      setInterval(function () {
+        if (!navigator.onLine) return;
+        fetch("/favicon.svg", { cache: "no-store" }).then(function (r) { if (r.ok) location.reload(); }, function () {});
+      }, 5000);
+    </script>
+  </body>
+</html>

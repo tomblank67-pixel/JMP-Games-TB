@@ -9,7 +9,7 @@ import { GROUP_NAME_MAX } from "../../shared/account";
 import { createRoom, post, roomInfo } from "../api";
 import { h, modal, replace, toast } from "../dom";
 import { navigate } from "../main";
-import { getSession, onSession, type Session } from "../session";
+import { getSession, onSession, pendingCount, type Session } from "../session";
 import { getName } from "../storage";
 import { avatarImg } from "./avatar";
 import { gameBrowser } from "./game-browser";
@@ -127,7 +127,7 @@ function quickRow(s: Session): HTMLElement[] {
         : "🤝",
       " Freunde",
       h("span", { class: "muted small" }, ` · ${online} online`),
-      state.incoming.length ? h("span", { class: "dot-badge" }, String(state.incoming.length)) : null,
+      pendingCount(state) ? h("span", { class: "dot-badge" }, String(pendingCount(state))) : null,
     ),
     h("button", { class: "chip quick-chip", type: "button", onclick: newGroup }, "+ Neue Gruppe"),
   ];

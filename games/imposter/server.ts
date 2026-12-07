@@ -435,8 +435,15 @@ export default defineGame<State, Move, View>({
     name: "Imposter",
     description: "Alle kennen das geheime Wort – nur einer nicht. Findet den Imposter!",
     icon: "🕵️",
+    thumbnail: "/imposter/thumb.svg",
     minPlayers: 3,
     maxPlayers: 20,
+    rules: [
+      "Jeder sieht seine geheime Karte auf dem eigenen Handy: das Wort – oder „Imposter“.",
+      "Reihum nennt jeder einen Begriff zum Wort. Der Imposter muss bluffen.",
+      "Dann stimmt ihr geheim ab, wer rausfliegt. Ist es der Imposter, darf er noch das Wort raten.",
+      "Crew gewinnt, wenn alle Imposter raus sind. Der Jester gewinnt, wenn er rausgewählt wird.",
+    ],
   },
 
   setup(ctx) {

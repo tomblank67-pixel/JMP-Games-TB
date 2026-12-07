@@ -14,6 +14,7 @@ import {
   CloseCode,
   PING,
   PONG,
+  RELAY_MAX_BYTES,
   cleanName,
   type ClientMessage,
   type PublicPlayer,
@@ -213,6 +214,9 @@ export class GameRoom extends DurableObject<Env> {
     const me = room.players.find((p) => p.id === att.playerId);
     if (!game || !me) return;
 
+    // Echtzeit-Daten: nur weiterreichen – kein Speichern, kein Snapshot.
+    if (msg?.type === "relay") return this.relay(room, me.id, msg, raw.length);
+
     const error = this.handle(room, game, me, msg, ws);
     if (error) return this.sendError(ws, error);
     await this.touchAndBroadcast();
@@ -357,6 +361,23 @@ export class GameRoom extends DurableObject<Env> {
       }
       default:
         return "Unbekannte Nachricht";
+    }
+  }
+
+  /** Relay-Nachricht an andere Teilnehmer der laufenden Partie weiterreichen. */
+  private relay(room: RoomState, from: string, msg: { data: unknown; to?: string }, size: number): void {
+    if (room.phase !== "playing" || size > RELAY_MAX_BYTES) return;
+    if (!room.matchPlayers.some((p) => p.id === from)) return;
+    const out = JSON.stringify({ type: "relay", from, data: msg.data } satisfies ServerMessage);
+    const targets = typeof msg.to === "string" ? this.ctx.getWebSockets(msg.to) : this.openSockets();
+    for (const ws of targets) {
+      const att = ws.deserializeAttachment() as SocketAttachment | null;
+      if (!att || att.playerId === from || ws.readyState !== WebSocket.OPEN) continue;
+      try {
+        ws.send(out);
+      } catch {
+        /* egal – Echtzeit-Daten dürfen verloren gehen */
+      }
     }
   }
 

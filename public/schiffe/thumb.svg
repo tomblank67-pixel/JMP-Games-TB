@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 104 104">
+  <defs>
+    <linearGradient id="sea" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6cc0ff"/><stop offset="1" stop-color="#1c6fb8"/></linearGradient>
+    <pattern id="grid" width="13" height="13" patternUnits="userSpaceOnUse" x="0" y="0"><path d="M13 0V13H0" fill="none" stroke="#fff" stroke-opacity=".28" stroke-width="1"/></pattern>
+    <linearGradient id="hull" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9aa3b5"/><stop offset="1" stop-color="#5d6474"/></linearGradient>
+  </defs>
+  <rect width="104" height="104" rx="18" fill="url(#sea)"/>
+  <rect width="104" height="104" rx="18" fill="url(#grid)"/>
+  <g fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="1.6" stroke-linecap="round">
+    <path d="M8 22 q4 -3 8 0 t8 0"/><path d="M72 88 q4 -3 8 0 t8 0"/><path d="M10 84 q4 -3 8 0"/>
+  </g>
+  <!-- Schiff -->
+  <g transform="translate(0 6)">
+    <path d="M18 54 H88 L80 68 H26 Z" fill="url(#hull)" stroke="#1c2740" stroke-width="1.8" stroke-linejoin="round"/>
+    <rect x="34" y="44" width="30" height="10" rx="2" fill="#c9cfdd" stroke="#1c2740" stroke-width="1.6"/>
+    <rect x="44" y="34" width="14" height="10" rx="2" fill="#e9edf5" stroke="#1c2740" stroke-width="1.6"/>
+    <rect x="49" y="26" width="4" height="8" fill="#ff6b6b" stroke="#1c2740" stroke-width="1.2"/>
+    <path d="M64 48 H78" stroke="#1c2740" stroke-width="3" stroke-linecap="round"/>
+    <g fill="#1c2740"><circle cx="40" cy="49" r="1.6"/><circle cx="47" cy="49" r="1.6"/><circle cx="54" cy="49" r="1.6"/></g>
+    <path d="M14 70 Q24 64 34 70 T54 70 T74 70 T94 70" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" opacity=".8"/>
+  </g>
+  <!-- Treffer + Fehlschuss -->
+  <g transform="translate(70 26)">
+    <path d="M0 -12 L3 -4 L11 -6 L5 1 L11 8 L2 5 L0 13 L-3 5 L-11 8 L-5 1 L-11 -6 L-3 -4 Z" fill="#ffa94d" stroke="#ff6b6b" stroke-width="1.5" stroke-linejoin="round"/>
+    <circle r="4" fill="#ffd43b"/>
+  </g>
+  <circle cx="22" cy="34" r="4" fill="#fff" opacity=".85"/>
+  <circle cx="22" cy="34" r="7" fill="none" stroke="#fff" stroke-width="1.2" opacity=".5"/>
+</svg>

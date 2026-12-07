@@ -351,6 +351,7 @@ export default defineGame<State, Move, View>({
     name: "Wortspione",
     description: "25 Wörter, ein Hinweis: Findet eure Agenten und meidet die Bombe! Ab 4 Team gegen Team, zu zweit/dritt im Koop.",
     icon: "🕵️",
+    thumbnail: "/wortspione/thumb.svg",
     minPlayers: 2,
     maxPlayers: 12,
   },

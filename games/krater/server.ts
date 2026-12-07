@@ -830,6 +830,7 @@ export default defineGame<State, Move, View>({
     name: "Kraterkrawall",
     description: "Panzer-Artillerie: Winkel, Kraft, Wind – Kisten sammeln, Krater sprengen.",
     icon: "💥",
+    thumbnail: "/krater/thumb.svg",
     minPlayers: 1,
     maxPlayers: MAX_TANKS,
     rules: [

@@ -72,6 +72,9 @@ export function gameBrowser(onPick: (game: GameMeta) => Promise<void> | void): G
   const sortGroup = h("div", { class: "segmented", role: "group", "aria-label": "Sortierung" });
   const count = h("p", { class: "muted small", "aria-live": "polite" });
   const grid = h("div", { class: "tiles", "aria-busy": "true" }, h("p", { class: "muted" }, "Lade Spiele…"));
+  // Unter dem letzten Spiel: Hinweis, dass noch mehr kommt (erst sichtbar, wenn Spiele da sind)
+  const soon = comingSoon();
+  soon.hidden = true;
 
   const renderSort = () =>
     replace(
@@ -120,6 +123,7 @@ export function gameBrowser(onPick: (game: GameMeta) => Promise<void> | void): G
     const hits = q ? games.filter((g) => norm(`${g.name} ${g.description}`).includes(q)) : games;
     count.textContent = q ? `${hits.length} von ${games.length} Spielen` : `${games.length} Spiele`;
     if (!hits.length) {
+      soon.hidden = true;
       replace(
         grid,
         h(
@@ -149,9 +153,8 @@ export function gameBrowser(onPick: (game: GameMeta) => Promise<void> | void): G
         const n = showPlays ? (plays![g.id] ?? 0) : null;
         return gameTile(g, () => onPick(g), !n ? undefined : `${n}× gespielt`);
       }),
-      // Ganz unten (nicht beim Suchen): Hinweis, dass noch mehr kommt
-      q ? null : comingSoon(),
     );
+    soon.hidden = !!q; // beim Suchen ausblenden
   }
 
   renderSort();
@@ -172,6 +175,7 @@ export function gameBrowser(onPick: (game: GameMeta) => Promise<void> | void): G
     h("div", { class: "browser-tools" }, search, sortGroup),
     count,
     grid,
+    soon,
   );
   return {
     el,

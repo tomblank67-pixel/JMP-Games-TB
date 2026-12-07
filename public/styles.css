@@ -474,10 +474,26 @@ a {
   font-weight: 700;
 }
 
+/* Flex statt Grid: eine unvollständige letzte Reihe (z. B. ungerade Spielzahl)
+   steht mittig statt links. 2 Spalten auf Handys, 3 ab etwas breiteren Bildschirmen. */
 .tiles {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  --cols: 2;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: var(--space-3);
+}
+.tiles > .tile {
+  flex: 0 0 calc((100% - (var(--cols) - 1) * var(--space-3)) / var(--cols));
+  min-width: 0;
+}
+.tiles > :not(.tile) {
+  flex: 1 1 100%;
+}
+@media (min-width: 520px) {
+  .tiles {
+    --cols: 3;
+  }
 }
 .tile {
   --tile-c: var(--fun-5);
@@ -509,10 +525,8 @@ a {
 .tile:nth-child(6n + 6) { --tile-c: var(--fun-3); }
 /* „Weitere Spiele folgen …“ – volle Breite, mittig unter dem letzten Spiel */
 .coming-soon {
-  grid-column: 1 / -1;
-  justify-self: center;
   width: min(100%, 360px);
-  margin-top: var(--space-2);
+  margin: var(--space-2) auto 0;
   padding: var(--space-4) var(--space-5);
   text-align: center;
   border-radius: var(--radius-lg);

@@ -27,7 +27,7 @@ import {
 } from "./rules";
 import type { Move, PlayerStats, View } from "./server";
 
-const DEFAULT_PHOTO = "/tom/tom.webp";
+const DEFAULT_PHOTO = "/tom/tom.svg";
 const HIT_HOLD_MS = 420;
 const OUCH = ["Autsch!", "Au!", "Hey!", "Grrr!", "Aua!"];
 

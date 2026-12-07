@@ -197,6 +197,13 @@ games/
                         Undo/Redo, WebP-Kompression); client-show.ts = Gruppenchat-Auflösung, Daumenkino-Player,
                         Reaktionen (per Relay), Album als PNG speichern; Bilder nur per getAsset, nie in der View;
                         Malfarben sind bewusst feste Hex-Werte (Bildinhalt, kein UI); Kachelbild: public/tomtelefono/thumb.svg
+  werwolf/              „Werwolf“ (5–14, Partyspiel für Treffen: Karten + Nacht in der App, Tag live im Raum)
+                        Phase "prep": Moderation (App / Spielleiter = Host ohne Karte), Wölfe, Seherin/Hexe/
+                        Jäger/Amor, Abstimmung live (Host trägt ein) oder digital; rules.ts = Stapel, Sieg, Texte;
+                        Nacht: Amor → Wölfe (einig) → Seherin → Hexe; tote Rollen laufen mit Schein-Dauer weiter
+                        (verrät sonst den Tod), Zeitlimits per nextDeadline; client-cards.ts = Tarot-Karten (SVG,
+                        3D-Flip, nur gedrückt sichtbar), client-sound.ts = dezente Klänge (Standard: nur Host);
+                        dunkle Mondschein-Palette = color-mix aus --fun-* mit black/white; Kachelbild: public/werwolf/thumb.svg
 client/                 Frontend (Vanilla TypeScript, wird mit esbuild gebündelt)
   main.ts               Router: /, /spiel/<id>/<CODE>, /gruppe/<id>, /freunde, /konto
   session.ts            Login-Zustand, Hub-WebSocket, Einladungs-Popups (onSession abonnieren)

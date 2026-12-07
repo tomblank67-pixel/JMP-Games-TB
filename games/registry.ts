@@ -24,6 +24,7 @@ import letzteKarte from "./letzte-karte/server";
 import kuizzler from "./kuizzler/server";
 import strich from "./strich/server";
 import tomtelefono from "./tomtelefono/server";
+import werwolf from "./werwolf/server";
 
 export const GAMES: AnyGame[] = [
   vorlage,
@@ -41,6 +42,7 @@ export const GAMES: AnyGame[] = [
   kuizzler,
   strich,
   tomtelefono,
+  werwolf,
   // weitere Spiele hier eintragen
 ];
 

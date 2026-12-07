@@ -1,5 +1,5 @@
 /**
- * „Werwolf“ – Rollenkarten im Tarot-Stil (nur Browser).
+ * „Waswolf“ – Rollenkarten im Tarot-Stil (nur Browser).
  *
  * Jede Karte: Ornament-Rahmen (Gold), Team-Band, Bogenfenster mit eigener SVG-Illustration,
  * Rollenname, Kurzbeschreibung. Alle Farben kommen aus CSS-Variablen (siehe CARD_CSS):
@@ -238,7 +238,7 @@ export function coverFace(label?: string): HTMLElement {
     { class: "ww-face ww-cover" },
     corners(),
     art,
-    h("div", { class: "ww-cover-title" }, "Werwolf"),
+    h("div", { class: "ww-cover-title" }, "Waswolf"),
     label ? h("div", { class: "ww-cover-hint" }, label) : null,
   );
 }

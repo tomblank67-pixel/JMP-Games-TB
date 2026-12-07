@@ -1,11 +1,11 @@
 /**
- * „Werwolf“ – dezente Stimmungsklänge, komplett per Web Audio erzeugt (keine Dateien).
+ * „Waswolf“ – dezente Stimmungsklänge, komplett per Web Audio erzeugt (keine Dateien).
  * Nachtwind + Glockenschlag, fernes Heulen, Vogelzwitschern + warmer Akkord zum Tag.
  *
  * Da alle im selben Raum sitzen, spielt standardmäßig NUR das Handy des Hosts
  * (sonst hallt es aus zehn Handys versetzt). Jeder kann es per 🔔/🔕 selbst umstellen.
  */
-const KEY = "werwolf-sound";
+const KEY = "waswolf-sound";
 
 export class Sfx {
   private ctx: AudioContext | null = null;

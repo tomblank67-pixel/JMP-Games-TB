@@ -1,5 +1,5 @@
 /**
- * „Werwolf“ – reine Regel-Helfer und Tabellen (Server UND Browser).
+ * „Waswolf“ – reine Regel-Helfer und Tabellen (Server UND Browser).
  * Kein DOM, keine Zeit, kein Zufall, nichts Geheimes.
  */
 

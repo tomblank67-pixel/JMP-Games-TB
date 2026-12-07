@@ -1,13 +1,13 @@
 /**
- * Logik-Tests für „Werwolf“ (games/werwolf/server.ts + rules.ts).
+ * Logik-Tests für „Waswolf“ (games/waswolf/server.ts + rules.ts).
  *
  *   npm test
  *
  * Läuft ohne Test-Framework: esbuild bündelt diese Datei, Node führt sie aus.
  * Der Mini-Harness bildet nach, was src/room.ts mit einem Spiel macht.
  */
-import werwolf, { type Move, type State, type View } from "../games/werwolf/server";
-import { buildDeck, checkWinner, DEFAULT_SETTINGS, maxWolves, readSettings, type RoleId } from "../games/werwolf/rules";
+import waswolf, { type Move, type State, type View } from "../games/waswolf/server";
+import { buildDeck, checkWinner, DEFAULT_SETTINGS, maxWolves, readSettings, type RoleId } from "../games/waswolf/rules";
 import type { GameContext } from "../games/types";
 
 // ------------------------------------------------------------------ Mini-Testrunner
@@ -44,7 +44,7 @@ function makeMatch(n = 6, opts: { seed?: number; settings?: Record<string, unkno
     hostId: "p1",
     carry: null,
   };
-  let state: State = structuredClone(werwolf.setup(ctx));
+  let state: State = structuredClone(waswolf.setup(ctx));
   const m = {
     ctx,
     get state() {
@@ -57,9 +57,9 @@ function makeMatch(n = 6, opts: { seed?: number; settings?: Record<string, unkno
       clock += ms;
     },
     move(pid: string, move: unknown): string | null {
-      const err = werwolf.validateMove(state, pid, move, ctx);
+      const err = waswolf.validateMove(state, pid, move, ctx);
       if (err) return err;
-      state = structuredClone(werwolf.applyMove(state, pid, move as Move, ctx));
+      state = structuredClone(waswolf.applyMove(state, pid, move as Move, ctx));
       return null;
     },
     ok(pid: string, move: unknown) {
@@ -67,13 +67,13 @@ function makeMatch(n = 6, opts: { seed?: number; settings?: Record<string, unkno
       if (err) throw new Error(`Zug ${JSON.stringify(move)} von ${pid} abgelehnt: ${err}`);
     },
     view(pid: string): View {
-      return JSON.parse(JSON.stringify(werwolf.getView(state, pid, ctx)));
+      return JSON.parse(JSON.stringify(waswolf.getView(state, pid, ctx)));
     },
     timeout() {
-      const d = werwolf.nextDeadline!(state, ctx);
-      if (d !== null && clock >= d) state = structuredClone(werwolf.onTimeout!(state, ctx));
+      const d = waswolf.nextDeadline!(state, ctx);
+      if (d !== null && clock >= d) state = structuredClone(waswolf.onTimeout!(state, ctx));
     },
-    result: () => werwolf.getResult(state, ctx),
+    result: () => waswolf.getResult(state, ctx),
     who: (r: RoleId) => Object.keys(state.roles).filter((id) => state.roles[id] === r),
   };
   if (opts.settings) m.ok("p1", { type: "settings", patch: opts.settings });
@@ -139,10 +139,10 @@ test("Nur der Host stellt ein und teilt aus", () => {
     now: () => clock++,
     hostId: "p1",
   };
-  const s = werwolf.setup(ctx);
-  assert(werwolf.validateMove(s, "p2", { type: "start" }, ctx));
-  assert(werwolf.validateMove(s, "p1", { type: "settings", patch: { hack: 1 } }, ctx));
-  eq(werwolf.validateMove(s, "p1", { type: "settings", patch: { amor: true } }, ctx), null);
+  const s = waswolf.setup(ctx);
+  assert(waswolf.validateMove(s, "p2", { type: "start" }, ctx));
+  assert(waswolf.validateMove(s, "p1", { type: "settings", patch: { hack: 1 } }, ctx));
+  eq(waswolf.validateMove(s, "p1", { type: "settings", patch: { amor: true } }, ctx), null);
 });
 
 test("Sicht: Rollen geheim, Wölfe kennen ihr Rudel", () => {
@@ -225,7 +225,7 @@ test("Tote Seherin: Schritt läuft mit Schein-Dauer weiter", () => {
   m.ok("p2", { type: "wolf", target: "p6" });
   eq(m.view("p5").step, "seherin");
   assert(m.state.stepFake, "Schein-Schritt");
-  const d = werwolf.nextDeadline!(m.state, m.ctx)!;
+  const d = waswolf.nextDeadline!(m.state, m.ctx)!;
   assert(d - m.ctx.now() >= 7000, "dauert ein paar Sekunden");
   m.advance(d - m.ctx.now());
   m.timeout();
@@ -363,8 +363,8 @@ test("Geisterblick nur für Ausgeschiedene (wenn erlaubt)", () => {
 
 test("„Nochmal spielen“ behält die Einstellungen", () => {
   const m = makeMatch(6, { settings: { amor: true, vote: "digital" } });
-  const carry = werwolf.carryOver!(m.state);
-  const s2 = werwolf.setup({ ...m.ctx, carry });
+  const carry = waswolf.carryOver!(m.state);
+  const s2 = waswolf.setup({ ...m.ctx, carry });
   eq(s2.settings.amor, true);
   eq(s2.settings.vote, "digital");
 });
@@ -381,5 +381,5 @@ for (const t of tests) {
     console.log(`  ✗ ${t.name}\n    ${(e as Error).message}`);
   }
 }
-console.log(failed ? `\nwerwolf: ${failed} von ${tests.length} Tests fehlgeschlagen` : `\nwerwolf: alle ${tests.length} Tests grün`);
+console.log(failed ? `\nwaswolf: ${failed} von ${tests.length} Tests fehlgeschlagen` : `\nwaswolf: alle ${tests.length} Tests grün`);
 if (failed) process.exit(1);

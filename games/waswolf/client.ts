@@ -1,5 +1,5 @@
 /**
- * „Werwolf“ – Client-UI.
+ * „Waswolf“ – Client-UI.
  *
  * Phasen (aus der View): prep → reveal → night ⇄ (hunter) → day → (vote) → verdict → night …
  *                        bzw. Spielleiter-Modus: prep → reveal → leiter → done
@@ -371,7 +371,7 @@ function svgSpan(markup: string, cls: string): HTMLElement {
 }
 
 export default defineClient<View, Move>((root, api) => {
-  injectStyle("werwolf", CSS);
+  injectStyle("waswolf", CSS);
   const sfx = new Sfx();
 
   const sky = h(
@@ -740,7 +740,7 @@ export default defineClient<View, Move>((root, api) => {
         "div",
         { class: "ww-title" },
         fan,
-        h("h2", null, "Werwolf"),
+        h("h2", null, "Waswolf"),
         h("div", { class: "ww-orn" }, h("i")),
         h("p", { class: "ww-lead" }, host ? "Bereite das Dorf vor – dann wird es Nacht." : "Der Host bereitet das Dorf vor …"),
       ),

@@ -1,5 +1,5 @@
 /**
- * „Werwolf“ – Partyspiel für Treffen in einer Runde.
+ * „Waswolf“ – Partyspiel für Treffen in einer Runde.
  * Die App verteilt geheime Rollenkarten und moderiert die Nacht; diskutiert und
  * abgestimmt wird am Tag live im Raum.
  *
@@ -382,11 +382,11 @@ function actionFor(s: State, id: string): Action | null {
 
 export default defineGame<State, Move, View>({
   meta: {
-    id: "werwolf",
-    name: "Werwolf",
+    id: "waswolf",
+    name: "Waswolf",
     description: "Geheime Rollen, stille Nächte, hitzige Tage: Findet die Werwölfe in eurer Runde!",
     icon: "🐺",
-    thumbnail: "/werwolf/thumb.svg",
+    thumbnail: "/waswolf/thumb.svg",
     minPlayers: MIN_PLAYERS,
     maxPlayers: MAX_PLAYERS,
     rules: [

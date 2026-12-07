@@ -89,9 +89,12 @@ Browser (Vanilla TS)                  Cloudflare Worker (src/index.ts)
   192 px, rund freigestellt). Spalte `users.avatar` (Schema v3, v4 = Reparatur: jedes Konto
   ohne gültiges Tier bekommt ein zufälliges; neue Konten bei der Registrierung). Client zeigt bei
   fehlendem Wert ein festes Tier aus der ID (`avatarOf`) – nie ein kaputtes Bild. Auswahl unter
-  /konto = eine endlos wischbare Reihe (Liste 5× kopiert, Start mittig beim aktuellen Tier). Ändern per `POST /api/me {avatar}`. Angezeigt NUR im Hub
-  (Freunde, Gruppen, Konto, Kopfzeile, Einladungs-Popup) via `client/views/avatar.ts` –
-  **nie in Spielen** (Raum-Kopfzeile: `topbar({ inGame: true })`, Spiele bekommen kein Avatar).
+  /konto = eine endlos wischbare Reihe (Liste 5× kopiert, Start mittig beim aktuellen Tier). Ändern per `POST /api/me {avatar}`. Angezeigt im Hub
+  (Freunde, Gruppen, Konto, Kopfzeile, Einladungs-Popup) und im **Wartebereich** (Spielerliste nur
+  in Phase lobby, „Freunde einladen“) via `client/views/avatar.ts` – **nie im Spiel selbst**
+  (Raum-Kopfzeile: `topbar({ inGame: true })`; `ctx.players` hat kein Avatar, room.ts setzt für die
+  Spiel-UI `avatar: null`). Der Browser meldet sein Tier per `?avatar=` beim Raum-Beitritt (nur Deko,
+  nur auf Gültigkeit geprüft) → `PublicPlayer.avatar`; Gäste = null → graues Standardbild (`playerAvatar`).
 - **Konto löschen:** `POST /api/me/delete {confirm:"SCHADE"}` (Wort statt Passwort, `DELETE_CONFIRM_WORD`) → löscht Nutzer, Sessions, Freunde,
   Anfragen, Mitgliedschaften (leere Gruppen weg, sonst übernimmt das älteste Mitglied),
   schließt die Hubs des Kontos und benachrichtigt die Kontakte.

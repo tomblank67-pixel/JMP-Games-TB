@@ -146,13 +146,10 @@ export function gameBrowser(onPick: (game: GameMeta) => Promise<void> | void): G
       );
       return;
     }
-    const showPlays = sort === "popular" && plays;
+    // „Beliebt“ sortiert nur – die Anzahl der Partien wird bewusst nicht angezeigt.
     replace(
       grid,
-      sorted(hits).map((g) => {
-        const n = showPlays ? (plays![g.id] ?? 0) : null;
-        return gameTile(g, () => onPick(g), !n ? undefined : `${n}× gespielt`);
-      }),
+      sorted(hits).map((g) => gameTile(g, () => onPick(g))),
     );
     soon.hidden = !!q; // beim Suchen ausblenden
   }

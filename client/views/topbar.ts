@@ -49,7 +49,7 @@ export function topbar(opts: { back?: string; title?: string } = {}): Topbar {
     : h(
         "div",
         { class: "brand-wrap" },
-        h("a", { class: "brand", href: "/", "data-link": true }, logo(), h("span", null, h("span", { class: "brand-mt" }, "MT"), " Games")),
+        h("a", { class: "brand", href: "/", "data-link": true }, logo(), h("span", null, h("span", { class: "brand-mt", "aria-label": "MT" }, h("span", { "aria-hidden": "true" }, "M"), h("span", { "aria-hidden": "true" }, "T")), " Games")),
         online,
       );
   const extra = h("span", { class: "topbar-extra" });

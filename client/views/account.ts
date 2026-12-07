@@ -2,12 +2,12 @@
 import { MAX_NAME_LENGTH } from "../../shared/protocol";
 import { PASSWORD_MIN, USERNAME_MAX } from "../../shared/account";
 import { post } from "../api";
-import { h, replace, toast } from "../dom";
+import { h, modal, replace, toast } from "../dom";
 import { navigate } from "../main";
-import { getSession, login, logout, onSession, register, sessionReady, type Session } from "../session";
+import { deleteAccount, getSession, login, logout, onSession, register, sessionReady, type Session } from "../session";
 import { getName } from "../storage";
 import { getThemePref, setThemePref, type ThemePref } from "../theme";
-import { topbar } from "./topbar";
+import { siteFooter, topbar } from "./topbar";
 
 export function renderAccount(root: HTMLElement): () => void {
   const bar = topbar({ back: "/", title: "Konto" });
@@ -15,7 +15,7 @@ export function renderAccount(root: HTMLElement): () => void {
   const content = h("div", { class: "stack-lg" });
   replace(root, bar.el, main);
   // Darstellung (Tag/Nacht) – auch ohne Konto einstellbar
-  replace(main, content, themeCard());
+  replace(main, content, themeCard(), siteFooter());
 
   /** Nach dem Login dorthin zurück, wo man herkam (?weiter=/spiel/…) */
   const next = new URLSearchParams(location.search).get("weiter");
@@ -184,7 +184,59 @@ export function renderAccount(root: HTMLElement): () => void {
         },
         "Abmelden",
       ),
+      h(
+        "button",
+        { class: "btn btn-danger-ghost", type: "button", onclick: () => confirmDelete(user.username) },
+        "🗑️ Konto löschen",
+      ),
     );
+  }
+
+  /** Sicherheitsabfrage „Willst du dein Konto wirklich löschen?“ + Passwort */
+  function confirmDelete(username: string): void {
+    const pw = h("input", {
+      class: "input",
+      id: "delete-pw",
+      type: "password",
+      autocomplete: "current-password",
+      placeholder: "Dein Passwort",
+      required: true,
+    });
+    const submit = h("button", { class: "btn btn-danger btn-lg", type: "submit" }, "Ja, Konto löschen");
+    const close = modal(
+      h(
+        "form",
+        {
+          class: "card stack",
+          onsubmit: async (e: Event) => {
+            e.preventDefault();
+            submit.disabled = true;
+            try {
+              await deleteAccount(pw.value);
+              close();
+              toast("Dein Konto wurde gelöscht");
+              navigate("/");
+            } catch (err) {
+              toast((err as Error).message);
+              submit.disabled = false;
+              pw.select();
+            }
+          },
+        },
+        h("p", { class: "h2" }, "Willst du dein Konto wirklich löschen?"),
+        h(
+          "p",
+          { class: "muted small" },
+          `@${username} wird endgültig gelöscht – mit Freundesliste, Anfragen und Gruppen-Mitgliedschaften. `,
+          "Das lässt sich nicht rückgängig machen.",
+        ),
+        h("label", { class: "label", for: "delete-pw" }, "Zur Sicherheit: Passwort"),
+        pw,
+        submit,
+        h("button", { class: "btn btn-ghost", type: "button", onclick: () => close() }, "Abbrechen"),
+      ),
+    );
+    pw.focus();
   }
 
   replace(content, h("p", { class: "muted center" }, "Lade…"));

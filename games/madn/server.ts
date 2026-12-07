@@ -486,7 +486,7 @@ function begin(state: State, ctx: GameContext): void {
 export default defineGame<State, Move, View>({
   meta: {
     id: "madn",
-    name: "Mensch ärgere dich nicht",
+    name: "Ärger-Dich", // bewusst nicht der Markenname des Originals
     description: "Der Klassiker im Burgengarten – 2 bis 6 Spieler, mit Bots und Mystery-Chaos.",
     icon: "🎲",
     thumbnail: "/madn/thumb.svg",

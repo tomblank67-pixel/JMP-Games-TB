@@ -198,6 +198,7 @@ export class Directory extends DurableObject<Env> {
       const body = method === "POST" ? await readBody(request) : {};
 
       if (method === "POST" && path === "/api/me") return this.updateMe(me, body);
+      if (method === "POST" && path === "/api/me/delete") return await this.deleteAccount(me, body);
       if (method === "POST" && path === "/api/friends/request") return this.friendRequest(me, body);
       if (method === "POST" && path === "/api/friends/accept") return this.friendAccept(me, body);
       if (method === "POST" && path === "/api/friends/decline") return this.friendDecline(me, body);
@@ -277,6 +278,59 @@ export class Directory extends DurableObject<Env> {
     );
     const res = json({ user, state: this.stateFor(user.id) }, status);
     res.headers.append("set-cookie", sessionCookie(token, SESSION_TTL_MS));
+    return res;
+  }
+
+  /**
+   * Konto endgültig löschen (DSGVO: Recht auf Löschung). Zur Sicherheit mit Passwort.
+   * Entfernt Nutzer, Sessions, Freundschaften, Anfragen und Gruppen-Mitgliedschaften
+   * (Gruppen ohne Mitglieder verschwinden, sonst übernimmt das älteste Mitglied).
+   */
+  private async deleteAccount(me: UserInfo, body: Record<string, unknown>): Promise<Response> {
+    const now = Date.now();
+    const fails = this.failedLogins.get(me.username);
+    if (fails && fails.count >= LOGIN_MAX_FAILS && fails.until > now) {
+      throw new HttpError(429, "Zu viele Versuche – bitte in 15 Minuten nochmal");
+    }
+    const row = this.sql.exec("SELECT * FROM users WHERE id = ?", me.id).toArray()[0] as UserRow | undefined;
+    const ok = row && typeof body.password === "string" && (await verifyPassword(body.password, row.pw_hash));
+    if (!ok) {
+      const f = fails && fails.until > now ? fails : { count: 0, until: 0 };
+      this.failedLogins.set(me.username, { count: f.count + 1, until: now + LOGIN_LOCK_MS });
+      throw new HttpError(401, "Passwort falsch");
+    }
+
+    // Wer danach eine geänderte Liste sehen muss (vor dem Löschen merken)
+    const affected = new Set(this.contactsOf(me.id));
+    for (const r of this.sql.exec("SELECT from_id, to_id FROM friend_requests WHERE from_id = ? OR to_id = ?", me.id, me.id)) {
+      affected.add(String(r.from_id));
+      affected.add(String(r.to_id));
+    }
+    affected.delete(me.id);
+
+    this.ctx.storage.transactionSync(() => {
+      const groupIds = this.sql
+        .exec("SELECT group_id FROM group_members WHERE user_id = ?", me.id)
+        .toArray()
+        .map((r) => String(r.group_id));
+      this.sql.exec("DELETE FROM group_members WHERE user_id = ?", me.id);
+      for (const groupId of groupIds) {
+        const rest = this.memberIds(groupId);
+        if (rest.length === 0) this.sql.exec("DELETE FROM groups WHERE id = ?", groupId);
+        else this.sql.exec("UPDATE groups SET owner_id = ? WHERE id = ? AND owner_id = ?", rest[0], groupId, me.id);
+      }
+      this.sql.exec("DELETE FROM friends WHERE user_id = ? OR friend_id = ?", me.id, me.id);
+      this.sql.exec("DELETE FROM friend_requests WHERE from_id = ? OR to_id = ?", me.id, me.id);
+      this.sql.exec("DELETE FROM sessions WHERE user_id = ?", me.id);
+      this.sql.exec("DELETE FROM users WHERE id = ?", me.id);
+    });
+    this.failedLogins.delete(me.username);
+
+    // Offene Hubs dieses Kontos (alle Geräte) schließen → Browser verbinden sich als Gast neu
+    for (const ws of this.ctx.getWebSockets(me.id)) closeQuietly(ws, 1000, "Konto gelöscht");
+    this.notify([...affected]);
+    const res = json({ ok: true });
+    res.headers.append("set-cookie", sessionCookie("", 0));
     return res;
   }
 

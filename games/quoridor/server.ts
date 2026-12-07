@@ -124,7 +124,7 @@ function nextTurn(state: State, ctx: GameContext): void {
 export default defineGame<State, Move, View>({
   meta: {
     id: "quoridor",
-    name: "Quoridor",
+    name: "Wandläufer", // bewusst nicht der Markenname des Originals (ID bleibt "quoridor")
     description: "Lauf über die Wiese ans andere Ende – und bau dem Gegner Holzwände in den Weg.",
     icon: "🪵",
     thumbnail: "/quoridor/thumb.svg",

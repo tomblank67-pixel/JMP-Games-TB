@@ -104,3 +104,14 @@ export function topbar(opts: { back?: string; title?: string } = {}): Topbar {
     },
   };
 }
+
+/** Kleine Fußzeile mit Link zur Datenschutzerklärung (Startseite, Konto). */
+export function siteFooter(): HTMLElement {
+  return h(
+    "footer",
+    { class: "site-footer" },
+    h("a", { href: "/datenschutz", "data-link": true }, "Datenschutz"),
+    h("span", { "aria-hidden": "true" }, " · "),
+    h("span", null, "MT Games – ein Spaßprojekt unter Freunden"),
+  );
+}

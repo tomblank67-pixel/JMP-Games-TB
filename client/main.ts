@@ -5,6 +5,7 @@
  *   /gruppe/<id>           → Gruppe
  *   /freunde               → Freunde
  *   /konto                 → Anmelden / Registrieren / Profil
+ *   /datenschutz           → Datenschutzerklärung
  */
 import { sessionReady } from "./session";
 import { initTheme } from "./theme";
@@ -12,6 +13,7 @@ import { renderAccount } from "./views/account";
 import { renderFriends } from "./views/friends";
 import { renderGroup } from "./views/group";
 import { renderHome } from "./views/home";
+import { renderPrivacy } from "./views/privacy";
 import { renderRoom } from "./views/room";
 
 const app = document.getElementById("app")!;
@@ -32,6 +34,8 @@ function route(): void {
     cleanup = renderFriends(app);
   } else if (parts[0] === "konto" && parts.length === 1) {
     cleanup = renderAccount(app);
+  } else if (parts[0] === "datenschutz" && parts.length === 1) {
+    cleanup = renderPrivacy(app);
   } else {
     if (location.pathname !== "/") history.replaceState(null, "", "/");
     cleanup = renderHome(app);

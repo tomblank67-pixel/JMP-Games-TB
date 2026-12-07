@@ -74,6 +74,12 @@ export async function register(username: string, password: string, displayName: 
   apply(r.user, r.state);
 }
 
+/** Konto endgültig löschen (Passwort zur Bestätigung). Danach ist man Gast. */
+export async function deleteAccount(password: string): Promise<void> {
+  await post("/api/me/delete", { password });
+  apply(null, null);
+}
+
 export async function logout(): Promise<void> {
   await post("/api/auth/logout").catch(() => {});
   apply(null, null);

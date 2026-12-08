@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 104 104">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7cc4fa"/><stop offset="1" stop-color="#4dabf7"/>
+    </linearGradient>
+  </defs>
+  <rect width="104" height="104" rx="18" fill="url(#bg)"/>
+  <g transform="rotate(-4 52 54)">
+    <path d="M18 20h60l10 10v58H18z" fill="#fffaf0"/>
+    <path d="M78 20v10h10z" fill="#f1e3c0"/>
+    <g stroke="#a5d0f5" stroke-width="1.4">
+      <path d="M18 40h70M18 52h70M18 64h70M18 76h70"/>
+    </g>
+    <path d="M28 20v68" stroke="#ff8f8f" stroke-width="1.6"/>
+    <rect x="38" y="13" width="30" height="11" rx="1.5" fill="#ffe28a" opacity=".85" transform="rotate(3 53 18)"/>
+    <g fill="none" stroke="#2f5fa8" stroke-width="2.4" stroke-linecap="round">
+      <path d="M33 37c4-4 9-3 12 0M48 36h12"/>
+      <path d="M33 49c5 3 9-4 13-1M50 49h8"/>
+      <path d="M33 61c3-3 8-2 11 1"/>
+    </g>
+    <path d="M47 59l3 4 7-8" fill="none" stroke="#1f9d63" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <g transform="rotate(-12 72 74)">
+    <rect x="57" y="58" width="30" height="30" rx="6" fill="#fff" fill-opacity=".85" stroke="#e03131" stroke-width="3.5"/>
+    <text x="72" y="82" font-family="system-ui,sans-serif" font-size="22" font-weight="900" text-anchor="middle" fill="#e03131">B</text>
+  </g>
+</svg>

@@ -239,6 +239,13 @@ games/
                         (verrät sonst den Tod), Zeitlimits per nextDeadline; client-cards.ts = Tarot-Karten (SVG,
                         3D-Flip, nur gedrückt sichtbar), client-sound.ts = dezente Klänge (Standard: nur Host);
                         dunkle Mondschein-Palette = color-mix aus --fun-* mit black/white; Kachelbild: public/waswolf/thumb.svg
+  stadtland/            „Stadt, Land, Fluss“ (2–12, Collegeblock-Optik): Phase "prep" = Kategorien-Manager (Sets
+                        Klassik/Party/Gaming, eigene Kategorien; Mitspieler schlagen vor 💡, Host schaltet frei) +
+                        Runden/Zeit/Stopp-Modus/Endspurt/ohne Q-X-Y; Ablauf spin → write → collect → review → board → done.
+                        Antworten schickt der Browser gedrosselt; „collect“ = kurze Nachfrist für die letzten Eingaben.
+                        Auswertung Kategorie für Kategorie: Punkte rechnet rules.ts (20/10/5/0, Duplikate ohne Artikel/
+                        Umlaute), Mehrheit der anderen streicht, ⭐ → „beste Antworten“ auf dem Podest;
+                        client-sound.ts = Rascheln/Stempel/Ticken/Buzzer (Web Audio, abschaltbar); Kachelbild: public/stadtland/thumb.svg
 client/                 Frontend (Vanilla TypeScript, wird mit esbuild gebündelt)
   main.ts               Router: /, /spiel/<id>/<CODE>, /gruppe/<id>, /freunde, /konto
   session.ts            Login-Zustand, Hub-WebSocket, Einladungs-Popups (onSession abonnieren)

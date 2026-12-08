@@ -63,3 +63,38 @@ export function getVisitorId(): string {
     return (memoryVisitor ??= randomToken().replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 32));
   }
 }
+
+// ------------------------------------------------------------ Passwort vergessen
+
+const RESET_KEY = "jmp.reset";
+
+/** Laufende Anfrage „Passwort vergessen“ (übersteht Neuladen; Schlüssel ist geheim) */
+export interface PendingReset {
+  id: string;
+  secret: string;
+  code: string;
+  username: string;
+  expiresAt: number;
+}
+
+export function getPendingReset(): PendingReset | null {
+  try {
+    const r = JSON.parse(localStorage.getItem(RESET_KEY) ?? "null") as PendingReset | null;
+    if (!r || typeof r.id !== "string" || typeof r.secret !== "string" || !(r.expiresAt > Date.now())) {
+      localStorage.removeItem(RESET_KEY);
+      return null;
+    }
+    return r;
+  } catch {
+    return null;
+  }
+}
+
+export function setPendingReset(r: PendingReset | null): void {
+  try {
+    if (r) localStorage.setItem(RESET_KEY, JSON.stringify(r));
+    else localStorage.removeItem(RESET_KEY);
+  } catch {
+    /* privater Modus o. ä. */
+  }
+}

@@ -25,6 +25,7 @@ import kuizzler from "./kuizzler/server";
 import strich from "./strich/server";
 import tomtelefono from "./tomtelefono/server";
 import waswolf from "./waswolf/server";
+import stadtland from "./stadtland/server";
 import kisten from "./kisten/server";
 
 export const GAMES: AnyGame[] = [
@@ -44,6 +45,7 @@ export const GAMES: AnyGame[] = [
   strich,
   tomtelefono,
   waswolf,
+  stadtland,
   kisten,
   // weitere Spiele hier eintragen
 ];

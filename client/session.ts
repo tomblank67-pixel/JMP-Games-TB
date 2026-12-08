@@ -8,9 +8,9 @@
  */
 import type { HubMessage, HubState, UserInfo } from "../shared/account";
 import { post, request } from "./api";
-import { h, modal } from "./dom";
+import { h, modal, toast } from "./dom";
 import { navigate } from "./main";
-import { getVisitorId, setName } from "./storage";
+import { getVisitorId, setName, type PendingReset } from "./storage";
 import { ReconnectingSocket, wsUrl } from "./socket";
 import { avatarImg } from "./views/avatar";
 
@@ -81,6 +81,26 @@ export async function deleteAccount(confirm: string): Promise<void> {
   apply(null, null);
 }
 
+/**
+ * Passwort vergessen: fragt nach, ob ein Freund den Code bestätigt hat.
+ * Bei „done“ ist man danach direkt angemeldet.
+ */
+export async function checkReset(r: PendingReset): Promise<"pending" | "done" | "gone"> {
+  const res = await post<{ status: "pending" | "done" | "gone"; user?: UserInfo; state?: HubState }>(
+    "/api/auth/reset/status",
+    { id: r.id, secret: r.secret },
+  );
+  if (res.status === "done" && res.user && res.state) apply(res.user, res.state);
+  return res.status;
+}
+
+/** Wie viele Dinge auf mich warten (Freundschaftsanfragen + Freunde, die Passwort-Hilfe brauchen) */
+export function pendingCount(state: HubState | null): number {
+  if (!state) return 0;
+  const now = Date.now();
+  return state.incoming.length + state.resetRequests.filter((r) => r.expiresAt > now).length;
+}
+
 export async function logout(): Promise<void> {
   await post("/api/auth/logout").catch(() => {});
   apply(null, null);
@@ -146,6 +166,10 @@ function handleHub(msg: HubMessage): void {
     emit();
   } else if (msg.type === "invite") {
     invitePopup(msg.from, `${msg.from.displayName} lädt dich ein`, `${msg.gameIcon} ${msg.gameName}`, msg.path);
+  } else if (msg.type === "resetRequest") {
+    if (location.pathname !== "/freunde") resetPopup(msg.from);
+  } else if (msg.type === "resetWarning") {
+    resetWarning();
   } else if (msg.type === "groupGame") {
     // Wer gerade auf der Gruppenseite ist, wird direkt ins Spiel geholt.
     if (location.pathname === `/gruppe/${msg.groupId}`) return navigate(msg.path);
@@ -156,6 +180,72 @@ function handleHub(msg: HubMessage): void {
       msg.path,
     );
   }
+}
+
+/** Ein Freund hat sein Passwort vergessen → zur Freunde-Seite, dort Code eintippen */
+function resetPopup(from: UserInfo): void {
+  closeInvite?.();
+  const close = modal(
+    h(
+      "div",
+      { class: "card stack center invite" },
+      h("div", { class: "invite-avatar" }, avatarImg(from, 72)),
+      h("p", { class: "label" }, "🔑 Passwort-Hilfe"),
+      h("p", { class: "h2" }, `${from.displayName} hat das Passwort vergessen`),
+      h("p", { class: "muted small" }, "Du kannst helfen: Lass dir den Code sagen und bestätige ihn."),
+      h(
+        "button",
+        {
+          class: "btn btn-primary btn-lg",
+          type: "button",
+          onclick: () => {
+            close();
+            navigate("/freunde");
+          },
+        },
+        "Ansehen",
+      ),
+      h("button", { class: "btn btn-ghost", type: "button", onclick: () => close() }, "Später"),
+    ),
+  );
+  closeInvite = close;
+}
+
+/** Für MEIN Konto wurde ein neues Passwort angefordert – war ich das? */
+function resetWarning(): void {
+  closeInvite?.();
+  const close = modal(
+    h(
+      "div",
+      { class: "card stack center" },
+      h("p", { class: "label" }, "🔑 Sicherheit"),
+      h("p", { class: "h2" }, "Neues Passwort angefordert"),
+      h(
+        "p",
+        { class: "muted small" },
+        "Jemand hat für dein Konto „Passwort vergessen“ gestartet. Ein Freund muss es noch bestätigen.",
+      ),
+      h("button", { class: "btn btn-lg", type: "button", onclick: () => close() }, "Das war ich"),
+      h(
+        "button",
+        {
+          class: "btn btn-danger-ghost",
+          type: "button",
+          onclick: async () => {
+            close();
+            try {
+              await post("/api/me/reset-cancel");
+              toast("Anfrage abgebrochen – dein Passwort bleibt");
+            } catch (err) {
+              toast((err as Error).message);
+            }
+          },
+        },
+        "Das war ich nicht – abbrechen",
+      ),
+    ),
+  );
+  closeInvite = close;
 }
 
 let closeInvite: (() => void) | null = null;

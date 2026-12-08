@@ -189,6 +189,7 @@ export default defineGame<State, Move, View>({
     name: "Schiffe versenken",
     description: "Der Klassiker 1 gegen 1 – jeder auf seinem Handy. Weitere Spieler schauen zu.",
     icon: "🚢",
+    thumbnail: "/schiffe/thumb.svg",
     minPlayers: 2,
     maxPlayers: 6,
   },

@@ -57,7 +57,7 @@ Browser (Vanilla TS)                  Cloudflare Worker (src/index.ts)
   Freunde, Online-Status, Einladungen und Gruppen gibt es nur mit Konto.
 - **Login:** Benutzername (klein, eindeutig) + Passwort. Passwort-Hash: PBKDF2-SHA256 mit
   Salt; Iterationen stehen im Hash (`pbkdf2$<iter>$<salt>$<hash>`) und sind wegen der
-  CPU-Grenze des kostenlosen Plans moderat (`PBKDF2_ITERATIONS`). Kein E-Mail/Reset.
+  CPU-Grenze des kostenlosen Plans moderat (`PBKDF2_ITERATIONS`). Kein E-Mail; Zurücksetzen über einen Freund (s. u.).
   Fehlversuche werden pro Benutzername gebremst (10 Versuche / 15 min).
 - **Session:** Cookie `sid` (HttpOnly, Secure, SameSite=Lax, 30 Tage, gleitend verlängert);
   in der DB liegt nur der SHA-256-Hash des Tokens.
@@ -96,13 +96,31 @@ Browser (Vanilla TS)                  Cloudflare Worker (src/index.ts)
   Spiel-UI `avatar: null`). Der Browser meldet sein Tier per `?avatar=` beim Raum-Beitritt (nur Deko,
   nur auf Gültigkeit geprüft) → `PublicPlayer.avatar`; Gäste = null → graues Standardbild (`playerAvatar`).
   Live: wechselt jemand sein Tier, schickt sein Raum-Tab `{type:"avatar"}` (ClientMessage) → Snapshot an alle.
+- **Passwort vergessen (Freund bestätigt, kein E-Mail):** `POST /api/auth/reset/start {username,password}`
+  (ohne Login) speichert das NEUE Passwort als Hash in `password_resets` (Schema v5, eine Anfrage pro Konto,
+  30 min, `RESET_*` in shared/account.ts) und liefert `{id, secret, code}`; der Browser zeigt den 6-stelligen Code
+  und merkt sich die Anfrage (localStorage `jmp.reset`). Alle Freunde bekommen Hub-Ereignis `resetRequest`
+  (Popup) + `HubState.resetRequests` (Karte unter /freunde, zählt im Badge mit `pendingCount`), der Kontoinhaber
+  `resetWarning` + `myReset` („Das war ich nicht“ → `POST /api/me/reset-cancel`). Ein Freund tippt den Code ein
+  (`/api/friends/reset/confirm`, max. 5 Fehlversuche, `…/decline` lehnt ab) → Passwort gilt, alle Sitzungen enden.
+  Der wartende Browser fragt `POST /api/auth/reset/status {id,secret}` alle 3 s und wird bei `done` angemeldet.
+  Vertrauensmodell: Freunde sind vertrauenswürdig – der Code beweist nur, dass der Betroffene selbst fragt.
+- **Siege & Ranglisten:** Der Raum merkt sich pro Platz das Konto (`StoredPlayer.userId` aus dem `sid`-Cookie
+  beim Beitritt über `Directory.accountForSession`, nie im Snapshot). Endet eine Partie mit mindestens
+  `STATS_MIN_PLAYERS` (2) Plätzen, meldet `GameRoom` `Directory.recordResult(gameId, groupId, [{userId, won}])`
+  → Tabelle `game_stats` (user, game, group_id; '' = ohne Gruppe). `HubState.stats` = Profil (/konto: Siege,
+  Partien, pro Spiel); `GroupInfo.ranking` = pro Mitglied Siege/Partien in der Gruppe + insgesamt
+  (Rangliste auf /gruppe/<id>, umschaltbar „Gruppe“/„Gesamt“). Bots/Pass & Play zählen nicht als eigene Plätze.
+- **Offline-Seite:** `public/sw.js` (Service Worker, registriert in client/main.ts) speichert NUR `/offline`
+  (= public/offline.html, alles inline) und zeigt sie, wenn ein Seitenaufruf am Netz scheitert. Die App selbst
+  wird bewusst nicht zwischengespeichert (keine alten Dateien nach Updates). Nach Änderungen an offline.html
+  `CACHE` in sw.js hochzählen.
 - **Spiel-Sammlungen im Konto:** Ein Spiel kann per `takeSaves` Dinge dauerhaft ins Konto legen
-  (Tabelle `game_items`, Schema v5, max. 300 pro Konto und Spiel, je ≤ 2 KB JSON). Dafür löst der Raum
-  beim Beitritt über das `sid`-Cookie die Konto-ID auf (`Directory.userIdFromCookie`, nur bei Spielen mit
-  `takeSaves`; liegt als `userId` am StoredPlayer, nie im Snapshot). Lesen/Löschen: `GET /api/me/items?game=<id>`,
+  (Tabelle `game_items`, Schema v6, max. 300 pro Konto und Spiel, je ≤ 2 KB JSON). Der Raum nutzt dafür dieselbe
+  `StoredPlayer.userId` wie bei den Siegen und ruft `Directory.saveGameItems` (im Hintergrund). Lesen/Löschen: `GET /api/me/items?game=<id>`,
   `POST /api/me/items/delete {id}`. Gäste: Einträge werden verworfen. Beispiel: Vitrine in `games/kisten`.
 - **Konto löschen:** `POST /api/me/delete {confirm:"SCHADE"}` (Wort statt Passwort, `DELETE_CONFIRM_WORD`) → löscht Nutzer, Sessions, Freunde,
-  Anfragen, Spiel-Sammlungen, Mitgliedschaften (leere Gruppen weg, sonst übernimmt das älteste Mitglied),
+  Anfragen, Siege, Passwort-Anfragen, Spiel-Sammlungen, Mitgliedschaften (leere Gruppen weg, sonst übernimmt das älteste Mitglied),
   schließt die Hubs des Kontos und benachrichtigt die Kontakte.
 - **Markennamen:** Spiele nach bekannten Vorbildern bekommen eigene Namen (z. B. „Ärger-Dich“,
   „Wandläufer“) – Spielprinzipien sind frei, Markennamen nicht.
@@ -225,6 +243,13 @@ games/
                         (verrät sonst den Tod), Zeitlimits per nextDeadline; client-cards.ts = Tarot-Karten (SVG,
                         3D-Flip, nur gedrückt sichtbar), client-sound.ts = dezente Klänge (Standard: nur Host);
                         dunkle Mondschein-Palette = color-mix aus --fun-* mit black/white; Kachelbild: public/waswolf/thumb.svg
+  stadtland/            „Stadt, Land, Fluss“ (2–12, Collegeblock-Optik): Phase "prep" = Kategorien-Manager (Sets
+                        Klassik/Party/Gaming, eigene Kategorien; Mitspieler schlagen vor 💡, Host schaltet frei) +
+                        Runden/Zeit/Stopp-Modus/Endspurt/ohne Q-X-Y; Ablauf spin → write → collect → review → board → done.
+                        Antworten schickt der Browser gedrosselt; „collect“ = kurze Nachfrist für die letzten Eingaben.
+                        Auswertung Kategorie für Kategorie: Punkte rechnet rules.ts (20/10/5/0, Duplikate ohne Artikel/
+                        Umlaute), Mehrheit der anderen streicht, ⭐ → „beste Antworten“ auf dem Podest;
+                        client-sound.ts = Rascheln/Stempel/Ticken/Buzzer (Web Audio, abschaltbar); Kachelbild: public/stadtland/thumb.svg
   kisten/               „Kistenrausch“ (Kisten-Öffnen-Simulator, 1–8): Phase "prep" (Host: Duell/Frei, Runden,
                         Kiste, Budget, Tempo) → "duell" (alle öffnen synchron dieselbe Kiste, Rundenwechsel per
                         nextDeadline) bzw. "frei" (Budget, eigenes Tempo, Live-Feed) → "done"
@@ -243,9 +268,9 @@ client/                 Frontend (Vanilla TypeScript, wird mit esbuild gebündel
                         gemerkt in localStorage `jmp.sort`) – genutzt von Startseite und Gruppe
   views/room.ts         Raum: Name → Verbinden → Wartebereich (Link, QR, Freunde einladen)
                         → Spiel-UI → Ergebnis („Nochmal“ / „Zurück zur Gruppe“)
-  views/group.ts        Gruppe: Spiel für alle starten, Mitglieder, Freunde hinzufügen
-  views/friends.ts      Freunde: hinzufügen, Anfragen, Liste mit Online-Status
-  views/account.ts      Anmelden / Registrieren / Profil / Konto löschen (mit Passwort + Rückfrage)
+  views/group.ts        Gruppe: Spiel für alle starten, Rangliste, Mitglieder, Freunde hinzufügen
+  views/friends.ts      Freunde: hinzufügen, Anfragen, Passwort-Hilfe (Code bestätigen), Liste mit Online-Status
+  views/account.ts      Anmelden / Registrieren / Passwort vergessen / Profil mit Siegen / Konto löschen
   views/privacy.ts      /datenschutz – Datenschutzerklärung; Link in der Fußzeile (siteFooter in topbar.ts).
                         ⚠ Neue gespeicherte Daten/Cookies/Dienste → diese Seite anpassen!
   views/name-form.ts    Namensformular (Gäste)
@@ -261,12 +286,13 @@ client/                 Frontend (Vanilla TypeScript, wird mit esbuild gebündel
   api.ts                fetch-Wrapper für /api
   tsconfig.json         TS-Config fürs Frontend (DOM-Typen)
 public/                 statische Dateien: index.html (inkl. Hintergrund-Szene als SVG),
+                        sw.js + offline.html (Offline-Seite, siehe „Offline-Seite“),
                         styles.css (Design-Variablen, Komponenten, Szene, Nachtmodus),
                         favicon.svg (Logo), manifest.webmanifest (App auf dem Startbildschirm)
   icons/                App-Bild: icon.svg (Quelle) + PNGs (192, 512, maskable, apple-touch)
                         → nach Änderung an icon.svg `node scripts/make-icons.mjs` ausführen
   build/                ⚠ generiert von `npm run build:client` – nicht einchecken, nicht editieren
-scripts/smoke-test.mjs  End-to-End-Test mit zwei simulierten Spielern
+scripts/smoke-test.mjs  End-to-End-Test: Räume, Konten/Freunde/Gruppen, Siege, Passwort vergessen
 scripts/smoke-schiffe.mjs  E2E-Test Schiffe versenken (inkl. Leak-Check über das Netz)
 tests/                  Logik-Tests (`npm test`, ohne Framework: esbuild bündelt, Node führt aus;
                         neue Testdatei auch im `test`-Skript in package.json eintragen)

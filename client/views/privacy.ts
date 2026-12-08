@@ -55,6 +55,8 @@ export function renderPrivacy(root: HTMLElement): () => void {
           "ein zufälliges, geheimes Spieler-Token – damit du nach einem Neuladen wieder auf deinem Platz sitzt",
           "eine zufällige Besucher-ID – damit die Online-Anzeige mehrere Tabs nur einmal zählt",
           "Einstellungen wie Tag-/Nachtmodus und Sortierung",
+          "während „Passwort vergessen“ läuft: Code und ein geheimer Schlüssel der Anfrage (danach gelöscht)",
+          "eine kleine „Keine Verbindung“-Seite im Browser-Cache, damit ohne Internet keine leere Seite erscheint",
         ),
         p(
           "Auf dem Server liegen nur in den Spielräumen, in denen du mitspielst: dein Name, die Zuordnung Token → Platz ",
@@ -74,16 +76,20 @@ export function renderPrivacy(root: HTMLElement): () => void {
           "Passwort – nur als sicherer Hash (PBKDF2 mit Salt), nie im Klartext",
           "Anmelde-Sitzungen (gespeichert wird nur ein Hash; laufen nach 30 Tagen ohne Nutzung ab)",
           "Freunde, Freundschaftsanfragen, Gruppen und deren Mitglieder",
+          "wie viele Partien du pro Spiel gespielt und gewonnen hast (nur Partien mit mindestens 2 Mitspielern, " +
+            "bei denen du angemeldet warst) – für dein Profil und die Ranglisten deiner Gruppen",
+          "„Passwort vergessen“: das neue Passwort (nur als Hash) und ein Bestätigungscode – höchstens 30 Minuten, " +
+            "bis ein Freund bestätigt oder die Anfrage verfällt",
           "Spiel-Sammlungen, die du selbst erspielst (z. B. deine Vitrine mit seltenen Drops in „Kistenrausch“)",
         ),
         p(
-          "Ob du gerade online bist, sehen nur deine Freunde und Mitglieder deiner Gruppen. ",
+          "Ob du gerade online bist, sehen nur deine Freunde und Mitglieder deiner Gruppen; deine Siege nur Mitglieder deiner Gruppen. ",
           "Wir fragen keine E-Mail-Adresse und keine weiteren Angaben ab.",
         ),
         p(
           b("Löschen: "),
           "Unter „Konto“ → „Konto löschen“ entfernst du dein Konto sofort und endgültig, ",
-          "mit Sitzungen, Freundesliste, Anfragen, Gruppen-Mitgliedschaften und Spiel-Sammlungen.",
+          "mit Sitzungen, Freundesliste, Anfragen, Gruppen-Mitgliedschaften, Siegen und Spiel-Sammlungen.",
         ),
       ),
       section(

@@ -148,6 +148,7 @@ export default defineGame<State, Move, View>({
     name: "Vier-Eck-Pong",
     description: "Ping-Pong mit bis zu 4 Seiten – allein gegen Bots, zu zweit am Handy oder mit Freunden.",
     icon: "🏓",
+    thumbnail: "/pong/thumb.svg",
     minPlayers: 1,
     maxPlayers: 4,
   },

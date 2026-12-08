@@ -5,6 +5,7 @@
  *          Reconnect und Spielende.
  * Teil 2 – Konten: registrieren, anmelden, Freunde, Online-Status (Hub),
  *          Einladungen, Gruppen und Gruppenspiele.
+ * Teil 3 – Siege (Profil + Gruppen-Rangliste) und „Passwort vergessen“ (Freund bestätigt).
  *
  *   npm run dev          (in einem Terminal)
  *   npm run smoke        (im zweiten; Standard-URL http://localhost:8787)
@@ -19,8 +20,9 @@ const ok = (cond, msg) => {
   if (!cond) failed = true;
 };
 
-function client(code, name, token = crypto.randomUUID().replaceAll("-", "")) {
-  const ws = new WebSocket(`${WS_BASE}/ws/${code}?token=${token}&name=${encodeURIComponent(name)}`);
+function client(code, name, token = crypto.randomUUID().replaceAll("-", ""), cookie = "") {
+  const url = `${WS_BASE}/ws/${code}?token=${token}&name=${encodeURIComponent(name)}`;
+  const ws = cookie ? new WebSocket(url, { headers: { cookie } }) : new WebSocket(url);
   const c = { ws, token, snap: null, errors: [], waiters: [], closed: null };
   ws.onmessage = (ev) => {
     if (ev.data === "pong") return c.waiters.forEach((w) => w("pong"));
@@ -122,6 +124,7 @@ try {
   ben2.ws.close();
 
   await accountTests();
+  await statsAndResetTests();
 } catch (e) {
   ok(false, String(e));
 }
@@ -266,4 +269,110 @@ async function accountTests() {
 
   hubA.ws.close();
   hubB2.ws.close();
+}
+
+// ------------------------------------------------------------------ Teil 3: Siege + Passwort vergessen
+
+async function statsAndResetTests() {
+  const suffix = Math.random().toString(36).slice(2, 7);
+  const tim = account();
+  const uli = account();
+  let r = await tim.call("POST", "/api/auth/register", { username: `tim_${suffix}`, password: "geheim1234" });
+  r = await uli.call("POST", "/api/auth/register", { username: `uli_${suffix}`, password: "geheim1234" });
+  await tim.call("POST", "/api/friends/request", { username: `uli_${suffix}` });
+  await uli.call("POST", "/api/friends/request", { username: `tim_${suffix}` });
+  const hubT = tim.hub();
+  const hubU = uli.hub();
+  await hubT.until((h) => h.state?.friends.length === 1);
+  ok(hubT.state.stats.wins === 0 && hubT.state.stats.played === 0, "Neues Konto: 0 Siege, 0 Partien");
+
+  // Gruppenspiel: Tim gewinnt
+  r = await tim.call("POST", "/api/groups", { name: "Rangliste" });
+  const groupId = r.data.id;
+  await tim.call("POST", `/api/groups/${groupId}/add`, { userId: hubU.state.me.id });
+  const tToken = crypto.randomUUID().replaceAll("-", "");
+  r = await tim.call("POST", `/api/groups/${groupId}/play`, { gameId: "_vorlage", token: tToken });
+  const ct = client(r.data.code, "Tim", tToken, tim.cookie);
+  const cu = client(r.data.code, "Uli", undefined, uli.cookie);
+  await ct.until((s) => s.players.length === 2);
+  ok(!JSON.stringify(ct.snap).includes(hubU.state.me.id), "Konto-IDs stehen nicht im Raum-Snapshot");
+  ct.send({ type: "start" });
+  await ct.until((s) => s.phase === "playing");
+  for (let i = 0; i < 15; i++) ct.send({ type: "move", move: { type: "click" } });
+  await ct.until((s) => s.phase === "finished");
+  await hubT.until((h) => h.state.stats.wins === 1);
+  ok(hubT.state.stats.played === 1 && hubT.state.stats.byGame[0]?.gameId === "_vorlage", "Tims Profil: 1 Sieg aus 1 Partie");
+  await hubU.until((h) => h.state.stats.played === 1);
+  ok(hubU.state.stats.wins === 0, "Ulis Profil: 0 Siege aus 1 Partie");
+  const rank = await hubU.until((h) => {
+    const g = h.state.groups.find((x) => x.id === groupId);
+    const e = g?.ranking.find((x) => x.userId === hubT.state.me.id);
+    return e?.groupWins === 1 ? g.ranking : null;
+  });
+  ok(rank.length === 2 && rank.every((e) => e.groupPlayed === 1), "Gruppen-Rangliste zählt das Gruppenspiel");
+  ct.ws.close();
+  cu.ws.close();
+
+  // Spiel ohne Gruppe gegen einen Gast: zählt für Tim insgesamt, aber nicht in der Gruppen-Rangliste
+  const rr = await (await fetch(`${BASE}/api/rooms`, { method: "POST", body: JSON.stringify({ gameId: "_vorlage" }) })).json();
+  const g1 = client(rr.code, "Tim", undefined, tim.cookie);
+  const g2 = client(rr.code, "Gast");
+  await g1.until((s) => s.players.length === 2);
+  g1.send({ type: "start" });
+  await g1.until((s) => s.phase === "playing");
+  for (let i = 0; i < 15; i++) g1.send({ type: "move", move: { type: "click" } });
+  await g1.until((s) => s.phase === "finished");
+  await hubT.until((h) => h.state.stats.wins === 2);
+  const g = hubT.state.groups.find((x) => x.id === groupId).ranking.find((x) => x.userId === hubT.state.me.id);
+  ok(g.groupWins === 1 && g.totalWins === 2, "Spiel außerhalb der Gruppe: zählt insgesamt, nicht in der Gruppe");
+  g1.ws.close();
+  g2.ws.close();
+
+  // Passwort vergessen: Tim fordert an, Uli bestätigt mit dem Code
+  const fresh = account();
+  r = await fresh.call("POST", "/api/auth/reset/start", { username: `tim_${suffix}`, password: "kurz" });
+  ok(r.status === 400, "Zu kurzes neues Passwort wird abgelehnt");
+  r = await fresh.call("POST", "/api/auth/reset/start", { username: `tim_${suffix}`, password: "neuesPasswort99" });
+  ok(r.status === 201 && /^\d{6}$/.test(r.data.code), "Anfrage gestartet, 6-stelliger Code");
+  const pending = r.data;
+  const ask = await hubU.until((h) => h.events.find((e) => e.type === "resetRequest"));
+  ok(ask.from.username === `tim_${suffix}`, "Uli bekommt das Popup „Passwort-Hilfe“");
+  await hubT.until((h) => h.events.find((e) => e.type === "resetWarning"));
+  ok(true, "Tim (noch angemeldet) wird gewarnt");
+  ok(hubU.state.resetRequests.length === 1 && !JSON.stringify(hubU.state).includes(pending.code), "Uli sieht die Anfrage, aber nicht den Code");
+  r = await fresh.call("POST", "/api/auth/reset/status", { id: pending.id, secret: pending.secret });
+  ok(r.data.status === "pending", "Status: wartet auf Bestätigung");
+  r = await fresh.call("POST", "/api/auth/reset/status", { id: pending.id, secret: "0".repeat(64) });
+  ok(r.data.status === "gone", "Falscher Schlüssel → nichts zu sehen");
+  const wrong = pending.code === "000000" ? "111111" : "000000";
+  r = await uli.call("POST", "/api/friends/reset/confirm", { userId: hubT.state.me.id, code: wrong });
+  ok(r.status === 400 && /noch 4/.test(r.data.error), "Falscher Code wird abgelehnt (Versuche zählen)");
+  const stranger = account();
+  await stranger.call("POST", "/api/auth/register", { username: `xy_${suffix}`, password: "geheim1234" });
+  r = await stranger.call("POST", "/api/friends/reset/confirm", { userId: hubT.state.me.id, code: pending.code });
+  ok(r.status === 404, "Nicht-Freunde können nicht bestätigen");
+  r = await uli.call("POST", "/api/friends/reset/confirm", { userId: hubT.state.me.id, code: pending.code });
+  ok(r.status === 200, "Uli bestätigt mit dem richtigen Code");
+  r = await tim.call("GET", "/api/me");
+  ok(r.data.user === null, "Alte Sitzungen von Tim sind beendet");
+  r = await fresh.call("POST", "/api/auth/reset/status", { id: pending.id, secret: pending.secret });
+  ok(r.data.status === "done" && r.data.user?.username === `tim_${suffix}`, "Wartender Browser wird direkt angemeldet");
+  r = await fresh.call("POST", "/api/auth/reset/status", { id: pending.id, secret: pending.secret });
+  ok(r.data.status === "gone", "Anmeldung lässt sich nur einmal abholen");
+  r = await account().call("POST", "/api/auth/login", { username: `tim_${suffix}`, password: "geheim1234" });
+  ok(r.status === 401, "Altes Passwort gilt nicht mehr");
+  r = await account().call("POST", "/api/auth/login", { username: `tim_${suffix}`, password: "neuesPasswort99" });
+  ok(r.status === 200, "Neues Passwort gilt");
+
+  // Abbrechen durch den Kontoinhaber
+  r = await account().call("POST", "/api/auth/reset/start", { username: `uli_${suffix}`, password: "nochEinPasswort1" });
+  const p2 = r.data;
+  await hubU.until((h) => h.state.myReset);
+  r = await uli.call("POST", "/api/me/reset-cancel");
+  ok(r.status === 200, "Uli bricht eine fremde Anfrage ab („Das war ich nicht“)");
+  r = await account().call("POST", "/api/auth/reset/status", { id: p2.id, secret: p2.secret });
+  ok(r.data.status === "gone", "Abgebrochene Anfrage ist weg");
+
+  hubT.ws.close();
+  hubU.ws.close();
 }

@@ -21,11 +21,17 @@ import {
   randomAvatar,
   passwordError,
   usernameError,
+  RESET_CODE_LENGTH,
+  RESET_MAX_ATTEMPTS,
+  RESET_TTL_MS,
   type Contact,
+  type GameStat,
   type GroupGame,
   type GroupInfo,
   type HubMessage,
   type HubState,
+  type RankEntry,
+  type ResetRequest,
   type UserInfo,
 } from "../shared/account";
 import { PING, PONG, cleanName, isValidCode, normalizeCode } from "../shared/protocol";
@@ -46,6 +52,9 @@ const LOGIN_MAX_FAILS = 10;
 /** Höchstens so viele gespeicherte Gegenstände pro Konto und Spiel (älteste fliegen raus) */
 const GAME_ITEMS_MAX = 300;
 const LOGIN_LOCK_MS = 15 * 60 * 1000;
+/** „Passwort vergessen“: höchstens so viele Anfragen pro Benutzername und Stunde */
+const RESET_MAX_STARTS = 5;
+const RESET_START_WINDOW_MS = 60 * 60 * 1000;
 /** Code für „nicht eingeloggt“ beim Hub-WebSocket → Client verbindet nicht neu */
 export const HUB_CLOSE_UNAUTHORIZED = 4401;
 
@@ -89,6 +98,7 @@ const HUB_ALL = "hub";
 export class Directory extends DurableObject<Env> {
   private sql: SqlStorage;
   private failedLogins = new Map<string, { count: number; until: number }>();
+  private resetStarts = new Map<string, { count: number; until: number }>();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -180,6 +190,30 @@ export class Directory extends DurableObject<Env> {
       });
     }
     if (version < 5) {
+      // Siege/Partien pro Konto, Spiel und Gruppe ('' = außerhalb einer Gruppe)
+      // + „Passwort vergessen“: ein Freund bestätigt das neue Passwort (eine Anfrage pro Konto)
+      this.ctx.storage.transactionSync(() => {
+        this.sql.exec(`CREATE TABLE IF NOT EXISTS game_stats (
+          user_id TEXT NOT NULL,
+          game_id TEXT NOT NULL,
+          group_id TEXT NOT NULL DEFAULT '',
+          wins INTEGER NOT NULL DEFAULT 0,
+          played INTEGER NOT NULL DEFAULT 0,
+          PRIMARY KEY (user_id, game_id, group_id))`);
+        this.sql.exec("CREATE INDEX IF NOT EXISTS game_stats_group ON game_stats(group_id)");
+        this.sql.exec(`CREATE TABLE IF NOT EXISTS password_resets (
+          user_id TEXT PRIMARY KEY,
+          id TEXT NOT NULL UNIQUE,
+          code TEXT NOT NULL,
+          secret_hash TEXT NOT NULL,
+          pw_hash TEXT NOT NULL,
+          expires_at INTEGER NOT NULL,
+          attempts INTEGER NOT NULL DEFAULT 0,
+          confirmed_by TEXT)`);
+        this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema', '5')");
+      });
+    }
+    if (version < 6) {
       // Dauerhafte Spiel-Gegenstände im Konto (GameDefinition.takeSaves), z. B. seltene Drops
       this.ctx.storage.transactionSync(() => {
         this.sql.exec(`CREATE TABLE IF NOT EXISTS game_items (
@@ -189,10 +223,10 @@ export class Directory extends DurableObject<Env> {
           data TEXT NOT NULL,
           created_at INTEGER NOT NULL)`);
         this.sql.exec("CREATE INDEX IF NOT EXISTS game_items_user ON game_items(user_id, game_id)");
-        this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema', '5')");
+        this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema', '6')");
       });
     }
-    // Spätere Änderungen: `if (version < 6) { … ; schema = 6 }` – nie alte Blöcke ändern.
+    // Spätere Änderungen: `if (version < 7) { … ; schema = 7 }` – nie alte Blöcke ändern.
   }
 
   // ================================================================ Spielstatistik (RPC)
@@ -208,20 +242,25 @@ export class Directory extends DurableObject<Env> {
     );
   }
 
-  /** Vom GameRoom: zu welchem Konto gehört dieses Cookie? (null = Gast) */
-  async userIdFromCookie(cookie: string | null): Promise<string | null> {
-    const req = new Request("https://intern/", { headers: cookie ? { cookie } : {} });
-    return (await this.sessionUser(req))?.user.id ?? null;
+  /** Anzahl gestarteter Partien pro Spiel – für GET /api/games/popular */
+  async gamePlays(): Promise<Record<string, number>> {
+    const out: Record<string, number> = {};
+    for (const r of this.sql.exec("SELECT game_id, plays FROM game_plays").toArray()) {
+      out[String(r.game_id)] = Number(r.plays);
+    }
+    return out;
   }
 
-  /** Vom GameRoom: Gegenstände dauerhaft im Konto ablegen (GameDefinition.takeSaves). */
+  // ================================================================ Spiel-Sammlungen (RPC vom GameRoom)
+
+  /** Gegenstände dauerhaft im Konto ablegen (GameDefinition.takeSaves). */
   async saveGameItems(gameId: string, items: { userId: string; data: string }[]): Promise<void> {
-    if (!getGame(gameId)?.takeSaves) return;
+    if (!getGame(gameId)?.takeSaves || !Array.isArray(items)) return;
     const now = Date.now();
     const touched = new Set<string>();
     this.ctx.storage.transactionSync(() => {
       for (const it of items.slice(0, 50)) {
-        if (typeof it?.data !== "string" || it.data.length > 2048) continue;
+        if (typeof it?.userId !== "string" || typeof it.data !== "string" || it.data.length > 2048) continue;
         if (!this.sql.exec("SELECT 1 FROM users WHERE id = ?", it.userId).toArray().length) continue;
         this.sql.exec(
           "INSERT INTO game_items (user_id, game_id, data, created_at) VALUES (?, ?, ?, ?)",
@@ -247,13 +286,45 @@ export class Directory extends DurableObject<Env> {
     });
   }
 
-  /** Anzahl gestarteter Partien pro Spiel – für GET /api/games/popular */
-  async gamePlays(): Promise<Record<string, number>> {
-    const out: Record<string, number> = {};
-    for (const r of this.sql.exec("SELECT game_id, plays FROM game_plays").toArray()) {
-      out[String(r.game_id)] = Number(r.plays);
-    }
-    return out;
+  // ================================================================ Siege (RPC vom GameRoom)
+
+  /** Konto zum Login-Cookie (für den Raum: wem gehört dieser Platz?) – null = Gast */
+  async accountForSession(token: string): Promise<string | null> {
+    if (typeof token !== "string" || token.length !== 64) return null;
+    const row = this.sql
+      .exec("SELECT user_id, expires_at FROM sessions WHERE token_hash = ?", await sha256(token))
+      .toArray()[0];
+    return row && Number(row.expires_at) > Date.now() ? String(row.user_id) : null;
+  }
+
+  /**
+   * Ergebnis einer beendeten Partie eintragen: jedes beteiligte Konto +1 Partie,
+   * Gewinner +1 Sieg. Partien aus einer Gruppe zählen zusätzlich für deren Rangliste.
+   */
+  async recordResult(gameId: string, groupId: string | null, entries: { userId: string; won: boolean }[]): Promise<void> {
+    if (!getGame(gameId) || !Array.isArray(entries)) return;
+    const group = groupId ? this.sql.exec("SELECT id FROM groups WHERE id = ?", groupId).toArray()[0] : undefined;
+    const touched: string[] = [];
+    this.ctx.storage.transactionSync(() => {
+      for (const e of entries.slice(0, 50)) {
+        if (typeof e?.userId !== "string" || !this.sql.exec("SELECT 1 FROM users WHERE id = ?", e.userId).toArray().length) {
+          continue;
+        }
+        const gid = group && this.isMember(String(group.id), e.userId) ? String(group.id) : "";
+        this.sql.exec(
+          `INSERT INTO game_stats (user_id, game_id, group_id, wins, played) VALUES (?, ?, ?, ?, 1)
+           ON CONFLICT(user_id, game_id, group_id) DO UPDATE SET wins = wins + excluded.wins, played = played + 1`,
+          e.userId,
+          gameId,
+          gid,
+          e.won ? 1 : 0,
+        );
+        touched.push(e.userId);
+      }
+    });
+    if (!touched.length) return;
+    // Profil der Spieler + Ranglisten aller ihrer Gruppen aktualisieren
+    this.notify([...touched, ...touched.flatMap((id) => this.contactsOf(id))]);
   }
 
   // ================================================================ HTTP
@@ -273,6 +344,9 @@ export class Directory extends DurableObject<Env> {
       if (method === "POST" && path === "/api/auth/login") return await this.login(request);
       if (method === "POST" && path === "/api/auth/logout") return this.logout(request);
       if (method === "GET" && path === "/api/me") return await this.me(request);
+      if (method === "POST" && path === "/api/auth/reset/start") return await this.resetStart(request);
+      if (method === "POST" && path === "/api/auth/reset/status") return await this.resetStatus(request);
+      if (method === "POST" && path === "/api/auth/reset/cancel") return await this.resetCancel(request);
 
       const me = await this.requireUser(request);
       const body = method === "POST" ? await readBody(request) : {};
@@ -281,6 +355,9 @@ export class Directory extends DurableObject<Env> {
       if (method === "GET" && path === "/api/me/items") return this.gameItems(me, url.searchParams.get("game"));
       if (method === "POST" && path === "/api/me/items/delete") return this.gameItemDelete(me, body);
       if (method === "POST" && path === "/api/me/delete") return await this.deleteAccount(me, body);
+      if (method === "POST" && path === "/api/me/reset-cancel") return this.resetOwnerCancel(me);
+      if (method === "POST" && path === "/api/friends/reset/confirm") return this.resetConfirm(me, body);
+      if (method === "POST" && path === "/api/friends/reset/decline") return this.resetDecline(me, body);
       if (method === "POST" && path === "/api/friends/request") return this.friendRequest(me, body);
       if (method === "POST" && path === "/api/friends/accept") return this.friendAccept(me, body);
       if (method === "POST" && path === "/api/friends/decline") return this.friendDecline(me, body);
@@ -352,7 +429,7 @@ export class Directory extends DurableObject<Env> {
     return this.startSession(toUser(row), 200);
   }
 
-  private async startSession(user: UserInfo, status: number): Promise<Response> {
+  private async startSession(user: UserInfo, status: number, extra: Record<string, unknown> = {}): Promise<Response> {
     const token = randomHex(32);
     this.sql.exec(
       "INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)",
@@ -360,7 +437,7 @@ export class Directory extends DurableObject<Env> {
       user.id,
       Date.now() + SESSION_TTL_MS,
     );
-    const res = json({ user, state: this.stateFor(user.id) }, status);
+    const res = json({ ...extra, user, state: this.stateFor(user.id) }, status);
     res.headers.append("set-cookie", sessionCookie(token, SESSION_TTL_MS));
     return res;
   }
@@ -397,7 +474,9 @@ export class Directory extends DurableObject<Env> {
       this.sql.exec("DELETE FROM friends WHERE user_id = ? OR friend_id = ?", me.id, me.id);
       this.sql.exec("DELETE FROM friend_requests WHERE from_id = ? OR to_id = ?", me.id, me.id);
       this.sql.exec("DELETE FROM sessions WHERE user_id = ?", me.id);
+      this.sql.exec("DELETE FROM game_stats WHERE user_id = ?", me.id);
       this.sql.exec("DELETE FROM game_items WHERE user_id = ?", me.id);
+      this.sql.exec("DELETE FROM password_resets WHERE user_id = ?", me.id);
       this.sql.exec("DELETE FROM users WHERE id = ?", me.id);
     });
     // Offene Hubs dieses Kontos (alle Geräte) schließen → Browser verbinden sich als Gast neu
@@ -506,6 +585,161 @@ export class Directory extends DurableObject<Env> {
     const s = await this.sessionUser(request);
     if (!s) throw new HttpError(401, "Bitte zuerst anmelden");
     return s.user;
+  }
+
+  // ================================================================ Passwort vergessen
+  //
+  // Ablauf: Wer sein Passwort vergessen hat, gibt Benutzername + NEUES Passwort ein und
+  // bekommt einen 6-stelligen Code angezeigt. Ein Freund sieht die Anfrage (Hub + Popup)
+  // und tippt den Code ein, den er vom Betroffenen selbst gesagt bekommt. Erst dann gilt
+  // das neue Passwort; alle alten Sitzungen werden beendet. Der wartende Browser fragt mit
+  // einem geheimen Schlüssel nach (`status`) und wird danach direkt angemeldet.
+
+  private async resetStart(request: Request): Promise<Response> {
+    const body = await readBody(request);
+    const username = normalizeUsername(body.username);
+    const pwErr = passwordError(body.password);
+    if (pwErr) throw new HttpError(400, pwErr);
+    const now = Date.now();
+    const starts = this.resetStarts.get(username);
+    const s = starts && starts.until > now ? starts : { count: 0, until: now + RESET_START_WINDOW_MS };
+    if (s.count >= RESET_MAX_STARTS) throw new HttpError(429, "Zu viele Anfragen – bitte später nochmal");
+    this.resetStarts.set(username, { count: s.count + 1, until: s.until });
+
+    const row = this.findUserByName(username);
+    if (!row) throw new HttpError(404, "Diesen Benutzernamen gibt es nicht");
+    const friendIds = this.friendIds(row.id);
+    if (!friendIds.length) {
+      throw new HttpError(409, "Dein Konto hat noch keine Freunde, die das bestätigen könnten");
+    }
+
+    const id = randomId(16);
+    const secret = randomHex(32);
+    const code = randomDigits(RESET_CODE_LENGTH);
+    const expiresAt = now + RESET_TTL_MS;
+    const pwHash = await hashPassword(body.password as string);
+    this.sql.exec("DELETE FROM password_resets WHERE expires_at < ?", now);
+    this.sql.exec(
+      `INSERT OR REPLACE INTO password_resets (user_id, id, code, secret_hash, pw_hash, expires_at, attempts, confirmed_by)
+       VALUES (?, ?, ?, ?, ?, ?, 0, NULL)`,
+      row.id,
+      id,
+      code,
+      await sha256(secret),
+      pwHash,
+      expiresAt,
+    );
+    const user = toUser(row);
+    for (const f of friendIds) this.push(f, { type: "resetRequest", from: user });
+    this.push(row.id, { type: "resetWarning" }); // falls das Konto noch irgendwo angemeldet ist
+    this.notify([row.id, ...friendIds]);
+    return json({ id, secret, code, expiresAt }, 201);
+  }
+
+  /** Anfrage des wartenden Browsers (id + geheimer Schlüssel) holen – oder null */
+  private async resetBySecret(body: Record<string, unknown>) {
+    const id = typeof body.id === "string" ? body.id : "";
+    const secret = typeof body.secret === "string" ? body.secret : "";
+    if (!id || secret.length !== 64) return null;
+    const row = this.sql.exec("SELECT * FROM password_resets WHERE id = ?", id).toArray()[0];
+    if (!row || row.secret_hash !== (await sha256(secret))) return null;
+    return row;
+  }
+
+  private async resetStatus(request: Request): Promise<Response> {
+    const row = await this.resetBySecret(await readBody(request));
+    if (!row) return json({ status: "gone" });
+    const userId = String(row.user_id);
+    if (row.confirmed_by) {
+      this.sql.exec("DELETE FROM password_resets WHERE user_id = ?", userId);
+      const user = this.sql.exec("SELECT * FROM users WHERE id = ?", userId).toArray()[0] as UserRow | undefined;
+      if (!user) return json({ status: "gone" });
+      return this.startSession(toUser(user), 200, { status: "done" });
+    }
+    if (Number(row.expires_at) < Date.now()) {
+      this.sql.exec("DELETE FROM password_resets WHERE user_id = ?", userId);
+      this.notify([userId, ...this.friendIds(userId)]);
+      return json({ status: "gone" });
+    }
+    return json({ status: "pending", expiresAt: Number(row.expires_at) });
+  }
+
+  private async resetCancel(request: Request): Promise<Response> {
+    const row = await this.resetBySecret(await readBody(request));
+    if (row) this.dropReset(String(row.user_id));
+    return json({ ok: true });
+  }
+
+  /** „Das war ich nicht“ – der angemeldete Kontoinhaber bricht eine Anfrage ab */
+  private resetOwnerCancel(me: UserInfo): Response {
+    this.dropReset(me.id);
+    return json({ ok: true });
+  }
+
+  /** Freund tippt den Code ein, den er vom Betroffenen bekommen hat */
+  private resetConfirm(me: UserInfo, body: Record<string, unknown>): Response {
+    const target = String(body.userId ?? "");
+    const row = this.openReset(target);
+    if (!row || target === me.id || !this.areFriends(me.id, target)) {
+      throw new HttpError(404, "Anfrage nicht gefunden oder abgelaufen");
+    }
+    const code = typeof body.code === "string" ? body.code.replace(/\D/g, "") : "";
+    if (code !== String(row.code)) {
+      const attempts = Number(row.attempts) + 1;
+      if (attempts >= RESET_MAX_ATTEMPTS) {
+        this.dropReset(target);
+        throw new HttpError(400, "Code falsch – die Anfrage wurde abgebrochen");
+      }
+      this.sql.exec("UPDATE password_resets SET attempts = ? WHERE user_id = ?", attempts, target);
+      throw new HttpError(400, `Code falsch – noch ${RESET_MAX_ATTEMPTS - attempts} Versuche`);
+    }
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec("UPDATE users SET pw_hash = ? WHERE id = ?", String(row.pw_hash), target);
+      this.sql.exec("DELETE FROM sessions WHERE user_id = ?", target);
+      // Bleibt kurz liegen, bis der wartende Browser sich die Anmeldung abholt
+      this.sql.exec(
+        "UPDATE password_resets SET confirmed_by = ?, expires_at = ? WHERE user_id = ?",
+        me.id,
+        Date.now() + RESET_TTL_MS,
+        target,
+      );
+    });
+    const user = this.sql.exec("SELECT username FROM users WHERE id = ?", target).toArray()[0];
+    if (user) this.failedLogins.delete(String(user.username));
+    // Alte Sitzungen sind ungültig → offene Hubs dieses Kontos schließen (verbinden als Gast neu)
+    for (const ws of this.ctx.getWebSockets(target)) closeQuietly(ws, 1000, "Passwort geändert");
+    this.notify(this.friendIds(target));
+    return json({ ok: true });
+  }
+
+  /** Freund lehnt ab („Das war nicht …“) → Anfrage verfällt für alle */
+  private resetDecline(me: UserInfo, body: Record<string, unknown>): Response {
+    const target = String(body.userId ?? "");
+    if (this.openReset(target) && this.areFriends(me.id, target)) this.dropReset(target);
+    return json({ ok: true });
+  }
+
+  /** Offene (unbestätigte, nicht abgelaufene) Anfrage eines Kontos */
+  private openReset(userId: string): Record<string, SqlStorageValue> | undefined {
+    return this.sql
+      .exec(
+        "SELECT * FROM password_resets WHERE user_id = ? AND confirmed_by IS NULL AND expires_at > ?",
+        userId,
+        Date.now(),
+      )
+      .toArray()[0];
+  }
+
+  private dropReset(userId: string): void {
+    this.sql.exec("DELETE FROM password_resets WHERE user_id = ?", userId);
+    this.notify([userId, ...this.friendIds(userId)]);
+  }
+
+  private friendIds(userId: string): string[] {
+    return this.sql
+      .exec("SELECT friend_id FROM friends WHERE user_id = ?", userId)
+      .toArray()
+      .map((r) => String(r.friend_id));
   }
 
   // ================================================================ Freunde
@@ -824,6 +1058,7 @@ export class Directory extends DurableObject<Env> {
   }
 
   private stateFor(userId: string): HubState {
+    const now = Date.now();
     const meRow = this.sql.exec("SELECT * FROM users WHERE id = ?", userId).toArray()[0] as UserRow;
     const contact = (r: Record<string, SqlStorageValue>): Contact => ({
       ...toUser(r as UserRow),
@@ -855,6 +1090,7 @@ export class Directory extends DurableObject<Env> {
       name: g.name,
       ownerId: g.owner_id,
       currentGame: g.current_game ? (JSON.parse(g.current_game) as GroupGame) : null,
+      ranking: this.ranking(g.id),
       members: this.sql
         .exec(
           `SELECT u.* FROM group_members m JOIN users u ON u.id = m.user_id
@@ -877,6 +1113,71 @@ export class Directory extends DurableObject<Env> {
         userId,
       ),
       groups,
+      resetRequests: this.sql
+        .exec(
+          `SELECT u.*, r.expires_at FROM friends f
+             JOIN password_resets r ON r.user_id = f.friend_id
+             JOIN users u ON u.id = r.user_id
+            WHERE f.user_id = ? AND r.confirmed_by IS NULL AND r.expires_at > ?
+            ORDER BY r.expires_at`,
+          userId,
+          now,
+        )
+        .toArray()
+        .map((r): ResetRequest => ({ user: toUser(r as UserRow), expiresAt: Number(r.expires_at) })),
+      myReset: Number(this.openReset(userId)?.expires_at ?? 0) || null,
+      stats: this.statsFor(userId),
+    };
+  }
+
+  /** Siege/Partien aller Mitglieder einer Gruppe – in der Gruppe und insgesamt */
+  private ranking(groupId: string): RankEntry[] {
+    return this.sql
+      .exec(
+        `SELECT m.user_id,
+                COALESCE(SUM(CASE WHEN s.group_id = ? THEN s.wins END), 0) AS gw,
+                COALESCE(SUM(CASE WHEN s.group_id = ? THEN s.played END), 0) AS gp,
+                COALESCE(SUM(s.wins), 0) AS tw,
+                COALESCE(SUM(s.played), 0) AS tp
+           FROM group_members m LEFT JOIN game_stats s ON s.user_id = m.user_id
+          WHERE m.group_id = ?
+          GROUP BY m.user_id`,
+        groupId,
+        groupId,
+        groupId,
+      )
+      .toArray()
+      .map((r) => ({
+        userId: String(r.user_id),
+        groupWins: Number(r.gw),
+        groupPlayed: Number(r.gp),
+        totalWins: Number(r.tw),
+        totalPlayed: Number(r.tp),
+      }));
+  }
+
+  /** Eigene Siege fürs Profil (alle Spiele, mit und ohne Gruppe) */
+  private statsFor(userId: string): HubState["stats"] {
+    const byGame: GameStat[] = [];
+    for (const r of this.sql.exec(
+      "SELECT game_id, SUM(wins) AS w, SUM(played) AS p FROM game_stats WHERE user_id = ? GROUP BY game_id",
+      userId,
+    )) {
+      const game = getGame(String(r.game_id));
+      if (!game) continue;
+      byGame.push({
+        gameId: game.meta.id,
+        gameName: game.meta.name,
+        gameIcon: game.meta.icon,
+        wins: Number(r.w),
+        played: Number(r.p),
+      });
+    }
+    byGame.sort((a, b) => b.wins - a.wins || b.played - a.played || a.gameName.localeCompare(b.gameName));
+    return {
+      wins: byGame.reduce((n, g) => n + g.wins, 0),
+      played: byGame.reduce((n, g) => n + g.played, 0),
+      byGame,
     };
   }
 
@@ -968,6 +1269,17 @@ const ID_ALPHABET = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 function randomId(length: number): string {
   const bytes = crypto.getRandomValues(new Uint8Array(length));
   return Array.from(bytes, (b) => ID_ALPHABET[b % ID_ALPHABET.length]).join("");
+}
+
+/** Zufällige Ziffernfolge (z. B. Bestätigungscode), ohne Modulo-Verzerrung */
+function randomDigits(length: number): string {
+  let out = "";
+  while (out.length < length) {
+    for (const b of crypto.getRandomValues(new Uint8Array(length))) {
+      if (b < 250 && out.length < length) out += String(b % 10);
+    }
+  }
+  return out;
 }
 
 function randomHex(bytes: number): string {

@@ -23,7 +23,7 @@ import {
   type ServerMessage,
 } from "../shared/protocol";
 import { DIRECTORY_NAME } from "./directory";
-import { isAvatar } from "../shared/account";
+import { STATS_MIN_PLAYERS, isAvatar } from "../shared/account";
 import type { Env } from "./env";
 
 interface StoredPlayer extends Player {
@@ -31,7 +31,7 @@ interface StoredPlayer extends Player {
   token: string;
   /** Profilbild für den Wartebereich (null/fehlt = Gast). Vom Browser gemeldet, nur Deko. */
   avatar?: string | null;
-  /** Konto-ID (nur bei Spielen mit `takeSaves`, nie an Clients) – null/fehlt = Gast */
+  /** Konto hinter diesem Platz (aus dem Login-Cookie) – für Siege und Spiel-Sammlungen, nie an Browser senden */
   userId?: string | null;
 }
 
@@ -156,17 +156,8 @@ export class GameRoom extends DurableObject<Env> {
     const name = cleanName(url.searchParams.get("name")) || "Gast";
     const rawAvatar = url.searchParams.get("avatar");
     const avatar = isAvatar(rawAvatar) ? rawAvatar : null;
-
-    // Spiele, die etwas im Konto speichern (takeSaves), brauchen die Konto-ID des Spielers.
-    // Vor dem Lesen des Raumzustands abfragen: während des RPC können andere Ereignisse laufen.
-    let userId: string | null = null;
-    if (this.room && getGame(this.room.gameId)?.takeSaves) {
-      try {
-        userId = await this.directory().userIdFromCookie(request.headers.get("cookie"));
-      } catch (e) {
-        console.error("userIdFromCookie", e);
-      }
-    }
+    // Angemeldet? Dann zählt ein Sieg auf diesem Platz für das Konto (Profil, Ranglisten)
+    const userId = await this.accountOf(request);
 
     const pair = new WebSocketPair();
     const [client, server] = [pair[0], pair[1]];
@@ -337,7 +328,7 @@ export class GameRoom extends DurableObject<Env> {
         room.phase = "playing";
         this.checkEnd(room, game);
         // Für „Beliebt“ mitzählen – im Hintergrund, Fehler egal
-        const dir = this.directory();
+        const dir = this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName(DIRECTORY_NAME));
         this.ctx.waitUntil(dir.recordPlay(game.meta.id).catch(() => {}));
         return null;
       }
@@ -415,6 +406,34 @@ export class GameRoom extends DurableObject<Env> {
     if (result) {
       room.result = result;
       room.phase = "finished";
+      this.recordResult(room, game, result);
+    }
+  }
+
+  /** Siege/Partien der angemeldeten Mitspieler ans Directory melden (im Hintergrund). */
+  private recordResult(room: RoomState, game: AnyGame, result: GameResult): void {
+    if (room.matchPlayers.length < STATS_MIN_PLAYERS) return; // allein gegen Bots zählt nicht
+    const winners = new Set(Array.isArray(result.winners) ? result.winners : []);
+    const byUser = new Map<string, boolean>(); // ein Konto auf zwei Plätzen zählt einmal
+    for (const mp of room.matchPlayers) {
+      const userId = room.players.find((p) => p.id === mp.id)?.userId;
+      if (userId) byUser.set(userId, (byUser.get(userId) ?? false) || winners.has(mp.id));
+    }
+    if (!byUser.size) return;
+    const entries = [...byUser].map(([userId, won]) => ({ userId, won }));
+    const dir = this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName(DIRECTORY_NAME));
+    this.ctx.waitUntil(dir.recordResult(game.meta.id, room.groupId ?? null, entries).catch(() => {}));
+  }
+
+  /** Konto-ID zum Login-Cookie `sid` (oder null, auch bei Fehlern) */
+  private async accountOf(request: Request): Promise<string | null> {
+    const m = /(?:^|;\s*)sid=([0-9a-f]{64})(?:;|$)/.exec(request.headers.get("Cookie") ?? "");
+    if (!m) return null;
+    try {
+      const dir = this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName(DIRECTORY_NAME));
+      return await dir.accountForSession(m[1]);
+    } catch {
+      return null;
     }
   }
 
@@ -429,10 +448,6 @@ export class GameRoom extends DurableObject<Env> {
         /* egal */
       }
     }
-  }
-
-  private directory() {
-    return this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName(DIRECTORY_NAME));
   }
 
   /** Einträge fürs Konto (GameDefinition.takeSaves) einsammeln und im Directory speichern. */
@@ -453,9 +468,9 @@ export class GameRoom extends DurableObject<Env> {
       const data = JSON.stringify(s.data);
       if (data && data.length <= 2048) items.push({ userId, data });
     }
-    if (items.length) {
-      this.ctx.waitUntil(this.directory().saveGameItems(room.gameId, items).catch((e) => console.error("saveGameItems", e)));
-    }
+    if (!items.length) return;
+    const dir = this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName(DIRECTORY_NAME));
+    this.ctx.waitUntil(dir.saveGameItems(room.gameId, items).catch((e) => console.error("saveGameItems", e)));
   }
 
   private context(room: RoomState): GameContext {

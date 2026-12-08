@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 104 104">
+  <defs>
+    <radialGradient id="bg" cx=".5" cy=".5" r=".7"><stop offset="0" stop-color="#2a3a5e"/><stop offset="1" stop-color="#121a30"/></radialGradient>
+    <radialGradient id="ball" cx=".35" cy=".3" r=".7"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#ffd43b"/></radialGradient>
+  </defs>
+  <rect width="104" height="104" rx="18" fill="url(#bg)"/>
+  <rect x="12" y="12" width="80" height="80" rx="6" fill="none" stroke="#4a5a80" stroke-width="2"/>
+  <circle cx="52" cy="52" r="12" fill="none" stroke="#4a5a80" stroke-width="1.5" stroke-dasharray="3 3"/>
+  <!-- Ecken -->
+  <g fill="#4a5a80"><rect x="8" y="8" width="10" height="10" rx="3"/><rect x="86" y="8" width="10" height="10" rx="3"/><rect x="8" y="86" width="10" height="10" rx="3"/><rect x="86" y="86" width="10" height="10" rx="3"/></g>
+  <!-- Schläger: unten blau, oben rot, links grün, rechts lila -->
+  <rect x="38" y="85" width="24" height="6" rx="3" fill="#4dabf7"/>
+  <rect x="50" y="13" width="24" height="6" rx="3" fill="#ff6b6b"/>
+  <rect x="13" y="30" width="6" height="24" rx="3" fill="#51cf66"/>
+  <rect x="85" y="48" width="6" height="24" rx="3" fill="#9775fa"/>
+  <!-- Ballspur -->
+  <g fill="#ffd43b"><circle cx="34" cy="70" r="2" opacity=".2"/><circle cx="40" cy="64" r="2.6" opacity=".35"/><circle cx="46" cy="58" r="3.2" opacity=".55"/></g>
+  <circle cx="54" cy="50" r="5" fill="url(#ball)"/>
+</svg>

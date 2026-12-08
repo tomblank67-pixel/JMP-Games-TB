@@ -5,7 +5,8 @@
  *
  * Mini-Harness wie in den anderen Tests: bildet nach, was src/room.ts mit einem Spiel macht.
  */
-import kisten, { BUDGET_OPTIONS, COUNTDOWN_MS, REVEAL_MS, SPIN_MS, duelTotals, type Move, type State, type View } from "../games/kisten/server";
+import kisten, { AUTO_PULL_MS, BUDGET_OPTIONS, REVEAL_MS, SPIN_MS, duelTotals, type Move, type State, type View } from "../games/kisten/server";
+import { DAILY_BUDGET, berlinDay, nextReset } from "../games/kisten/daily";
 import {
   CASES,
   CONDITIONS,
@@ -170,52 +171,100 @@ test("carryOver: Einstellungen bleiben für „Nochmal“", () => {
   eq(m2.state.settings.mode, "frei");
   eq(m2.state.settings.budget, BUDGET_OPTIONS[0]);
   const m3 = makeMatch(2, { carry: { settings: { mode: "kaputt" } } });
-  eq(m3.state.settings.mode, "duell");
+  eq(m3.state.settings.mode, "taeglich");
 });
 
 // ------------------------------------------------------------------ Duell
 
-test("Duell: Runden laufen per Zeitlimit durch, Gewinner = höchste Summe", () => {
+/** Duell bis zum Ende spielen: jede Runde öffnen alle selbst, dann Walze + Pause abwarten */
+function playDuel(m: ReturnType<typeof makeMatch>, ids: string[]) {
+  while (m.state.phase === "duell") {
+    for (const id of ids) {
+      m.advance(300);
+      m.ok(id, { type: "pull" });
+    }
+    m.at(m.deadline()!);
+    m.timeout();
+  }
+}
+
+test("Duell: jeder öffnet selbst, Runde wartet auf alle", () => {
   const m = makeMatch(3, { seed: 7 });
   m.ok("p1", { type: "settings", settings: { mode: "duell", rounds: 3, duelCase: "galaxie" } });
   m.ok("p1", { type: "start" });
   eq(m.state.phase, "duell");
   eq(m.state.rounds.length, 1);
-  eq(m.state.rounds[0].startAt, m.now + COUNTDOWN_MS);
-  eq(Object.keys(m.state.rounds[0].drops).sort(), ["p1", "p2", "p3"]);
-  assert(m.move("p1", { type: "open", case: "galaxie" }) !== null, "Öffnen im Duell");
-  // Zu früh: nichts passiert
-  m.advance(1000);
+  eq(Object.keys(m.state.rounds[0].drops).length, 0, "nichts automatisch");
+  assert(m.move("p1", { type: "open", case: "galaxie" }) !== null, "Frei-Zug im Duell");
+  m.ok("p2", { type: "pull" });
+  assert(m.move("p2", { type: "pull" }) !== null, "zweimal");
+  eq(m.state.rounds[0].drops.p2.at, m.now);
+  eq(m.view("p1").autoAt, m.state.rounds[0].openAt + AUTO_PULL_MS);
+  m.advance(5000);
   m.timeout();
-  eq(m.state.rounds.length, 1);
-  for (let r = 1; r < 3; r++) {
-    m.at(m.deadline()!);
-    m.timeout();
-    eq(m.state.rounds.length, r + 1);
-    eq(m.state.rounds[r].case, "galaxie");
-  }
-  assert(m.result() === null);
+  eq(m.state.rounds.length, 1, "wartet auf p1, p3");
+  m.ok("p1", { type: "pull" });
+  m.ok("p3", { type: "pull" });
+  eq(m.view("p1").autoAt, null);
+  eq(m.deadline(), m.now + SPIN_MS.normal + REVEAL_MS);
   m.at(m.deadline()!);
   m.timeout();
+  eq(m.state.rounds.length, 2);
+  eq(m.state.rounds[1].case, "galaxie");
+  playDuel(m, ["p1", "p2", "p3"]);
   eq(m.state.phase, "done");
+  eq(m.state.rounds.length, 3);
   eq(m.deadline(), null);
   const totals = duelTotals(m.state.rounds);
   const max = Math.max(...Object.values(totals));
   const res = m.result()!;
-  assert(res.winners.length >= 1);
   for (const w of res.winners) eq(totals[w], max);
   assert(/gewinnt/.test(res.message ?? ""));
 });
 
-test("Duell: Rundenzeit = Walze + Pause", () => {
+test("Duell: Trödler öffnen nach Zeitlimit automatisch", () => {
   const m = makeMatch(2);
-  m.ok("p1", { type: "settings", settings: { fast: true } });
+  m.ok("p1", { type: "settings", settings: { mode: "duell", rounds: 3 } });
   m.ok("p1", { type: "start" });
-  eq(m.deadline(), m.state.rounds[0].startAt + SPIN_MS.schnell + REVEAL_MS);
-  const v = m.view("p2");
-  eq(v.spinMs, SPIN_MS.schnell);
-  eq(v.rounds.length, 1);
-  eq(v.isHost, false);
+  m.ok("p1", { type: "pull" });
+  m.at(m.state.rounds[0].openAt + AUTO_PULL_MS);
+  m.timeout();
+  assert(m.state.rounds[0].drops.p2, "p2 automatisch geöffnet");
+  eq(m.state.rounds.length, 1, "erst noch Walze + Pause");
+});
+
+test("Duell: Sieger bekommt alle seltenen Drops (genau einmal), ab 2 Spielern", () => {
+  let checked = 0;
+  for (let seed = 1; seed < 400 && checked < 5; seed++) {
+    const m = makeMatch(2, { seed });
+    m.ok("p1", { type: "settings", settings: { mode: "duell", rounds: 10, duelCase: "drache" } });
+    m.ok("p1", { type: "start" });
+    playDuel(m, ["p1", "p2"]);
+    const rare = m.state.rounds.flatMap((r) => Object.values(r.drops)).filter((d) => skinById(d.skin)!.rarity >= SAVE_MIN_RARITY);
+    const saves = m.saves();
+    eq(saves.length, rare.length, "alle seltenen gespeichert");
+    eq(m.saves().length, 0, "zweites Abholen leer");
+    if (!rare.length) continue;
+    checked++;
+    const winners = m.result()!.winners;
+    for (const s of saves) {
+      assert(winners.includes(s.playerId), "nur Sieger bekommen etwas");
+      assert((s.data as { id?: number }).id === undefined, "laufende Nummer nicht speichern");
+      assert(JSON.stringify(s.data).length < 2048);
+    }
+    eq(Object.values(m.view("p1").prizes).flat().length, rare.length);
+  }
+  assert(checked >= 3, `zu wenige Partien mit seltenen Drops: ${checked}`);
+});
+
+test("Duell allein: kein Gewinn fürs Inventar", () => {
+  for (let seed = 1; seed < 60; seed++) {
+    const m = makeMatch(1, { seed });
+    m.ok("p1", { type: "settings", settings: { mode: "duell", rounds: 10, duelCase: "drache" } });
+    m.ok("p1", { type: "start" });
+    playDuel(m, ["p1"]);
+    eq(m.saves().length, 0);
+  }
 });
 
 // ------------------------------------------------------------------ Frei
@@ -291,30 +340,35 @@ test("Solo: Ergebnis mit eigenem Beutewert", () => {
 
 // ------------------------------------------------------------------ Vitrine
 
-test("takeSaves: nur seltene Drops, jeweils genau einmal", () => {
+test("Frei und Tageskisten-Raum speichern nichts", () => {
   const m = makeMatch(2, { seed: 11 });
   m.ok("p1", { type: "settings", settings: { mode: "frei", budget: 25000 } });
   m.ok("p1", { type: "start" });
-  let rare = 0;
-  const saved: { playerId: string; data: unknown }[] = [];
   for (let i = 0; i < 100; i++) {
     m.advance(1000);
     m.ok("p1", { type: "open", case: "neon" });
-    m.advance(10);
-    m.ok("p2", { type: "open", case: "neon" });
-    saved.push(...m.saves());
+    eq(m.saves().length, 0);
   }
-  for (const w of Object.values(m.state.wallets)) {
-    rare += w.drops.filter((d) => skinById(d.skin)!.rarity >= SAVE_MIN_RARITY).length;
-  }
-  eq(saved.length, rare, "Anzahl gespeichert");
-  eq(m.saves().length, 0, "zweites Abholen leer");
-  for (const s of saved) {
-    const d = s.data as { skin: string; id?: number };
-    assert(skinById(d.skin)!.rarity >= SAVE_MIN_RARITY);
-    assert(d.id === undefined, "laufende Nummer nicht speichern");
-    assert(JSON.stringify(s.data).length < 2048);
-  }
+  const t = makeMatch(2);
+  t.ok("p1", { type: "start" });
+  eq(t.state.phase, "taeglich");
+  assert(t.move("p1", { type: "open", case: "neon" }) !== null, "Tageskisten laufen übers Konto");
+  assert(t.move("p2", { type: "end" }) !== null, "nur Host");
+  t.ok("p1", { type: "end" });
+  eq(t.state.phase, "done");
+  eq(t.result()!.winners, []);
+  eq(t.saves().length, 0);
+});
+
+test("Tageskisten: Tag und Mitternacht in deutscher Zeit", () => {
+  eq(DAILY_BUDGET, 10000);
+  // 8.12.2026 23:30 MEZ = 22:30 UTC
+  const t = Date.UTC(2026, 11, 8, 22, 30);
+  eq(berlinDay(t), "2026-12-08");
+  eq(berlinDay(t + 31 * 60_000), "2026-12-09");
+  eq(nextReset(t), Date.UTC(2026, 11, 8, 23, 0));
+  // Sommerzeit: 1.7. 00:10 MESZ = 30.6. 22:10 UTC
+  eq(berlinDay(Date.UTC(2026, 5, 30, 22, 10)), "2026-07-01");
 });
 
 // ------------------------------------------------------------------ Runner

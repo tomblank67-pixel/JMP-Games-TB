@@ -118,9 +118,10 @@ Browser (Vanilla TS)                  Cloudflare Worker (src/index.ts)
 - **Spiel-Sammlungen im Konto:** Ein Spiel kann per `takeSaves` Dinge dauerhaft ins Konto legen
   (Tabelle `game_items`, Schema v6, max. 300 pro Konto und Spiel, je ≤ 2 KB JSON). Der Raum nutzt dafür dieselbe
   `StoredPlayer.userId` wie bei den Siegen und ruft `Directory.saveGameItems` (im Hintergrund). Lesen/Löschen: `GET /api/me/items?game=<id>`,
-  `POST /api/me/items/delete {id}`. Gäste: Einträge werden verworfen. Beispiel: Vitrine in `games/kisten`.
+  `POST /api/me/items/delete {id}`. Gäste: Einträge werden verworfen. Beispiel: Inventar in `games/kisten`.
+  Tageskisten-Guthaben: Tabelle `daily_wallets` (Schema v7, ein Zähler pro Konto + Spiel + Tag).
 - **Konto löschen:** `POST /api/me/delete {confirm:"SCHADE"}` (Wort statt Passwort, `DELETE_CONFIRM_WORD`) → löscht Nutzer, Sessions, Freunde,
-  Anfragen, Siege, Passwort-Anfragen, Spiel-Sammlungen, Mitgliedschaften (leere Gruppen weg, sonst übernimmt das älteste Mitglied),
+  Anfragen, Siege, Passwort-Anfragen, Spiel-Sammlungen, Tageskisten-Zähler, Mitgliedschaften (leere Gruppen weg, sonst übernimmt das älteste Mitglied),
   schließt die Hubs des Kontos und benachrichtigt die Kontakte.
 - **Markennamen:** Spiele nach bekannten Vorbildern bekommen eigene Namen (z. B. „Ärger-Dich“,
   „Wandläufer“) – Spielprinzipien sind frei, Markennamen nicht.
@@ -250,13 +251,19 @@ games/
                         Auswertung Kategorie für Kategorie: Punkte rechnet rules.ts (20/10/5/0, Duplikate ohne Artikel/
                         Umlaute), Mehrheit der anderen streicht, ⭐ → „beste Antworten“ auf dem Podest;
                         client-sound.ts = Rascheln/Stempel/Ticken/Buzzer (Web Audio, abschaltbar); Kachelbild: public/stadtland/thumb.svg
-  kisten/               „Kistenrausch“ (Kisten-Öffnen-Simulator, 1–8): Phase "prep" (Host: Duell/Frei, Runden,
-                        Kiste, Budget, Tempo) → "duell" (alle öffnen synchron dieselbe Kiste, Rundenwechsel per
-                        nextDeadline) bzw. "frei" (Budget, eigenes Tempo, Live-Feed) → "done"
+  kisten/               „Kistenrausch“ (Kisten-Öffnen-Simulator, 1–8): Phase "prep" (Host: Modus, Runden, Kiste,
+                        Budget, Tempo) → einer von drei Modi → "done":
+                        "taeglich" = Tageskisten: 100 🪙 pro Konto und Tag (daily.ts, Tag = Mitternacht Berlin); geöffnet
+                        wird NICHT im Raum, sondern übers Konto (`GET /api/me/kisten`, `POST /api/me/kisten/open {case}` →
+                        Directory würfelt mit crypto, Tabelle `daily_wallets` Schema v7, Legendär/Mythisch → game_items);
+                        der Raum ist nur der Tisch, Drops der anderen kommen per Relay (nur Anzeige);
+                        "duell" = jeder tippt pro Runde selbst „Öffnen“ (Move `pull`, nach AUTO_PULL_MS automatisch),
+                        Sieger (höchster Gesamtwert, ab 2 Spielern) bekommt ALLE Legendär-/Mythisch-Drops der Partie
+                        (`prizes` → takeSaves → Inventar); "frei" = Spielgeld, nichts wird gespeichert
                         items.ts = Katalog (5 Kisten, Skins, Seltenheiten, Zustand, Werte, rollDrop) – Server UND Client;
                         client-art.ts = Waffen-Silhouetten + prozedurale Muster als SVG (Blob-URLs, gecacht; Skin-Farben
                         sind Bildinhalt → feste Hex-Werte); client-reel.ts = Walze (rAF, Ease-out, Tick-Sound);
-                        client-sound.ts = Klänge + Vibration; Legendär/Mythisch → takeSaves → Vitrine im Konto (🏆);
+                        client-sound.ts = Klänge + Vibration; 🎒 Inventar = /api/me/items?game=kisten (Modal im Spiel);
                         Werte laufender Walzen werden im Client ausgeblendet (kein Spoiler); Kachelbild: public/kisten/thumb.svg
 client/                 Frontend (Vanilla TypeScript, wird mit esbuild gebündelt)
   main.ts               Router: /, /spiel/<id>/<CODE>, /gruppe/<id>, /freunde, /konto

@@ -1,17 +1,16 @@
 /**
  * „Kistenrausch“ – Kisten-Öffnen-Simulator (Server-Logik).
  *
- * Ablauf (Phase im Zustand):
- *   prep  – Host wählt Modus + Einstellungen. Alle können die Kisteninhalte ansehen.
- *   duell – Alle öffnen GLEICHZEITIG dieselbe Kiste, Runde für Runde. Die Walzen laufen
- *           synchron (Startzeit = Serverzeit). Höchster Gesamtwert gewinnt.
- *           Rundenwechsel über nextDeadline/onTimeout – niemand muss etwas tippen.
- *   frei  – Jeder hat dasselbe Budget und öffnet in seinem Tempo, welche Kiste er will.
- *           Live-Feed der Drops. Ende: Host drückt „Beenden“ oder alle sind pleite.
- *           Höchster Beutewert gewinnt.
- *   done  – Endstand.
- *
- * Seltene Drops (ab Legendär) wandern per takeSaves in die Vitrine im Konto.
+ * Modi (Host wählt in Phase "prep"):
+ *   taeglich – Tageskisten: jedes Konto hat 100 Münzen pro Tag. Geöffnet wird NICHT über den Raum,
+ *              sondern über das Konto (Directory: POST /api/me/kisten/open) – dort liegt das Guthaben,
+ *              dort landen Legendär/Mythisch im Inventar. Der Raum ist nur der gemeinsame Tisch
+ *              (Live-Feed per Relay, reine Anzeige). Host beendet.
+ *   duell    – Runde für Runde dieselbe Kiste; JEDER tippt selbst auf „Öffnen“. Sind alle durch,
+ *              geht's nach der Enthüllung in die nächste Runde (nextDeadline). Wer trödelt, öffnet nach
+ *              AUTO_PULL_MS automatisch. Höchster Gesamtwert gewinnt – und bekommt (ab 2 Spielern)
+ *              ALLE Legendär-/Mythisch-Drops der Partie ins Inventar (takeSaves).
+ *   frei     – Spielgeld, eigenes Tempo, Live-Feed. Nur zum Spaß: nichts wird gespeichert.
  */
 import { defineGame, type GameContext } from "../types";
 import {
@@ -35,17 +34,20 @@ export const ROUND_OPTIONS = [3, 5, 7, 10];
 export const BUDGET_OPTIONS = [2500, 5000, 10000, 25000];
 /** Dauer der Walze */
 export const SPIN_MS = { normal: 7000, schnell: 3600 };
-/** Countdown vor der ersten Duell-Runde */
-export const COUNTDOWN_MS = 3000;
-/** Pause zwischen zwei Duell-Runden (Zeit zum Staunen) */
-export const REVEAL_MS = 2800;
+/** Pause nach der letzten Walze einer Duell-Runde (Zeit zum Staunen) */
+export const REVEAL_MS = 2500;
+/** Duell: so lange darf man mit dem Öffnen warten, danach öffnet die Kiste von selbst */
+export const AUTO_PULL_MS = 60_000;
 /** Frei: frühestens so lange nach dem letzten Öffnen wieder (Walze darf übersprungen werden) */
 export const MIN_GAP_MS = 900;
 /** Frei: nach „Beenden“ dürfen laufende Walzen noch auslaufen */
 export const END_GRACE_MS = 1200;
 export const FEED_MAX = 24;
+/** Duell-Gewinn (Items ins Inventar) erst ab so vielen Spielern */
+export const PRIZE_MIN_PLAYERS = 2;
 
-export type Mode = "duell" | "frei";
+export type Mode = "taeglich" | "duell" | "frei";
+export const MODES: Mode[] = ["taeglich", "duell", "frei"];
 
 export interface Settings {
   mode: Mode;
@@ -57,7 +59,7 @@ export interface Settings {
   fast: boolean;
 }
 
-export const DEFAULT_SETTINGS: Settings = { mode: "duell", rounds: 5, duelCase: "mix", budget: 5000, fast: false };
+export const DEFAULT_SETTINGS: Settings = { mode: "taeglich", rounds: 5, duelCase: "mix", budget: 5000, fast: false };
 
 interface Wallet {
   balance: number;
@@ -67,7 +69,9 @@ interface Wallet {
 
 export interface Round {
   case: CaseId;
-  startAt: number;
+  /** Seit wann diese Runde geöffnet werden darf (Serverzeit) */
+  openAt: number;
+  /** Wer schon geöffnet hat (Drop.at = Startzeit seiner Walze) */
   drops: Record<string, Drop>;
 }
 
@@ -77,7 +81,7 @@ export interface FeedEntry {
 }
 
 export interface State {
-  phase: "prep" | "duell" | "frei" | "done";
+  phase: "prep" | "taeglich" | "duell" | "frei" | "done";
   settings: Settings;
   nextId: number;
   /** Duell: bisherige Runden (letzte = aktuelle) */
@@ -86,13 +90,16 @@ export interface State {
   feed: FeedEntry[];
   /** Frei: Spielende (Serverzeit), sobald beendet wurde */
   endAt: number | null;
-  /** Für die Vitrine im Konto – wird von takeSaves geleert */
+  /** Duell: was die Sieger fürs Inventar gewonnen haben */
+  prizes: Record<string, Drop[]>;
+  /** Für das Inventar im Konto – wird von takeSaves geleert */
   pendingSaves: { playerId: string; data: SavedDrop }[];
 }
 
 export type Move =
   | { type: "settings"; settings: Partial<Settings> }
   | { type: "start" }
+  | { type: "pull" }
   | { type: "open"; case: CaseId }
   | { type: "end" };
 
@@ -100,7 +107,6 @@ export interface PlayerSummary {
   balance: number;
   total: number;
   count: number;
-  best: Drop | null;
 }
 
 export interface View {
@@ -110,9 +116,13 @@ export interface View {
   now: number;
   spinMs: number;
   isHost: boolean;
+  playerCount: number;
   // Duell
   rounds: Round[];
   totalRounds: number;
+  /** Duell: Zeitpunkt, zu dem noch Ungeöffnete automatisch öffnen (oder null) */
+  autoAt: number | null;
+  prizes: Record<string, Drop[]>;
   // Frei
   wallets: Record<string, PlayerSummary>;
   myDrops: Drop[];
@@ -130,8 +140,8 @@ function cleanSettings(raw: unknown, base: Settings): Settings | null {
   const r = raw as Record<string, unknown>;
   const out = { ...base };
   if (r.mode !== undefined) {
-    if (r.mode !== "duell" && r.mode !== "frei") return null;
-    out.mode = r.mode;
+    if (!MODES.includes(r.mode as Mode)) return null;
+    out.mode = r.mode as Mode;
   }
   if (r.rounds !== undefined) {
     if (!ROUND_OPTIONS.includes(r.rounds as number)) return null;
@@ -152,43 +162,58 @@ function cleanSettings(raw: unknown, base: Settings): Settings | null {
   return out;
 }
 
-function queueSave(state: State, pid: string, drop: Drop): void {
-  const skin = skinById(drop.skin);
-  if (!skin || skin.rarity < SAVE_MIN_RARITY) return;
-  const { id: _id, ...data } = drop;
-  state.pendingSaves.push({ playerId: pid, data });
-}
-
-function startRound(state: State, ctx: GameContext, startAt: number): void {
+function newRound(state: State, ctx: GameContext, openAt: number): void {
   const s = state.settings;
-  const caseId: CaseId =
-    s.duelCase === "mix" ? CASE_IDS[Math.floor(ctx.random() * CASE_IDS.length)] : s.duelCase;
-  const drops: Record<string, Drop> = {};
-  for (const p of ctx.players) {
-    const d = rollDrop(caseId, ctx.random, state.nextId++, startAt);
-    drops[p.id] = d;
-    queueSave(state, p.id, d);
-  }
-  state.rounds.push({ case: caseId, startAt, drops });
+  const caseId: CaseId = s.duelCase === "mix" ? CASE_IDS[Math.floor(ctx.random() * CASE_IDS.length)] : s.duelCase;
+  state.rounds.push({ case: caseId, openAt, drops: {} });
 }
 
-/** Summe der Duell-Werte bis einschließlich Runde `upto` */
-export function duelTotals(rounds: Round[], upto = rounds.length - 1): Record<string, number> {
+function pull(state: State, ctx: GameContext, pid: string, at: number): void {
+  const r = state.rounds[state.rounds.length - 1];
+  r.drops[pid] = rollDrop(r.case, ctx.random, state.nextId++, at);
+}
+
+const allPulled = (r: Round, ctx: GameContext) => ctx.players.every((p) => r.drops[p.id]);
+
+/** Summe der Duell-Werte (alle Runden) */
+export function duelTotals(rounds: Round[]): Record<string, number> {
   const out: Record<string, number> = {};
-  rounds.forEach((r, i) => {
-    if (i > upto) return;
-    for (const [pid, d] of Object.entries(r.drops)) out[pid] = (out[pid] ?? 0) + d.value;
-  });
+  for (const r of rounds) for (const [pid, d] of Object.entries(r.drops)) out[pid] = (out[pid] ?? 0) + d.value;
   return out;
 }
 
-const walletTotal = (w: Wallet) => w.drops.reduce((a, d) => a + d.value, 0);
-
-function bestOf(drops: Drop[]): Drop | null {
-  let best: Drop | null = null;
-  for (const d of drops) if (!best || d.value > best.value) best = d;
-  return best;
+/** Sieger nach Gesamtwert (bei Gleichstand mehrere, bei 0 niemand) */
+function winnersOf(totals: Record<string, number>, ctx: GameContext): string[] {
+  const max = Math.max(0, ...Object.values(totals));
+  return max > 0 ? ctx.players.filter((p) => (totals[p.id] ?? 0) === max).map((p) => p.id) : [];
 }
+
+/**
+ * Duell-Ende: Die Sieger bekommen alle seltenen Drops der Partie (auch die der anderen).
+ * Gleichstand: reihum nach Wert verteilt, der eigene Drop bleibt aber bei seinem Zieher.
+ */
+function finishDuel(state: State, ctx: GameContext): void {
+  state.phase = "done";
+  if (ctx.players.length < PRIZE_MIN_PLAYERS) return;
+  const winners = winnersOf(duelTotals(state.rounds), ctx);
+  if (!winners.length) return;
+  const rare: [string, Drop][] = [];
+  for (const r of state.rounds) {
+    for (const [pid, d] of Object.entries(r.drops)) {
+      if ((skinById(d.skin)?.rarity ?? 0) >= SAVE_MIN_RARITY) rare.push([pid, d]);
+    }
+  }
+  rare.sort((a, b) => b[1].value - a[1].value);
+  let turn = 0;
+  for (const [puller, d] of rare) {
+    const to = winners.includes(puller) ? puller : winners[turn++ % winners.length];
+    (state.prizes[to] ??= []).push(d);
+    const { id: _id, ...data } = d;
+    state.pendingSaves.push({ playerId: to, data });
+  }
+}
+
+const walletTotal = (w: Wallet) => w.drops.reduce((a, d) => a + d.value, 0);
 
 /** Frei: alle pleite → Ende planen, sobald die letzte Walze ausgelaufen ist */
 function checkBroke(state: State, ctx: GameContext): void {
@@ -206,7 +231,7 @@ export default defineGame<State, Move, View>({
   meta: {
     id: "kisten",
     name: "Kistenrausch",
-    description: "Kisten knacken, Walze drehen, seltene Messer jagen – im Duell oder frei.",
+    description: "Kisten knacken, Walze drehen, seltene Messer jagen – täglich, im Duell oder frei.",
     icon: "🎁",
     thumbnail: "/kisten/thumb.svg",
     minPlayers: 1,
@@ -214,9 +239,9 @@ export default defineGame<State, Move, View>({
     rules: [
       "Kiste öffnen → die Walze dreht sich und bleibt auf deinem Drop stehen.",
       "Seltenheit: Standard, Selten, Episch, Legendär und ganz selten ★ Mythisch (Messer & Handschuhe).",
-      "Duell: Alle öffnen gleichzeitig dieselben Kisten – höchster Gesamtwert gewinnt.",
-      "Frei: Gleiches Budget für alle, jeder öffnet in seinem Tempo – höchster Beutewert gewinnt.",
-      "Mit Konto landen Legendär- und Mythisch-Drops dauerhaft in deiner Vitrine 🏆.",
+      "Tageskisten: 100 🪙 pro Tag fürs Konto – Legendär & Mythisch kommen in dein 🎒 Inventar.",
+      "Duell: Runde für Runde öffnet jeder selbst dieselbe Kiste. Der höchste Gesamtwert gewinnt alle Legendär-/Mythisch-Drops der Partie.",
+      "Frei: Spielgeld zum Ausprobieren – hier wird nichts gespeichert.",
     ],
   },
 
@@ -231,6 +256,7 @@ export default defineGame<State, Move, View>({
       wallets: {},
       feed: [],
       endAt: null,
+      prizes: {},
       pendingSaves: [],
     };
   },
@@ -248,6 +274,14 @@ export default defineGame<State, Move, View>({
         if (state.phase !== "prep") return "Das Spiel läuft schon";
         if (!isHost) return "Nur der Host kann starten";
         return null;
+      case "pull": {
+        if (state.phase !== "duell") return "Gerade nicht möglich";
+        if (!ctx.players.some((p) => p.id === pid)) return "Du spielst nicht mit";
+        const r = state.rounds[state.rounds.length - 1];
+        if (!r || r.drops[pid]) return "Du hast diese Runde schon geöffnet";
+        if (ctx.now() < r.openAt) return "Gleich geht's weiter";
+        return null;
+      }
       case "open": {
         if (state.phase !== "frei") return "Gerade nicht möglich";
         if (state.endAt !== null) return "Die Runde ist vorbei";
@@ -260,7 +294,7 @@ export default defineGame<State, Move, View>({
         return null;
       }
       case "end":
-        if (state.phase !== "frei") return "Gerade nicht möglich";
+        if (state.phase !== "frei" && state.phase !== "taeglich") return "Gerade nicht möglich";
         if (!isHost) return "Nur der Host kann beenden";
         if (state.endAt !== null) return "Schon beendet";
         return null;
@@ -278,11 +312,16 @@ export default defineGame<State, Move, View>({
       case "start":
         if (state.settings.mode === "duell") {
           state.phase = "duell";
-          startRound(state, ctx, now + COUNTDOWN_MS);
-        } else {
+          newRound(state, ctx, now);
+        } else if (state.settings.mode === "frei") {
           state.phase = "frei";
           for (const p of ctx.players) state.wallets[p.id] = { balance: state.settings.budget, drops: [], lastOpen: 0 };
+        } else {
+          state.phase = "taeglich";
         }
+        break;
+      case "pull":
+        pull(state, ctx, pid, now);
         break;
       case "open": {
         const c = caseById(move.case)!;
@@ -293,11 +332,14 @@ export default defineGame<State, Move, View>({
         w.lastOpen = now;
         state.feed.push({ pid, drop });
         if (state.feed.length > FEED_MAX) state.feed.splice(0, state.feed.length - FEED_MAX);
-        queueSave(state, pid, drop);
         checkBroke(state, ctx);
         break;
       }
       case "end": {
+        if (state.phase === "taeglich") {
+          state.phase = "done";
+          break;
+        }
         const last = Math.max(0, ...Object.values(state.wallets).map((w) => w.lastOpen));
         state.endAt = Math.max(now, last + spinMs(state.settings) + END_GRACE_MS);
         break;
@@ -306,20 +348,33 @@ export default defineGame<State, Move, View>({
     return state;
   },
 
-  nextDeadline(state) {
+  nextDeadline(state, ctx) {
     if (state.phase === "duell") {
       const r = state.rounds[state.rounds.length - 1];
-      return r ? r.startAt + spinMs(state.settings) + REVEAL_MS : null;
+      if (!r) return null;
+      if (allPulled(r, ctx)) {
+        const last = Math.max(...Object.values(r.drops).map((d) => d.at));
+        return last + spinMs(state.settings) + REVEAL_MS;
+      }
+      return r.openAt + AUTO_PULL_MS;
     }
     if (state.phase === "frei") return state.endAt;
     return null;
   },
 
   onTimeout(state, ctx) {
+    const now = ctx.now();
     if (state.phase === "duell") {
-      if (state.rounds.length < state.settings.rounds) startRound(state, ctx, ctx.now() + 300);
-      else state.phase = "done";
-    } else if (state.phase === "frei" && state.endAt !== null && ctx.now() >= state.endAt) {
+      const r = state.rounds[state.rounds.length - 1];
+      if (!allPulled(r, ctx)) {
+        // Wer trödelt, öffnet automatisch
+        for (const p of ctx.players) if (!r.drops[p.id]) pull(state, ctx, p.id, now);
+      } else if (state.rounds.length < state.settings.rounds) {
+        newRound(state, ctx, now);
+      } else {
+        finishDuel(state, ctx);
+      }
+    } else if (state.phase === "frei" && state.endAt !== null && now >= state.endAt) {
       state.phase = "done";
     }
     return state;
@@ -328,16 +383,20 @@ export default defineGame<State, Move, View>({
   getView(state, pid, ctx) {
     const wallets: Record<string, PlayerSummary> = {};
     for (const [id, w] of Object.entries(state.wallets)) {
-      wallets[id] = { balance: w.balance, total: walletTotal(w), count: w.drops.length, best: bestOf(w.drops) };
+      wallets[id] = { balance: w.balance, total: walletTotal(w), count: w.drops.length };
     }
+    const r = state.rounds[state.rounds.length - 1];
     return {
       phase: state.phase,
       settings: state.settings,
       now: ctx.now(),
       spinMs: spinMs(state.settings),
       isHost: !ctx.hostId || ctx.hostId === pid,
+      playerCount: ctx.players.length,
       rounds: state.rounds,
       totalRounds: state.settings.rounds,
+      autoAt: state.phase === "duell" && r && !allPulled(r, ctx) ? r.openAt + AUTO_PULL_MS : null,
+      prizes: state.prizes,
       wallets,
       myDrops: state.wallets[pid]?.drops ?? [],
       feed: state.feed,
@@ -347,33 +406,38 @@ export default defineGame<State, Move, View>({
 
   getResult(state, ctx) {
     if (state.phase !== "done") return null;
+    const mode = state.settings.mode;
+    if (mode === "taeglich") {
+      return { winners: [], title: "Bis morgen! 👋", message: "Morgen gibt's wieder 100 🪙 für die Tageskisten." };
+    }
     const totals: Record<string, number> =
-      state.settings.mode === "duell"
+      mode === "duell"
         ? duelTotals(state.rounds)
         : Object.fromEntries(Object.entries(state.wallets).map(([id, w]) => [id, walletTotal(w)]));
-    const max = Math.max(0, ...Object.values(totals));
-    const winners = ctx.players.filter((p) => (totals[p.id] ?? 0) === max && max > 0).map((p) => p.id);
     if (ctx.players.length === 1) {
       const me = ctx.players[0].id;
-      return {
-        winners: [me],
-        title: "Fertig!",
-        message: `Beutewert: ${money(totals[me] ?? 0)} 🪙`,
-      };
+      return { winners: [me], title: "Fertig!", message: `Beutewert: ${money(totals[me] ?? 0)} 🪙` };
     }
+    const winners = winnersOf(totals, ctx);
+    const max = Math.max(0, ...Object.values(totals));
     // Bester Einzeldrop der Partie – für die Ergebnis-Zeile
     const all: [string, Drop][] =
-      state.settings.mode === "duell"
+      mode === "duell"
         ? state.rounds.flatMap((r) => Object.entries(r.drops))
         : Object.entries(state.wallets).flatMap(([id, w]) => w.drops.map((d) => [id, d] as [string, Drop]));
     let top: [string, Drop] | null = null;
     for (const e of all) if (!top || e[1].value > top[1].value) top = e;
-    const names = winners.map((id) => ctx.players.find((p) => p.id === id)?.name ?? "?").join(" & ");
-    let message = winners.length ? `${names} gewinnt mit ${money(max)} 🪙.` : "Niemand hat etwas gezogen.";
+    const nameOf = (id: string) => ctx.players.find((p) => p.id === id)?.name ?? "?";
+    let message = winners.length
+      ? `${winners.map(nameOf).join(" & ")} gewinnt mit ${money(max)} 🪙.`
+      : "Niemand hat etwas gezogen.";
     if (top) {
       const skin = skinById(top[1].skin);
-      const who = ctx.players.find((p) => p.id === top![0])?.name ?? "?";
-      if (skin) message += ` Bester Drop: ${fullName(skin)} (${RARITIES[skin.rarity].name}) von ${who}.`;
+      if (skin) message += ` Bester Drop: ${fullName(skin)} (${RARITIES[skin.rarity].name}) von ${nameOf(top[0])}.`;
+    }
+    if (mode === "duell") {
+      const won = Object.values(state.prizes).reduce((a, l) => a + l.length, 0);
+      if (won) message += ` 🎒 ${won} seltene${won === 1 ? "s Item geht" : " Items gehen"} ins Inventar des Siegers.`;
     }
     return { winners, message };
   },

@@ -37,6 +37,8 @@ import {
 import { PING, PONG, cleanName, isValidCode, normalizeCode } from "../shared/protocol";
 import type { Env } from "./env";
 import { createRoom, roomStub } from "./rooms";
+import { SAVE_MIN_RARITY, caseById, rollDrop, skinById } from "../games/kisten/items";
+import { DAILY_BUDGET, DAILY_MIN_GAP_MS, berlinDay, nextReset, type DailyInfo } from "../games/kisten/daily";
 
 /** Name der einzigen Directory-Instanz */
 export const DIRECTORY_NAME = "global";
@@ -97,6 +99,8 @@ const HUB_ALL = "hub";
 
 export class Directory extends DurableObject<Env> {
   private sql: SqlStorage;
+  /** Kistenrausch: letzte Tageskiste pro Konto (Drosselung, nur im Speicher) */
+  private lastDailyOpen = new Map<string, number>();
   private failedLogins = new Map<string, { count: number; until: number }>();
   private resetStarts = new Map<string, { count: number; until: number }>();
 
@@ -226,7 +230,19 @@ export class Directory extends DurableObject<Env> {
         this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema', '6')");
       });
     }
-    // Spätere Änderungen: `if (version < 7) { … ; schema = 7 }` – nie alte Blöcke ändern.
+    if (version < 7) {
+      // Kistenrausch: Tagesguthaben pro Konto (ausgegeben am Tag `day`, deutsche Zeit)
+      this.ctx.storage.transactionSync(() => {
+        this.sql.exec(`CREATE TABLE IF NOT EXISTS daily_wallets (
+          user_id TEXT NOT NULL,
+          game_id TEXT NOT NULL,
+          day TEXT NOT NULL,
+          spent INTEGER NOT NULL DEFAULT 0,
+          PRIMARY KEY (user_id, game_id))`);
+        this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema', '7')");
+      });
+    }
+    // Spätere Änderungen: `if (version < 8) { … ; schema = 8 }` – nie alte Blöcke ändern.
   }
 
   // ================================================================ Spielstatistik (RPC)
@@ -256,34 +272,92 @@ export class Directory extends DurableObject<Env> {
   /** Gegenstände dauerhaft im Konto ablegen (GameDefinition.takeSaves). */
   async saveGameItems(gameId: string, items: { userId: string; data: string }[]): Promise<void> {
     if (!getGame(gameId)?.takeSaves || !Array.isArray(items)) return;
+    this.ctx.storage.transactionSync(() => this.insertGameItems(gameId, items));
+  }
+
+  /** Einträge anlegen + Obergrenze durchsetzen (innerhalb einer Transaktion aufrufen). Liefert die neuen IDs. */
+  private insertGameItems(gameId: string, items: { userId: string; data: string }[]): number[] {
     const now = Date.now();
     const touched = new Set<string>();
-    this.ctx.storage.transactionSync(() => {
-      for (const it of items.slice(0, 50)) {
-        if (typeof it?.userId !== "string" || typeof it.data !== "string" || it.data.length > 2048) continue;
-        if (!this.sql.exec("SELECT 1 FROM users WHERE id = ?", it.userId).toArray().length) continue;
-        this.sql.exec(
-          "INSERT INTO game_items (user_id, game_id, data, created_at) VALUES (?, ?, ?, ?)",
+    const ids: number[] = [];
+    for (const it of items.slice(0, 50)) {
+      if (typeof it?.userId !== "string" || typeof it.data !== "string" || it.data.length > 2048) continue;
+      if (!this.sql.exec("SELECT 1 FROM users WHERE id = ?", it.userId).toArray().length) continue;
+      const row = this.sql
+        .exec(
+          "INSERT INTO game_items (user_id, game_id, data, created_at) VALUES (?, ?, ?, ?) RETURNING id",
           it.userId,
           gameId,
           it.data,
           now,
-        );
-        touched.add(it.userId);
-      }
-      // Obergrenze pro Konto und Spiel: älteste fliegen raus
-      for (const userId of touched) {
-        this.sql.exec(
-          `DELETE FROM game_items WHERE user_id = ? AND game_id = ? AND id NOT IN
-           (SELECT id FROM game_items WHERE user_id = ? AND game_id = ? ORDER BY id DESC LIMIT ?)`,
-          userId,
-          gameId,
-          userId,
-          gameId,
-          GAME_ITEMS_MAX,
-        );
+        )
+        .toArray()[0];
+      ids.push(Number(row?.id ?? 0));
+      touched.add(it.userId);
+    }
+    // Obergrenze pro Konto und Spiel: älteste fliegen raus
+    for (const userId of touched) {
+      this.sql.exec(
+        `DELETE FROM game_items WHERE user_id = ? AND game_id = ? AND id NOT IN
+         (SELECT id FROM game_items WHERE user_id = ? AND game_id = ? ORDER BY id DESC LIMIT ?)`,
+        userId,
+        gameId,
+        userId,
+        gameId,
+        GAME_ITEMS_MAX,
+      );
+    }
+    return ids;
+  }
+
+  // ================================================================ Kistenrausch: Tageskisten
+  // Das Tagesguthaben gehört zum Konto, nicht zum Raum → Öffnen läuft hier (würfeln mit
+  // crypto, abbuchen, seltene Drops direkt ins Inventar). Regeln/Katalog: games/kisten/*.
+
+  private dailyBalance(userId: string, day: string): number {
+    const row = this.sql
+      .exec("SELECT day, spent FROM daily_wallets WHERE user_id = ? AND game_id = 'kisten'", userId)
+      .toArray()[0];
+    return DAILY_BUDGET - (row && String(row.day) === day ? Number(row.spent) : 0);
+  }
+
+  /** GET /api/me/kisten → { balance, budget, resetAt } */
+  private kistenDaily(me: UserInfo): Response {
+    const now = Date.now();
+    return json({ balance: this.dailyBalance(me.id, berlinDay(now)), budget: DAILY_BUDGET, resetAt: nextReset(now) } satisfies DailyInfo);
+  }
+
+  /** POST /api/me/kisten/open {case} → { drop, saved, balance, budget, resetAt } */
+  private kistenOpen(me: UserInfo, body: Record<string, unknown>): Response {
+    const c = typeof body.case === "string" ? caseById(body.case) : undefined;
+    if (!c) throw new HttpError(400, "Unbekannte Kiste");
+    const now = Date.now();
+    if (now - (this.lastDailyOpen.get(me.id) ?? 0) < DAILY_MIN_GAP_MS) throw new HttpError(429, "Langsam – die Walze dreht noch");
+    const day = berlinDay(now);
+    const balance = this.dailyBalance(me.id, day);
+    if (balance < c.price) throw new HttpError(400, "Nicht genug Münzen für heute – morgen gibt's neue!");
+    this.lastDailyOpen.set(me.id, now);
+
+    const rnd = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
+    const drop = rollDrop(c.id, rnd, Math.floor(rnd() * 1e9), now);
+    const rarity = skinById(drop.skin)?.rarity ?? 0;
+    let saved = false;
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec(
+        `INSERT INTO daily_wallets (user_id, game_id, day, spent) VALUES (?, 'kisten', ?, ?)
+         ON CONFLICT(user_id, game_id) DO UPDATE SET
+           spent = CASE WHEN day = excluded.day THEN spent + excluded.spent ELSE excluded.spent END,
+           day = excluded.day`,
+        me.id,
+        day,
+        c.price,
+      );
+      if (rarity >= SAVE_MIN_RARITY) {
+        const { id: _id, ...data } = drop;
+        saved = this.insertGameItems("kisten", [{ userId: me.id, data: JSON.stringify(data) }]).length > 0;
       }
     });
+    return json({ drop, saved, balance: balance - c.price, budget: DAILY_BUDGET, resetAt: nextReset(now) });
   }
 
   // ================================================================ Siege (RPC vom GameRoom)
@@ -352,6 +426,8 @@ export class Directory extends DurableObject<Env> {
       const body = method === "POST" ? await readBody(request) : {};
 
       if (method === "POST" && path === "/api/me") return this.updateMe(me, body);
+      if (method === "GET" && path === "/api/me/kisten") return this.kistenDaily(me);
+      if (method === "POST" && path === "/api/me/kisten/open") return this.kistenOpen(me, body);
       if (method === "GET" && path === "/api/me/items") return this.gameItems(me, url.searchParams.get("game"));
       if (method === "POST" && path === "/api/me/items/delete") return this.gameItemDelete(me, body);
       if (method === "POST" && path === "/api/me/delete") return await this.deleteAccount(me, body);
@@ -476,6 +552,7 @@ export class Directory extends DurableObject<Env> {
       this.sql.exec("DELETE FROM sessions WHERE user_id = ?", me.id);
       this.sql.exec("DELETE FROM game_stats WHERE user_id = ?", me.id);
       this.sql.exec("DELETE FROM game_items WHERE user_id = ?", me.id);
+      this.sql.exec("DELETE FROM daily_wallets WHERE user_id = ?", me.id);
       this.sql.exec("DELETE FROM password_resets WHERE user_id = ?", me.id);
       this.sql.exec("DELETE FROM users WHERE id = ?", me.id);
     });

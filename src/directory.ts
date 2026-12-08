@@ -37,8 +37,9 @@ import {
 import { PING, PONG, cleanName, isValidCode, normalizeCode } from "../shared/protocol";
 import type { Env } from "./env";
 import { createRoom, roomStub } from "./rooms";
-import { SAVE_MIN_RARITY, caseById, rollDrop, skinById } from "../games/kisten/items";
-import { DAILY_BUDGET, DAILY_MIN_GAP_MS, berlinDay, nextReset, type DailyInfo } from "../games/kisten/daily";
+import { INVENTORY_MAX, caseById, isSavedDrop, rollDrop, rollOfRarity, savedValue, sellValue, type Drop, type SavedDrop } from "../games/kisten/items";
+import { DAILY_BUDGET, DAILY_MIN_GAP_MS, berlinDay, nextReset, spend, type DailyInfo } from "../games/kisten/daily";
+import { WHEEL_CONSOLATION_CASE, WHEEL_MAX_ITEMS, WHEEL_MIN_ITEMS, WHEEL_MIN_STAKE, WHEEL_PRIZE_CASE, wheelOutcome } from "../games/kisten/wheel";
 
 /** Name der einzigen Directory-Instanz */
 export const DIRECTORY_NAME = "global";
@@ -242,7 +243,14 @@ export class Directory extends DurableObject<Env> {
         this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema', '7')");
       });
     }
-    // Spätere Änderungen: `if (version < 8) { … ; schema = 8 }` – nie alte Blöcke ändern.
+    if (version < 8) {
+      // Kistenrausch: Sparkonto aus Schnellverkäufen (verfällt nicht, anders als das Tagesbudget)
+      this.ctx.storage.transactionSync(() => {
+        this.sql.exec("ALTER TABLE daily_wallets ADD COLUMN bank INTEGER NOT NULL DEFAULT 0");
+        this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema', '8')");
+      });
+    }
+    // Spätere Änderungen: `if (version < 9) { … ; schema = 9 }` – nie alte Blöcke ändern.
   }
 
   // ================================================================ Spielstatistik (RPC)
@@ -272,15 +280,18 @@ export class Directory extends DurableObject<Env> {
   /** Gegenstände dauerhaft im Konto ablegen (GameDefinition.takeSaves). */
   async saveGameItems(gameId: string, items: { userId: string; data: string }[]): Promise<void> {
     if (!getGame(gameId)?.takeSaves || !Array.isArray(items)) return;
-    this.ctx.storage.transactionSync(() => this.insertGameItems(gameId, items));
+    this.ctx.storage.transactionSync(() => {
+      if (gameId === "kisten") return this.saveKistenPrizes(items);
+      this.insertGameItems(gameId, items);
+    });
   }
 
   /** Einträge anlegen + Obergrenze durchsetzen (innerhalb einer Transaktion aufrufen). Liefert die neuen IDs. */
-  private insertGameItems(gameId: string, items: { userId: string; data: string }[]): number[] {
+  private insertGameItems(gameId: string, items: { userId: string; data: string }[], trim = true): number[] {
     const now = Date.now();
     const touched = new Set<string>();
     const ids: number[] = [];
-    for (const it of items.slice(0, 50)) {
+    for (const it of items.slice(0, 200)) {
       if (typeof it?.userId !== "string" || typeof it.data !== "string" || it.data.length > 2048) continue;
       if (!this.sql.exec("SELECT 1 FROM users WHERE id = ?", it.userId).toArray().length) continue;
       const row = this.sql
@@ -296,7 +307,7 @@ export class Directory extends DurableObject<Env> {
       touched.add(it.userId);
     }
     // Obergrenze pro Konto und Spiel: älteste fliegen raus
-    for (const userId of touched) {
+    if (trim) for (const userId of touched) {
       this.sql.exec(
         `DELETE FROM game_items WHERE user_id = ? AND game_id = ? AND id NOT IN
          (SELECT id FROM game_items WHERE user_id = ? AND game_id = ? ORDER BY id DESC LIMIT ?)`,
@@ -310,54 +321,169 @@ export class Directory extends DurableObject<Env> {
     return ids;
   }
 
-  // ================================================================ Kistenrausch: Tageskisten
-  // Das Tagesguthaben gehört zum Konto, nicht zum Raum → Öffnen läuft hier (würfeln mit
-  // crypto, abbuchen, seltene Drops direkt ins Inventar). Regeln/Katalog: games/kisten/*.
+  // ================================================================ Kistenrausch: Münzen + Inventar
+  // Münzen gehören zum Konto, nicht zum Raum → Öffnen, Schnellverkauf und Glücksrad laufen hier
+  // (würfeln mit crypto, abbuchen, Items direkt ins Inventar). Regeln/Katalog: games/kisten/*.
 
-  private dailyBalance(userId: string, day: string): number {
+  private kistenWallet(userId: string, now: number): { day: string; dailyLeft: number; bank: number } {
+    const day = berlinDay(now);
     const row = this.sql
-      .exec("SELECT day, spent FROM daily_wallets WHERE user_id = ? AND game_id = 'kisten'", userId)
+      .exec("SELECT day, spent, bank FROM daily_wallets WHERE user_id = ? AND game_id = 'kisten'", userId)
       .toArray()[0];
-    return DAILY_BUDGET - (row && String(row.day) === day ? Number(row.spent) : 0);
+    const spent = row && String(row.day) === day ? Number(row.spent) : 0;
+    return { day, dailyLeft: Math.max(0, DAILY_BUDGET - spent), bank: row ? Number(row.bank) : 0 };
   }
 
-  /** GET /api/me/kisten → { balance, budget, resetAt } */
-  private kistenDaily(me: UserInfo): Response {
+  private kistenWalletWrite(userId: string, day: string, dailyLeft: number, bank: number): void {
+    this.sql.exec(
+      `INSERT INTO daily_wallets (user_id, game_id, day, spent, bank) VALUES (?, 'kisten', ?, ?, ?)
+       ON CONFLICT(user_id, game_id) DO UPDATE SET day = excluded.day, spent = excluded.spent, bank = excluded.bank`,
+      userId,
+      day,
+      DAILY_BUDGET - dailyLeft,
+      bank,
+    );
+  }
+
+  private kistenItemCount(userId: string): number {
+    return Number(
+      this.sql.exec("SELECT COUNT(*) AS n FROM game_items WHERE user_id = ? AND game_id = 'kisten'", userId).toArray()[0]?.n ?? 0,
+    );
+  }
+
+  private kistenInfo(userId: string, now = Date.now()): DailyInfo {
+    const w = this.kistenWallet(userId, now);
+    return {
+      balance: w.dailyLeft + w.bank,
+      daily: w.dailyLeft,
+      bank: w.bank,
+      budget: DAILY_BUDGET,
+      resetAt: nextReset(now),
+      items: this.kistenItemCount(userId),
+      itemsMax: INVENTORY_MAX,
+    };
+  }
+
+  /** Eigene Inventar-Items laden (IDs geprüft, Daten geprüft) */
+  private kistenOwnItems(userId: string, ids: unknown, max: number): { id: number; data: SavedDrop }[] {
+    if (!Array.isArray(ids) || !ids.length || ids.length > max) throw new HttpError(400, "Ungültige Auswahl");
+    const clean = [...new Set(ids)];
+    if (clean.length !== ids.length || !clean.every((i) => typeof i === "number" && Number.isInteger(i))) {
+      throw new HttpError(400, "Ungültige Auswahl");
+    }
+    const rows = this.sql
+      .exec(
+        `SELECT id, data FROM game_items WHERE user_id = ? AND game_id = 'kisten' AND id IN (${clean.map(() => "?").join(",")})`,
+        userId,
+        ...(clean as number[]),
+      )
+      .toArray();
+    if (rows.length !== clean.length) throw new HttpError(400, "Item nicht (mehr) im Inventar");
+    return rows.map((r) => {
+      let data: unknown = null;
+      try {
+        data = JSON.parse(String(r.data));
+      } catch {
+        /* kaputt */
+      }
+      if (!isSavedDrop(data)) throw new HttpError(400, "Kaputtes Item");
+      return { id: Number(r.id), data };
+    });
+  }
+
+  private kistenDeleteItems(userId: string, ids: number[]): void {
+    this.sql.exec(
+      `DELETE FROM game_items WHERE user_id = ? AND game_id = 'kisten' AND id IN (${ids.map(() => "?").join(",")})`,
+      userId,
+      ...ids,
+    );
+  }
+
+  private kistenInsert(userId: string, drop: Drop): number {
+    const { id: _id, ...data } = drop;
+    return this.insertGameItems("kisten", [{ userId, data: JSON.stringify(data) }], false)[0] ?? 0;
+  }
+
+  private kistenThrottle(userId: string, now: number): void {
+    if (now - (this.lastDailyOpen.get(userId) ?? 0) < DAILY_MIN_GAP_MS) throw new HttpError(429, "Langsam – die Walze dreht noch");
+    this.lastDailyOpen.set(userId, now);
+  }
+
+  /** Duell-Gewinne (RPC vom Raum): ins Inventar; was über die Obergrenze geht, wird verkauft */
+  private saveKistenPrizes(items: { userId: string; data: string }[]): void {
     const now = Date.now();
-    return json({ balance: this.dailyBalance(me.id, berlinDay(now)), budget: DAILY_BUDGET, resetAt: nextReset(now) } satisfies DailyInfo);
+    for (const it of items.slice(0, 200)) {
+      if (typeof it?.userId !== "string" || typeof it.data !== "string" || it.data.length > 2048) continue;
+      if (!this.sql.exec("SELECT 1 FROM users WHERE id = ?", it.userId).toArray().length) continue;
+      if (this.kistenItemCount(it.userId) < INVENTORY_MAX) {
+        this.insertGameItems("kisten", [it], false);
+        continue;
+      }
+      let data: unknown = null;
+      try {
+        data = JSON.parse(it.data);
+      } catch {
+        continue;
+      }
+      if (!isSavedDrop(data)) continue;
+      const w = this.kistenWallet(it.userId, now);
+      this.kistenWalletWrite(it.userId, w.day, w.dailyLeft, w.bank + sellValue(data));
+    }
   }
 
-  /** POST /api/me/kisten/open {case} → { drop, saved, balance, budget, resetAt } */
+  /** POST /api/me/kisten/open {case} → { drop, itemId, ...DailyInfo } – jedes Item kommt ins Inventar */
   private kistenOpen(me: UserInfo, body: Record<string, unknown>): Response {
     const c = typeof body.case === "string" ? caseById(body.case) : undefined;
     if (!c) throw new HttpError(400, "Unbekannte Kiste");
     const now = Date.now();
-    if (now - (this.lastDailyOpen.get(me.id) ?? 0) < DAILY_MIN_GAP_MS) throw new HttpError(429, "Langsam – die Walze dreht noch");
-    const day = berlinDay(now);
-    const balance = this.dailyBalance(me.id, day);
-    if (balance < c.price) throw new HttpError(400, "Nicht genug Münzen für heute – morgen gibt's neue!");
-    this.lastDailyOpen.set(me.id, now);
+    const w = this.kistenWallet(me.id, now);
+    const after = spend(w.dailyLeft, w.bank, c.price);
+    if (!after) throw new HttpError(400, "Nicht genug Münzen – verkauf was oder komm morgen wieder!");
+    if (this.kistenItemCount(me.id) >= INVENTORY_MAX) {
+      throw new HttpError(400, `Inventar voll (${INVENTORY_MAX}) – verkauf oder verwerte erst ein paar Items`);
+    }
+    this.kistenThrottle(me.id, now);
 
     const rnd = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
     const drop = rollDrop(c.id, rnd, Math.floor(rnd() * 1e9), now);
-    const rarity = skinById(drop.skin)?.rarity ?? 0;
-    let saved = false;
+    let itemId = 0;
     this.ctx.storage.transactionSync(() => {
-      this.sql.exec(
-        `INSERT INTO daily_wallets (user_id, game_id, day, spent) VALUES (?, 'kisten', ?, ?)
-         ON CONFLICT(user_id, game_id) DO UPDATE SET
-           spent = CASE WHEN day = excluded.day THEN spent + excluded.spent ELSE excluded.spent END,
-           day = excluded.day`,
-        me.id,
-        day,
-        c.price,
-      );
-      if (rarity >= SAVE_MIN_RARITY) {
-        const { id: _id, ...data } = drop;
-        saved = this.insertGameItems("kisten", [{ userId: me.id, data: JSON.stringify(data) }]).length > 0;
-      }
+      this.kistenWalletWrite(me.id, w.day, after.dailyLeft, after.bank);
+      itemId = this.kistenInsert(me.id, drop);
     });
-    return json({ drop, saved, balance: balance - c.price, budget: DAILY_BUDGET, resetAt: nextReset(now) });
+    return json({ drop, itemId, ...this.kistenInfo(me.id, now) });
+  }
+
+  /** POST /api/me/kisten/sell {ids} → { sold, amount, ...DailyInfo } – Schnellverkauf aufs Sparkonto */
+  private kistenSell(me: UserInfo, body: Record<string, unknown>): Response {
+    const items = this.kistenOwnItems(me.id, body.ids, INVENTORY_MAX);
+    const amount = items.reduce((s, it) => s + sellValue(it.data), 0);
+    const now = Date.now();
+    this.ctx.storage.transactionSync(() => {
+      const w = this.kistenWallet(me.id, now);
+      this.kistenDeleteItems(me.id, items.map((i) => i.id));
+      this.kistenWalletWrite(me.id, w.day, w.dailyLeft, w.bank + amount);
+    });
+    return json({ sold: items.length, amount, ...this.kistenInfo(me.id, now) });
+  }
+
+  /** POST /api/me/kisten/wheel {ids} → { roll, stake, rarity, drop, itemId, ...DailyInfo } – Glücksrad */
+  private kistenWheel(me: UserInfo, body: Record<string, unknown>): Response {
+    const items = this.kistenOwnItems(me.id, body.ids, WHEEL_MAX_ITEMS);
+    if (items.length < WHEEL_MIN_ITEMS) throw new HttpError(400, `Mindestens ${WHEEL_MIN_ITEMS} Items einwerfen`);
+    const now = Date.now();
+    const stake = items.reduce((s, it) => s + savedValue(it.data), 0);
+    if (stake < WHEEL_MIN_STAKE) throw new HttpError(400, "Zu wenig Wert – wirf mehr Items ein");
+    const rnd = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
+    const roll = rnd();
+    const rarity = wheelOutcome(stake, roll);
+    const drop = rollOfRarity(rarity > 0 ? WHEEL_PRIZE_CASE : WHEEL_CONSOLATION_CASE, rarity, rnd, Math.floor(rnd() * 1e9), now);
+    let itemId = 0;
+    this.ctx.storage.transactionSync(() => {
+      this.kistenDeleteItems(me.id, items.map((i) => i.id));
+      itemId = this.kistenInsert(me.id, drop);
+    });
+    return json({ roll, stake, rarity, drop, itemId, ...this.kistenInfo(me.id, now) });
   }
 
   // ================================================================ Siege (RPC vom GameRoom)
@@ -426,8 +552,10 @@ export class Directory extends DurableObject<Env> {
       const body = method === "POST" ? await readBody(request) : {};
 
       if (method === "POST" && path === "/api/me") return this.updateMe(me, body);
-      if (method === "GET" && path === "/api/me/kisten") return this.kistenDaily(me);
+      if (method === "GET" && path === "/api/me/kisten") return json(this.kistenInfo(me.id));
       if (method === "POST" && path === "/api/me/kisten/open") return this.kistenOpen(me, body);
+      if (method === "POST" && path === "/api/me/kisten/sell") return this.kistenSell(me, body);
+      if (method === "POST" && path === "/api/me/kisten/wheel") return this.kistenWheel(me, body);
       if (method === "GET" && path === "/api/me/items") return this.gameItems(me, url.searchParams.get("game"));
       if (method === "POST" && path === "/api/me/items/delete") return this.gameItemDelete(me, body);
       if (method === "POST" && path === "/api/me/delete") return await this.deleteAccount(me, body);

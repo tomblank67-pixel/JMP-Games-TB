@@ -4,12 +4,12 @@
  * Modi (Host wählt in Phase "prep"):
  *   taeglich – Tageskisten: jedes Konto hat 100 Münzen pro Tag. Geöffnet wird NICHT über den Raum,
  *              sondern über das Konto (Directory: POST /api/me/kisten/open) – dort liegt das Guthaben,
- *              dort landen Legendär/Mythisch im Inventar. Der Raum ist nur der gemeinsame Tisch
+ *              dort landet jedes Item im Inventar (Schnellverkauf/Glücksrad ebenfalls übers Konto). Der Raum ist nur der gemeinsame Tisch
  *              (Live-Feed per Relay, reine Anzeige). Host beendet.
  *   duell    – Runde für Runde dieselbe Kiste; JEDER tippt selbst auf „Öffnen“. Sind alle durch,
  *              geht's nach der Enthüllung in die nächste Runde (nextDeadline). Wer trödelt, öffnet nach
  *              AUTO_PULL_MS automatisch. Höchster Gesamtwert gewinnt – und bekommt (ab 2 Spielern)
- *              ALLE Legendär-/Mythisch-Drops der Partie ins Inventar (takeSaves).
+ *              ALLE Waffen der Partie ins Inventar (takeSaves).
  *   frei     – Spielgeld, eigenes Tempo, Live-Feed. Nur zum Spaß: nichts wird gespeichert.
  */
 import { defineGame, type GameContext } from "../types";
@@ -17,7 +17,6 @@ import {
   CASES,
   CASE_IDS,
   RARITIES,
-  SAVE_MIN_RARITY,
   caseById,
   fullName,
   money,
@@ -189,7 +188,7 @@ function winnersOf(totals: Record<string, number>, ctx: GameContext): string[] {
 }
 
 /**
- * Duell-Ende: Die Sieger bekommen alle seltenen Drops der Partie (auch die der anderen).
+ * Duell-Ende: Die Sieger bekommen alle Drops der Partie (auch die der anderen).
  * Gleichstand: reihum nach Wert verteilt, der eigene Drop bleibt aber bei seinem Zieher.
  */
 function finishDuel(state: State, ctx: GameContext): void {
@@ -197,15 +196,12 @@ function finishDuel(state: State, ctx: GameContext): void {
   if (ctx.players.length < PRIZE_MIN_PLAYERS) return;
   const winners = winnersOf(duelTotals(state.rounds), ctx);
   if (!winners.length) return;
-  const rare: [string, Drop][] = [];
-  for (const r of state.rounds) {
-    for (const [pid, d] of Object.entries(r.drops)) {
-      if ((skinById(d.skin)?.rarity ?? 0) >= SAVE_MIN_RARITY) rare.push([pid, d]);
-    }
-  }
-  rare.sort((a, b) => b[1].value - a[1].value);
+  // Der Sieger bekommt ALLE Waffen der Partie (auch die der anderen); bei Gleichstand reihum
+  const all: [string, Drop][] = [];
+  for (const r of state.rounds) for (const [pid, d] of Object.entries(r.drops)) all.push([pid, d]);
+  all.sort((a, b) => b[1].value - a[1].value);
   let turn = 0;
-  for (const [puller, d] of rare) {
+  for (const [puller, d] of all) {
     const to = winners.includes(puller) ? puller : winners[turn++ % winners.length];
     (state.prizes[to] ??= []).push(d);
     const { id: _id, ...data } = d;
@@ -239,8 +235,8 @@ export default defineGame<State, Move, View>({
     rules: [
       "Kiste öffnen → die Walze dreht sich und bleibt auf deinem Drop stehen.",
       "Seltenheit: Standard, Selten, Episch, Legendär und ganz selten ★ Mythisch (Messer & Handschuhe).",
-      "Tageskisten: 100 🪙 pro Tag fürs Konto – Legendär & Mythisch kommen in dein 🎒 Inventar.",
-      "Duell: Runde für Runde öffnet jeder selbst dieselbe Kiste. Der höchste Gesamtwert gewinnt alle Legendär-/Mythisch-Drops der Partie.",
+      "Tageskisten: 100 🪙 pro Tag fürs Konto – alles kommt in dein 🎒 Inventar. Schnell verkaufen 💰 oder im 🎡 Glücksrad verwerten.",
+      "Duell: Runde für Runde öffnet jeder selbst dieselbe Kiste. Der höchste Gesamtwert gewinnt alle Waffen der Partie fürs Inventar.",
       "Frei: Spielgeld zum Ausprobieren – hier wird nichts gespeichert.",
     ],
   },
@@ -437,7 +433,7 @@ export default defineGame<State, Move, View>({
     }
     if (mode === "duell") {
       const won = Object.values(state.prizes).reduce((a, l) => a + l.length, 0);
-      if (won) message += ` 🎒 ${won} seltene${won === 1 ? "s Item geht" : " Items gehen"} ins Inventar des Siegers.`;
+      if (won) message += ` 🎒 Alle ${won} Waffen gehen ins Inventar des Siegers.`;
     }
     return { winners, message };
   },

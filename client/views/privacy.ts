@@ -81,7 +81,7 @@ export function renderPrivacy(root: HTMLElement): () => void {
           "„Passwort vergessen“: das neue Passwort (nur als Hash) und ein Bestätigungscode – höchstens 30 Minuten, " +
             "bis ein Freund bestätigt oder die Anfrage verfällt",
           "Spiel-Sammlungen, die du selbst erspielst (z. B. dein Inventar mit seltenen Drops in „Kistenrausch“)",
-          "wie viele Tagesmünzen du heute in „Kistenrausch“ schon ausgegeben hast (ein Zähler pro Tag)",
+          "dein Münzstand in „Kistenrausch“ (heute ausgegebene Tagesmünzen und Münzen aus Verkäufen)",
         ),
         p(
           "Ob du gerade online bist, sehen nur deine Freunde und Mitglieder deiner Gruppen; deine Siege nur Mitglieder deiner Gruppen. ",
@@ -90,7 +90,7 @@ export function renderPrivacy(root: HTMLElement): () => void {
         p(
           b("Löschen: "),
           "Unter „Konto“ → „Konto löschen“ entfernst du dein Konto sofort und endgültig, ",
-          "mit Sitzungen, Freundesliste, Anfragen, Gruppen-Mitgliedschaften, Siegen, Spiel-Sammlungen und Tagesmünzen.",
+          "mit Sitzungen, Freundesliste, Anfragen, Gruppen-Mitgliedschaften, Siegen, Spiel-Sammlungen und Münzen.",
         ),
       ),
       section(

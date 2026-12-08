@@ -28,8 +28,12 @@ export const RARITIES: Rarity[] = [
   { name: "★ Mythisch", chance: 0.0026, factor: 40, css: "var(--fun-3)" },
 ];
 
-/** Ab dieser Seltenheit landet ein Drop dauerhaft in der Vitrine (Konto). */
+/** Ab dieser Seltenheit gilt ein Drop als „krass“ (Banner für alle, Konfetti). */
 export const SAVE_MIN_RARITY = 3;
+/** Höchstzahl Items im Inventar (Konto) – Tageskisten werden darüber abgelehnt, Duell-Gewinne verkauft */
+export const INVENTORY_MAX = 500;
+/** Schnellverkauf: Anteil vom Wert, der als Münzen gutgeschrieben wird */
+export const SELL_RATE = 0.9;
 
 // ------------------------------------------------------------------ Modelle
 
@@ -376,7 +380,6 @@ export function dropValue(skin: Skin, wear: number, shimmer: boolean): number {
 
 /** Kiste öffnen: würfelt Seltenheit, Skin, Abnutzung, Muster, Schimmer. `rnd` liefert [0,1). */
 export function rollDrop(caseId: CaseId, rnd: () => number, id: number, at: number): Drop {
-  const tiers = caseContents(caseId);
   let r = rnd();
   let rarity = 0;
   for (let i = RARITIES.length - 1; i >= 0; i--) {
@@ -386,7 +389,12 @@ export function rollDrop(caseId: CaseId, rnd: () => number, id: number, at: numb
     }
     r -= RARITIES[i].chance;
   }
-  const pool = tiers[rarity];
+  return rollOfRarity(caseId, rarity, rnd, id, at);
+}
+
+/** Ein Item fester Seltenheit aus einer Kiste (z. B. Glücksrad-Gewinn) */
+export function rollOfRarity(caseId: CaseId, rarity: number, rnd: () => number, id: number, at: number): Drop {
+  const pool = caseContents(caseId)[rarity];
   const skin = pool[Math.min(pool.length - 1, Math.floor(rnd() * pool.length))];
 
   let w = rnd();
@@ -416,7 +424,7 @@ export function money(cents: number): string {
   return `${neg ? "−" : ""}${euros},${String(abs % 100).padStart(2, "0")}`;
 }
 
-/** Für die Vitrine: was im Konto gespeichert wird (Drop ohne laufende Nummer) */
+/** Fürs Inventar: was im Konto gespeichert wird (Drop ohne laufende Nummer) */
 export type SavedDrop = Omit<Drop, "id">;
 
 export function isSavedDrop(x: unknown): x is SavedDrop {
@@ -431,3 +439,12 @@ export function isSavedDrop(x: unknown): x is SavedDrop {
     typeof d.value === "number"
   );
 }
+
+/** Wert neu aus dem Katalog berechnen (nie dem gespeicherten `value` blind trauen) */
+export function savedValue(d: SavedDrop): number {
+  const skin = skinById(d.skin);
+  return skin ? dropValue(skin, d.wear, d.shimmer) : 0;
+}
+
+/** Schnellverkauf-Erlös in Cent */
+export const sellValue = (d: SavedDrop): number => Math.max(1, Math.round(savedValue(d) * SELL_RATE));

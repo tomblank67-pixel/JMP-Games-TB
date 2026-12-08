@@ -1,5 +1,6 @@
 /**
- * „Kistenrausch“ – Tageskisten: jedes Konto hat pro Tag ein festes Budget.
+ * „Kistenrausch“ – Münzen im Konto: jeden Tag ein festes Tagesbudget (verfällt um Mitternacht)
+ * plus ein Sparkonto aus Schnellverkäufen (bleibt). Ausgegeben wird zuerst das Tagesbudget.
  * Rein (Zeit kommt als Parameter) → vom Directory (Server) und vom Browser genutzt.
  * Der Tag wechselt um Mitternacht deutscher Zeit.
  */
@@ -39,9 +40,24 @@ export function nextReset(ms: number): number {
   return ms - sinceMidnight + 24 * 3600 * 1000;
 }
 
+/** Abbuchen: erst Tagesbudget, dann Sparkonto. Liefert die neuen Werte oder null (zu wenig). */
+export function spend(dailyLeft: number, bank: number, price: number): { dailyLeft: number; bank: number } | null {
+  if (dailyLeft + bank < price) return null;
+  const fromDaily = Math.min(dailyLeft, price);
+  return { dailyLeft: dailyLeft - fromDaily, bank: bank - (price - fromDaily) };
+}
+
 /** API-Antworten der Tageskisten (Directory ↔ Browser) */
 export interface DailyInfo {
+  /** alles zusammen (Tag + gespart) */
   balance: number;
+  /** davon noch vom heutigen Tagesbudget */
+  daily: number;
+  /** davon gespart (Schnellverkauf), verfällt nicht */
+  bank: number;
   budget: number;
   resetAt: number;
+  /** Anzahl Items im Inventar */
+  items: number;
+  itemsMax: number;
 }

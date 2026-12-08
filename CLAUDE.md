@@ -119,7 +119,7 @@ Browser (Vanilla TS)                  Cloudflare Worker (src/index.ts)
   (Tabelle `game_items`, Schema v6, max. 300 pro Konto und Spiel, je ≤ 2 KB JSON). Der Raum nutzt dafür dieselbe
   `StoredPlayer.userId` wie bei den Siegen und ruft `Directory.saveGameItems` (im Hintergrund). Lesen/Löschen: `GET /api/me/items?game=<id>`,
   `POST /api/me/items/delete {id}`. Gäste: Einträge werden verworfen. Beispiel: Inventar in `games/kisten`.
-  Tageskisten-Guthaben: Tabelle `daily_wallets` (Schema v7, ein Zähler pro Konto + Spiel + Tag).
+  Kistenrausch-Münzen: Tabelle `daily_wallets` (Schema v7: Tageszähler pro Konto + Spiel; v8: Spalte `bank`).
 - **Konto löschen:** `POST /api/me/delete {confirm:"SCHADE"}` (Wort statt Passwort, `DELETE_CONFIRM_WORD`) → löscht Nutzer, Sessions, Freunde,
   Anfragen, Siege, Passwort-Anfragen, Spiel-Sammlungen, Tageskisten-Zähler, Mitgliedschaften (leere Gruppen weg, sonst übernimmt das älteste Mitglied),
   schließt die Hubs des Kontos und benachrichtigt die Kontakte.
@@ -253,17 +253,22 @@ games/
                         client-sound.ts = Rascheln/Stempel/Ticken/Buzzer (Web Audio, abschaltbar); Kachelbild: public/stadtland/thumb.svg
   kisten/               „Kistenrausch“ (Kisten-Öffnen-Simulator, 1–8): Phase "prep" (Host: Modus, Runden, Kiste,
                         Budget, Tempo) → einer von drei Modi → "done":
-                        "taeglich" = Tageskisten: 100 🪙 pro Konto und Tag (daily.ts, Tag = Mitternacht Berlin); geöffnet
-                        wird NICHT im Raum, sondern übers Konto (`GET /api/me/kisten`, `POST /api/me/kisten/open {case}` →
-                        Directory würfelt mit crypto, Tabelle `daily_wallets` Schema v7, Legendär/Mythisch → game_items);
+                        "taeglich" = Tageskisten: 100 🪙 pro Konto und Tag (daily.ts, Tag = Mitternacht Berlin) + Sparkonto
+                        aus Schnellverkäufen (verfällt nicht; ausgegeben wird zuerst das Tagesbudget). Geöffnet wird NICHT im
+                        Raum, sondern übers Konto: `GET /api/me/kisten`, `POST /api/me/kisten/open {case}` (Directory würfelt
+                        mit crypto, JEDES Item → game_items, max. INVENTORY_MAX 500), `…/sell {ids}` (90 %, Wert immer neu aus
+                        dem Katalog), `…/wheel {ids}` = 🎡 Glücksrad (wheel.ts: Chancen wachsen mit dem Einsatz, Erwartung
+                        < Verkaufswert, Gewinne aus der Drachen-Kiste); Tabelle `daily_wallets` (Schema v7, `bank` ab v8);
                         der Raum ist nur der Tisch, Drops der anderen kommen per Relay (nur Anzeige);
                         "duell" = jeder tippt pro Runde selbst „Öffnen“ (Move `pull`, nach AUTO_PULL_MS automatisch),
-                        Sieger (höchster Gesamtwert, ab 2 Spielern) bekommt ALLE Legendär-/Mythisch-Drops der Partie
-                        (`prizes` → takeSaves → Inventar); "frei" = Spielgeld, nichts wird gespeichert
+                        Sieger (höchster Gesamtwert, ab 2 Spielern) bekommt ALLE Waffen der Partie (`prizes` → takeSaves
+                        → Inventar; über der Obergrenze wird automatisch verkauft); "frei" = Spielgeld, nichts gespeichert
+                        Bühne (client.ts): feste Höhe, Ebenen Kiste/Walze/Gewinn werden nur überblendet (kein Springen);
+                        client-inventory.ts = 🎒 Inventar (Auswahl, Verkaufen, Glücksrad), client-ui.ts = gemeinsame Bausteine
                         items.ts = Katalog (5 Kisten, Skins, Seltenheiten, Zustand, Werte, rollDrop) – Server UND Client;
                         client-art.ts = Waffen-Silhouetten + prozedurale Muster als SVG (Blob-URLs, gecacht; Skin-Farben
                         sind Bildinhalt → feste Hex-Werte); client-reel.ts = Walze (rAF, Ease-out, Tick-Sound);
-                        client-sound.ts = Klänge + Vibration; 🎒 Inventar = /api/me/items?game=kisten (Modal im Spiel);
+                        client-sound.ts = Klänge + Vibration; Inventar lesen = /api/me/items?game=kisten;
                         Werte laufender Walzen werden im Client ausgeblendet (kein Spoiler); Kachelbild: public/kisten/thumb.svg
 client/                 Frontend (Vanilla TypeScript, wird mit esbuild gebündelt)
   main.ts               Router: /, /spiel/<id>/<CODE>, /gruppe/<id>, /freunde, /konto

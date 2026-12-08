@@ -6,17 +6,21 @@
  * Mini-Harness wie in den anderen Tests: bildet nach, was src/room.ts mit einem Spiel macht.
  */
 import kisten, { AUTO_PULL_MS, BUDGET_OPTIONS, REVEAL_MS, SPIN_MS, duelTotals, type Move, type State, type View } from "../games/kisten/server";
-import { DAILY_BUDGET, berlinDay, nextReset } from "../games/kisten/daily";
+import { DAILY_BUDGET, berlinDay, nextReset, spend } from "../games/kisten/daily";
+import { WHEEL_MIN_STAKE, WHEEL_TIERS, wheelChances, wheelExpected, wheelOutcome } from "../games/kisten/wheel";
 import {
   CASES,
   CONDITIONS,
   RARITIES,
   SAVE_MIN_RARITY,
+  SELL_RATE,
   SKINS,
   caseContents,
   conditionOf,
   money,
   rollDrop,
+  rollOfRarity,
+  sellValue,
   skinById,
 } from "../games/kisten/items";
 import type { GameContext } from "../games/types";
@@ -233,16 +237,16 @@ test("Duell: Trödler öffnen nach Zeitlimit automatisch", () => {
   eq(m.state.rounds.length, 1, "erst noch Walze + Pause");
 });
 
-test("Duell: Sieger bekommt alle seltenen Drops (genau einmal), ab 2 Spielern", () => {
+test("Duell: Sieger bekommt alle Drops der Partie (genau einmal), ab 2 Spielern", () => {
   let checked = 0;
   for (let seed = 1; seed < 400 && checked < 5; seed++) {
     const m = makeMatch(2, { seed });
     m.ok("p1", { type: "settings", settings: { mode: "duell", rounds: 10, duelCase: "drache" } });
     m.ok("p1", { type: "start" });
     playDuel(m, ["p1", "p2"]);
-    const rare = m.state.rounds.flatMap((r) => Object.values(r.drops)).filter((d) => skinById(d.skin)!.rarity >= SAVE_MIN_RARITY);
+    const rare = m.state.rounds.flatMap((r) => Object.values(r.drops));
     const saves = m.saves();
-    eq(saves.length, rare.length, "alle seltenen gespeichert");
+    eq(saves.length, rare.length, "alle gespeichert");
     eq(m.saves().length, 0, "zweites Abholen leer");
     if (!rare.length) continue;
     checked++;
@@ -254,7 +258,7 @@ test("Duell: Sieger bekommt alle seltenen Drops (genau einmal), ab 2 Spielern", 
     }
     eq(Object.values(m.view("p1").prizes).flat().length, rare.length);
   }
-  assert(checked >= 3, `zu wenige Partien mit seltenen Drops: ${checked}`);
+  assert(checked >= 3, `zu wenige Partien: ${checked}`);
 });
 
 test("Duell allein: kein Gewinn fürs Inventar", () => {
@@ -369,6 +373,37 @@ test("Tageskisten: Tag und Mitternacht in deutscher Zeit", () => {
   eq(nextReset(t), Date.UTC(2026, 11, 8, 23, 0));
   // Sommerzeit: 1.7. 00:10 MESZ = 30.6. 22:10 UTC
   eq(berlinDay(Date.UTC(2026, 5, 30, 22, 10)), "2026-07-01");
+});
+
+test("Münzen: erst Tagesbudget, dann Sparkonto", () => {
+  eq(spend(500, 0, 100), { dailyLeft: 400, bank: 0 });
+  eq(spend(50, 300, 100), { dailyLeft: 0, bank: 250 });
+  eq(spend(0, 99, 100), null);
+});
+
+test("Schnellverkauf: 90 % vom Katalogwert, gespeicherter Wert egal", () => {
+  const d = rollDrop("drache", seeded(7), 1, 0);
+  const { id: _id, ...saved } = d;
+  eq(sellValue(saved), Math.round(d.value * SELL_RATE));
+  eq(sellValue({ ...saved, value: 99_999_999 }), Math.round(d.value * SELL_RATE), "manipulierter Wert zählt nicht");
+});
+
+test("Glücksrad: mehr Einsatz = größere Chance, Erwartung unter Verkaufswert", () => {
+  let prev = -1;
+  for (const stake of [WHEEL_MIN_STAKE, 1000, 5000, 20000, 100000, 1_000_000]) {
+    const c = wheelChances(stake);
+    const sum = c.tiers.reduce((a, b) => a + b, 0) + c.consolation;
+    assert(Math.abs(sum - 1) < 1e-9, "Summe 1");
+    assert(c.tiers[0] >= prev, "Mythisch-Chance wächst");
+    prev = c.tiers[0];
+    assert(wheelExpected(stake) < stake * SELL_RATE, `Erwartung ${wheelExpected(stake)} < Verkauf bei ${stake}`);
+    for (let i = 0; i < WHEEL_TIERS.length; i++) assert(c.tiers[i] <= WHEEL_TIERS[i].cap + 1e-12, "Deckel");
+  }
+  eq(wheelOutcome(1_000_000, 0), 4);
+  eq(wheelOutcome(1_000_000, 0.999), 0);
+  eq(wheelOutcome(WHEEL_MIN_STAKE, 0.5), 0);
+  const prize = rollOfRarity("drache", 4, seeded(3), 1, 0);
+  eq(skinById(prize.skin)!.rarity, 4);
 });
 
 // ------------------------------------------------------------------ Runner

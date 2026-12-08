@@ -31,6 +31,8 @@ interface StoredPlayer extends Player {
   token: string;
   /** Profilbild für den Wartebereich (null/fehlt = Gast). Vom Browser gemeldet, nur Deko. */
   avatar?: string | null;
+  /** Konto-ID (nur bei Spielen mit `takeSaves`, nie an Clients) – null/fehlt = Gast */
+  userId?: string | null;
 }
 
 interface RoomState {
@@ -155,6 +157,17 @@ export class GameRoom extends DurableObject<Env> {
     const rawAvatar = url.searchParams.get("avatar");
     const avatar = isAvatar(rawAvatar) ? rawAvatar : null;
 
+    // Spiele, die etwas im Konto speichern (takeSaves), brauchen die Konto-ID des Spielers.
+    // Vor dem Lesen des Raumzustands abfragen: während des RPC können andere Ereignisse laufen.
+    let userId: string | null = null;
+    if (this.room && getGame(this.room.gameId)?.takeSaves) {
+      try {
+        userId = await this.directory().userIdFromCookie(request.headers.get("cookie"));
+      } catch (e) {
+        console.error("userIdFromCookie", e);
+      }
+    }
+
     const pair = new WebSocketPair();
     const [client, server] = [pair[0], pair[1]];
 
@@ -184,11 +197,12 @@ export class GameRoom extends DurableObject<Env> {
       }
       if (name && name !== player.name) player.name = name;
       player.avatar = avatar;
+      player.userId = userId;
       if (token === room.hostToken && room.phase === "lobby") room.hostId = player.id;
     } else {
       if (room.phase !== "lobby") return reject(CloseCode.ALREADY_STARTED, "Das Spiel läuft bereits");
       if (room.players.length >= game.meta.maxPlayers) return reject(CloseCode.ROOM_FULL, "Der Raum ist voll");
-      player = { id: `p${room.nextPlayerNum++}`, name, seat: room.players.length, token, avatar };
+      player = { id: `p${room.nextPlayerNum++}`, name, seat: room.players.length, token, avatar, userId };
       room.players.push(player);
       if (!room.hostId || token === room.hostToken) room.hostId = player.id;
     }
@@ -323,7 +337,7 @@ export class GameRoom extends DurableObject<Env> {
         room.phase = "playing";
         this.checkEnd(room, game);
         // Für „Beliebt“ mitzählen – im Hintergrund, Fehler egal
-        const dir = this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName(DIRECTORY_NAME));
+        const dir = this.directory();
         this.ctx.waitUntil(dir.recordPlay(game.meta.id).catch(() => {}));
         return null;
       }
@@ -417,6 +431,33 @@ export class GameRoom extends DurableObject<Env> {
     }
   }
 
+  private directory() {
+    return this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName(DIRECTORY_NAME));
+  }
+
+  /** Einträge fürs Konto (GameDefinition.takeSaves) einsammeln und im Directory speichern. */
+  private flushSaves(room: RoomState): void {
+    const game = getGame(room.gameId);
+    if (!game?.takeSaves || room.gameState === null || room.gameState === undefined) return;
+    let saves: { playerId: string; data: unknown }[];
+    try {
+      saves = game.takeSaves(room.gameState);
+    } catch (e) {
+      console.error("takeSaves", e);
+      return;
+    }
+    const items: { userId: string; data: string }[] = [];
+    for (const s of saves) {
+      const userId = room.players.find((p) => p.id === s.playerId)?.userId;
+      if (!userId) continue; // Gast → nicht speichern
+      const data = JSON.stringify(s.data);
+      if (data && data.length <= 2048) items.push({ userId, data });
+    }
+    if (items.length) {
+      this.ctx.waitUntil(this.directory().saveGameItems(room.gameId, items).catch((e) => console.error("saveGameItems", e)));
+    }
+  }
+
   private context(room: RoomState): GameContext {
     return {
       players: room.matchPlayers,
@@ -468,6 +509,7 @@ export class GameRoom extends DurableObject<Env> {
     if (!room) return;
     room.version++;
     room.lastActivity = Date.now();
+    this.flushSaves(room);
     await this.save();
     const game = getGame(room.gameId);
     if (!game) return;

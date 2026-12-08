@@ -74,6 +74,7 @@ export function renderPrivacy(root: HTMLElement): () => void {
           "Passwort – nur als sicherer Hash (PBKDF2 mit Salt), nie im Klartext",
           "Anmelde-Sitzungen (gespeichert wird nur ein Hash; laufen nach 30 Tagen ohne Nutzung ab)",
           "Freunde, Freundschaftsanfragen, Gruppen und deren Mitglieder",
+          "Spiel-Sammlungen, die du selbst erspielst (z. B. deine Vitrine mit seltenen Drops in „Kistenrausch“)",
         ),
         p(
           "Ob du gerade online bist, sehen nur deine Freunde und Mitglieder deiner Gruppen. ",
@@ -82,7 +83,7 @@ export function renderPrivacy(root: HTMLElement): () => void {
         p(
           b("Löschen: "),
           "Unter „Konto“ → „Konto löschen“ entfernst du dein Konto sofort und endgültig, ",
-          "mit Sitzungen, Freundesliste, Anfragen und Gruppen-Mitgliedschaften.",
+          "mit Sitzungen, Freundesliste, Anfragen, Gruppen-Mitgliedschaften und Spiel-Sammlungen.",
         ),
       ),
       section(

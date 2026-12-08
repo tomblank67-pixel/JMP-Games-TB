@@ -43,6 +43,8 @@ const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
  */
 const PBKDF2_ITERATIONS = 10_000;
 const LOGIN_MAX_FAILS = 10;
+/** Höchstens so viele gespeicherte Gegenstände pro Konto und Spiel (älteste fliegen raus) */
+const GAME_ITEMS_MAX = 300;
 const LOGIN_LOCK_MS = 15 * 60 * 1000;
 /** Code für „nicht eingeloggt“ beim Hub-WebSocket → Client verbindet nicht neu */
 export const HUB_CLOSE_UNAUTHORIZED = 4401;
@@ -177,7 +179,20 @@ export class Directory extends DurableObject<Env> {
         this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema', '4')");
       });
     }
-    // Spätere Änderungen: `if (version < 5) { … ; schema = 5 }` – nie alte Blöcke ändern.
+    if (version < 5) {
+      // Dauerhafte Spiel-Gegenstände im Konto (GameDefinition.takeSaves), z. B. seltene Drops
+      this.ctx.storage.transactionSync(() => {
+        this.sql.exec(`CREATE TABLE IF NOT EXISTS game_items (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          user_id TEXT NOT NULL,
+          game_id TEXT NOT NULL,
+          data TEXT NOT NULL,
+          created_at INTEGER NOT NULL)`);
+        this.sql.exec("CREATE INDEX IF NOT EXISTS game_items_user ON game_items(user_id, game_id)");
+        this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema', '5')");
+      });
+    }
+    // Spätere Änderungen: `if (version < 6) { … ; schema = 6 }` – nie alte Blöcke ändern.
   }
 
   // ================================================================ Spielstatistik (RPC)
@@ -191,6 +206,45 @@ export class Directory extends DurableObject<Env> {
       gameId,
       Date.now(),
     );
+  }
+
+  /** Vom GameRoom: zu welchem Konto gehört dieses Cookie? (null = Gast) */
+  async userIdFromCookie(cookie: string | null): Promise<string | null> {
+    const req = new Request("https://intern/", { headers: cookie ? { cookie } : {} });
+    return (await this.sessionUser(req))?.user.id ?? null;
+  }
+
+  /** Vom GameRoom: Gegenstände dauerhaft im Konto ablegen (GameDefinition.takeSaves). */
+  async saveGameItems(gameId: string, items: { userId: string; data: string }[]): Promise<void> {
+    if (!getGame(gameId)?.takeSaves) return;
+    const now = Date.now();
+    const touched = new Set<string>();
+    this.ctx.storage.transactionSync(() => {
+      for (const it of items.slice(0, 50)) {
+        if (typeof it?.data !== "string" || it.data.length > 2048) continue;
+        if (!this.sql.exec("SELECT 1 FROM users WHERE id = ?", it.userId).toArray().length) continue;
+        this.sql.exec(
+          "INSERT INTO game_items (user_id, game_id, data, created_at) VALUES (?, ?, ?, ?)",
+          it.userId,
+          gameId,
+          it.data,
+          now,
+        );
+        touched.add(it.userId);
+      }
+      // Obergrenze pro Konto und Spiel: älteste fliegen raus
+      for (const userId of touched) {
+        this.sql.exec(
+          `DELETE FROM game_items WHERE user_id = ? AND game_id = ? AND id NOT IN
+           (SELECT id FROM game_items WHERE user_id = ? AND game_id = ? ORDER BY id DESC LIMIT ?)`,
+          userId,
+          gameId,
+          userId,
+          gameId,
+          GAME_ITEMS_MAX,
+        );
+      }
+    });
   }
 
   /** Anzahl gestarteter Partien pro Spiel – für GET /api/games/popular */
@@ -224,6 +278,8 @@ export class Directory extends DurableObject<Env> {
       const body = method === "POST" ? await readBody(request) : {};
 
       if (method === "POST" && path === "/api/me") return this.updateMe(me, body);
+      if (method === "GET" && path === "/api/me/items") return this.gameItems(me, url.searchParams.get("game"));
+      if (method === "POST" && path === "/api/me/items/delete") return this.gameItemDelete(me, body);
       if (method === "POST" && path === "/api/me/delete") return await this.deleteAccount(me, body);
       if (method === "POST" && path === "/api/friends/request") return this.friendRequest(me, body);
       if (method === "POST" && path === "/api/friends/accept") return this.friendAccept(me, body);
@@ -341,6 +397,7 @@ export class Directory extends DurableObject<Env> {
       this.sql.exec("DELETE FROM friends WHERE user_id = ? OR friend_id = ?", me.id, me.id);
       this.sql.exec("DELETE FROM friend_requests WHERE from_id = ? OR to_id = ?", me.id, me.id);
       this.sql.exec("DELETE FROM sessions WHERE user_id = ?", me.id);
+      this.sql.exec("DELETE FROM game_items WHERE user_id = ?", me.id);
       this.sql.exec("DELETE FROM users WHERE id = ?", me.id);
     });
     // Offene Hubs dieses Kontos (alle Geräte) schließen → Browser verbinden sich als Gast neu
@@ -395,6 +452,36 @@ export class Directory extends DurableObject<Env> {
       this.sql.exec("UPDATE users SET avatar = ? WHERE id = ?", body.avatar, me.id);
     }
     this.notify([me.id, ...this.contactsOf(me.id)]);
+    return json({ ok: true });
+  }
+
+  /** GET /api/me/items?game=<id> – gespeicherte Spiel-Gegenstände (neueste zuerst) */
+  private gameItems(me: UserInfo, gameId: string | null): Response {
+    if (!gameId || !getGame(gameId)) throw new HttpError(400, "Unbekanntes Spiel");
+    const items = this.sql
+      .exec(
+        "SELECT id, data, created_at FROM game_items WHERE user_id = ? AND game_id = ? ORDER BY id DESC",
+        me.id,
+        gameId,
+      )
+      .toArray()
+      .map((r) => {
+        let data: unknown = null;
+        try {
+          data = JSON.parse(String(r.data));
+        } catch {
+          /* kaputt → null */
+        }
+        return { id: Number(r.id), data, createdAt: Number(r.created_at) };
+      });
+    return json({ items });
+  }
+
+  /** POST /api/me/items/delete {id} – einen eigenen Gegenstand entfernen */
+  private gameItemDelete(me: UserInfo, body: Record<string, unknown>): Response {
+    const id = body.id;
+    if (typeof id !== "number" || !Number.isInteger(id)) throw new HttpError(400, "Ungültige ID");
+    this.sql.exec("DELETE FROM game_items WHERE id = ? AND user_id = ?", id, me.id);
     return json({ ok: true });
   }
 

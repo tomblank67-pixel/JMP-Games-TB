@@ -20,7 +20,7 @@ function json(data: unknown, status = 200): Response {
 }
 
 /** Pfade, die das Directory (Accounts, Freunde, Gruppen) selbst beantwortet */
-const DIRECTORY_PATHS = /^\/(api\/(auth\/|me(\/delete)?$|friends\/|groups(\/|$)|invite$)|ws\/hub$)/;
+const DIRECTORY_PATHS = /^\/(api\/(auth\/|me(\/delete|\/items(\/delete)?)?$|friends\/|groups(\/|$)|invite$)|ws\/hub$)/;
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {

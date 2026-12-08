@@ -96,8 +96,13 @@ Browser (Vanilla TS)                  Cloudflare Worker (src/index.ts)
   Spiel-UI `avatar: null`). Der Browser meldet sein Tier per `?avatar=` beim Raum-Beitritt (nur Deko,
   nur auf Gültigkeit geprüft) → `PublicPlayer.avatar`; Gäste = null → graues Standardbild (`playerAvatar`).
   Live: wechselt jemand sein Tier, schickt sein Raum-Tab `{type:"avatar"}` (ClientMessage) → Snapshot an alle.
+- **Spiel-Sammlungen im Konto:** Ein Spiel kann per `takeSaves` Dinge dauerhaft ins Konto legen
+  (Tabelle `game_items`, Schema v5, max. 300 pro Konto und Spiel, je ≤ 2 KB JSON). Dafür löst der Raum
+  beim Beitritt über das `sid`-Cookie die Konto-ID auf (`Directory.userIdFromCookie`, nur bei Spielen mit
+  `takeSaves`; liegt als `userId` am StoredPlayer, nie im Snapshot). Lesen/Löschen: `GET /api/me/items?game=<id>`,
+  `POST /api/me/items/delete {id}`. Gäste: Einträge werden verworfen. Beispiel: Vitrine in `games/kisten`.
 - **Konto löschen:** `POST /api/me/delete {confirm:"SCHADE"}` (Wort statt Passwort, `DELETE_CONFIRM_WORD`) → löscht Nutzer, Sessions, Freunde,
-  Anfragen, Mitgliedschaften (leere Gruppen weg, sonst übernimmt das älteste Mitglied),
+  Anfragen, Spiel-Sammlungen, Mitgliedschaften (leere Gruppen weg, sonst übernimmt das älteste Mitglied),
   schließt die Hubs des Kontos und benachrichtigt die Kontakte.
 - **Markennamen:** Spiele nach bekannten Vorbildern bekommen eigene Namen (z. B. „Ärger-Dich“,
   „Wandläufer“) – Spielprinzipien sind frei, Markennamen nicht.
@@ -220,6 +225,14 @@ games/
                         (verrät sonst den Tod), Zeitlimits per nextDeadline; client-cards.ts = Tarot-Karten (SVG,
                         3D-Flip, nur gedrückt sichtbar), client-sound.ts = dezente Klänge (Standard: nur Host);
                         dunkle Mondschein-Palette = color-mix aus --fun-* mit black/white; Kachelbild: public/waswolf/thumb.svg
+  kisten/               „Kistenrausch“ (Kisten-Öffnen-Simulator, 1–8): Phase "prep" (Host: Duell/Frei, Runden,
+                        Kiste, Budget, Tempo) → "duell" (alle öffnen synchron dieselbe Kiste, Rundenwechsel per
+                        nextDeadline) bzw. "frei" (Budget, eigenes Tempo, Live-Feed) → "done"
+                        items.ts = Katalog (5 Kisten, Skins, Seltenheiten, Zustand, Werte, rollDrop) – Server UND Client;
+                        client-art.ts = Waffen-Silhouetten + prozedurale Muster als SVG (Blob-URLs, gecacht; Skin-Farben
+                        sind Bildinhalt → feste Hex-Werte); client-reel.ts = Walze (rAF, Ease-out, Tick-Sound);
+                        client-sound.ts = Klänge + Vibration; Legendär/Mythisch → takeSaves → Vitrine im Konto (🏆);
+                        Werte laufender Walzen werden im Client ausgeblendet (kein Spoiler); Kachelbild: public/kisten/thumb.svg
 client/                 Frontend (Vanilla TypeScript, wird mit esbuild gebündelt)
   main.ts               Router: /, /spiel/<id>/<CODE>, /gruppe/<id>, /freunde, /konto
   session.ts            Login-Zustand, Hub-WebSocket, Einladungs-Popups (onSession abonnieren)
@@ -337,6 +350,8 @@ export default defineGame<State, Move, View>({
   carryOver?(state): unknown,
   // optional – große Dateien (Bilder) per HTTP statt in jeder View:
   getAsset?(state, key): string | null,               // data:image/…;base64,… oder null
+  // optional – dauerhaft ins Konto (z. B. seltene Drops); MUSS die Einträge aus dem Zustand entfernen:
+  takeSaves?(state): { playerId: string; data: unknown }[],
 });
 ```
 

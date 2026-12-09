@@ -169,6 +169,8 @@ export type HubMessage =
   /** Hub ohne Login (Gast) – nur Online-Zahl, keine Konto-Daten */
   | { type: "guest" }
   | { type: "invite"; from: UserInfo; gameName: string; gameIcon: string; path: string }
+  /** Der Ersteller hat eine Gruppe gelöscht, in der ich war */
+  | { type: "groupDeleted"; groupName: string; by: string }
   /** Antwort des Hosts auf meine Beitrittsanfrage (angenommen → path = Raum) */
   | { type: "joinAnswer"; accepted: boolean; text: string; path: string | null }
   /** Ein Freund braucht meine Bestätigung für ein neues Passwort → Popup */

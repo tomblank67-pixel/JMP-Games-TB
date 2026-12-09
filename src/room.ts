@@ -397,16 +397,13 @@ export class GameRoom extends DurableObject<Env> {
       case "backToLobby": {
         if (!isHost) return "Nur der Host kann das";
         if (room.phase !== "finished") return "Das Spiel ist noch nicht vorbei";
-        room.phase = "lobby";
-        try {
-          room.carry = game.carryOver ? game.carryOver(room.gameState) : null;
-        } catch (e) {
-          console.error("carryOver", e);
-          room.carry = null;
-        }
-        room.gameState = null;
-        room.result = null;
-        room.matchPlayers = [];
+        this.toLobby(room, game);
+        return null;
+      }
+      case "endRound": {
+        if (!isHost) return "Nur der Host kann das";
+        if (room.phase !== "playing") return "Es läuft gerade keine Runde";
+        this.toLobby(room, game);
         return null;
       }
       case "joinAnswer": {
@@ -422,9 +419,27 @@ export class GameRoom extends DurableObject<Env> {
       }
       case "kick": {
         if (!isHost) return "Nur der Host kann Spieler entfernen";
-        if (room.phase !== "lobby") return "Nur im Wartebereich möglich";
         if (msg.playerId === me.id) return "Du kannst dich nicht selbst entfernen";
-        this.removePlayer(room, msg.playerId, CloseCode.KICKED, "Vom Host entfernt");
+        const target = room.players.find((p) => p.id === msg.playerId);
+        if (!target) return "Spieler nicht gefunden";
+        const inMatch = room.phase === "playing" && room.matchPlayers.some((p) => p.id === target.id);
+        this.removePlayer(room, target.id, CloseCode.KICKED, "Vom Host entfernt");
+        if (!inMatch) return null;
+        if (msg.endRound === true) {
+          this.toLobby(room, game); // Runde neu, ohne den Entfernten
+        } else if (game.kickMove !== undefined) {
+          // Spiel läuft ohne ihn weiter (z. B. zählt als Aufgeben)
+          const ctx = this.context(room);
+          try {
+            if (game.validateMove(room.gameState, target.id, game.kickMove, ctx) === null) {
+              room.gameState = game.applyMove(room.gameState, target.id, game.kickMove, ctx);
+              this.checkEnd(room, game);
+            }
+          } catch (e) {
+            console.error("kickMove", e);
+          }
+        }
+        // sonst: Platz im Spiel bleibt leer (Zeitlimits/Bots des Spiels übernehmen)
         return null;
       }
       case "leave": {
@@ -439,6 +454,20 @@ export class GameRoom extends DurableObject<Env> {
       default:
         return "Unbekannte Nachricht";
     }
+  }
+
+  /** Partie beenden und zurück in den Wartebereich (Übertrag für „Nochmal spielen“ merken). */
+  private toLobby(room: RoomState, game: AnyGame): void {
+    room.phase = "lobby";
+    try {
+      room.carry = game.carryOver && room.gameState != null ? game.carryOver(room.gameState) : null;
+    } catch (e) {
+      console.error("carryOver", e);
+      room.carry = null;
+    }
+    room.gameState = null;
+    room.result = null;
+    room.matchPlayers = [];
   }
 
   /** Antwort auf eine Beitrittsanfrage per Hub an den Anfragenden schicken (im Hintergrund). */
@@ -611,6 +640,7 @@ export class GameRoom extends DurableObject<Env> {
       view,
       result: room.result,
       version: room.version,
+      kickContinues: game.kickMove !== undefined,
       joinRequests:
         playerId === room.hostId && room.phase === "lobby"
           ? (room.joinRequests ?? []).map(({ id, name, avatar }) => ({ id, name, avatar }))

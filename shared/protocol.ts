@@ -40,6 +40,8 @@ export interface RoomSnapshot {
   version: number;
   /** Beitrittsanfragen von Freunden der Mitspieler – nur der Host bekommt sie (sonst leer) */
   joinRequests: JoinRequest[];
+  /** Spiel kann mitten in der Partie ohne einen entfernten Spieler weiterlaufen (GameDefinition.kickMove) */
+  kickContinues: boolean;
 }
 
 /** Jemand möchte über „Spielt gerade … → Mitspielen?“ dazukommen */
@@ -56,9 +58,12 @@ export type ClientMessage =
   | { type: "rename"; name: string }
   /** Profilbild im Wartebereich ändern (Tier-ID oder null = Gast) – z. B. nach Wechsel unter „Konto“ */
   | { type: "avatar"; avatar: string | null }
-  | { type: "kick"; playerId: string }
+  /** Host entfernt einen Spieler; mitten in der Partie optional mit `endRound` (zurück in den Wartebereich) */
+  | { type: "kick"; playerId: string; endRound?: boolean }
   | { type: "leave" }
   | { type: "backToLobby" }
+  /** Host: laufende Runde abbrechen → zurück in den Wartebereich */
+  | { type: "endRound" }
   /** Host: Beitrittsanfrage annehmen oder ablehnen */
   | { type: "joinAnswer"; id: string; accept: boolean }
   /**

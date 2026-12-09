@@ -5,11 +5,11 @@
  * Nach dem Spiel führt „Zurück zur Gruppe“ wieder hierher.
  */
 import type { GroupInfo } from "../../shared/account";
-import { GROUP_NAME_MAX } from "../../shared/account";
+import { DELETE_CONFIRM_WORD, GROUP_NAME_MAX } from "../../shared/account";
 import { post } from "../api";
 import { h, modal, replace, toast } from "../dom";
 import { navigate } from "../main";
-import { onSession, sessionReady, type Session } from "../session";
+import { getSession, onSession, sessionReady, type Session } from "../session";
 import { getToken } from "../storage";
 import { avatarImg } from "./avatar";
 import { personRow } from "./friends";
@@ -260,7 +260,60 @@ export function renderGroup(root: HTMLElement, groupId: string): () => void {
         },
         "Gruppe verlassen",
       ),
+      group.ownerId === getSession().user?.id
+        ? h("button", { class: "btn btn-danger-ghost", type: "button", onclick: () => confirmDelete(group) }, "🗑 Gruppe löschen")
+        : null,
     );
+  }
+
+  /** „Gruppe wirklich löschen?“ – wie beim Konto mit Bestätigungswort */
+  function confirmDelete(group: GroupInfo) {
+    const word = DELETE_CONFIRM_WORD;
+    const submit = h("button", { class: "btn btn-danger btn-lg", type: "submit", disabled: true }, "Ja, Gruppe löschen");
+    const input = h("input", {
+      class: "input delete-confirm-input",
+      id: "group-delete",
+      type: "text",
+      autocomplete: "off",
+      autocapitalize: "characters",
+      spellcheck: "false",
+      placeholder: word,
+      required: true,
+      oninput: () => (submit.disabled = input.value.trim().toUpperCase() !== word),
+    });
+    const close = modal(
+      h(
+        "form",
+        {
+          class: "card stack",
+          onsubmit: async (e: Event) => {
+            e.preventDefault();
+            submit.disabled = true;
+            try {
+              await post(`/api/groups/${groupId}/delete`, { confirm: input.value });
+              close();
+              toast(`„${group.name}“ wurde gelöscht`);
+              navigate("/");
+            } catch (err) {
+              toast((err as Error).message);
+              submit.disabled = false;
+            }
+          },
+        },
+        h("p", { class: "h2" }, `„${group.name}“ wirklich löschen?`),
+        h(
+          "p",
+          { class: "muted small" },
+          `Die Gruppe verschwindet für alle ${group.members.length} Mitglieder, auch die Gruppen-Rangliste. `,
+          "Eure Siege bleiben im Profil. Das lässt sich nicht rückgängig machen.",
+        ),
+        h("label", { class: "label", for: "group-delete" }, `Zur Sicherheit tippe „${word}“ ein`),
+        input,
+        submit,
+        h("button", { class: "btn btn-ghost", type: "button", onclick: () => close() }, "Abbrechen"),
+      ),
+    );
+    input.focus();
   }
 
   function rename(group: GroupInfo) {

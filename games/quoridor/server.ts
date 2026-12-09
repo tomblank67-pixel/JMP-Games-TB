@@ -139,6 +139,8 @@ export default defineGame<State, Move, View>({
     maxPlayers: 4,
   },
 
+  // Host entfernt jemanden mitten in der Partie → zählt wie Aufgeben
+  kickMove: { type: "resign" },
   setup(ctx) {
     const players = ctx.players.slice(0, 4);
     const sideList = SIDES_BY_COUNT[Math.max(2, players.length)];

@@ -8,7 +8,7 @@ import { CloseCode, isValidCode, type JoinRequest, type PublicPlayer, type RoomS
 import type { Contact } from "../../shared/account";
 import { post } from "../api";
 import { RoomConnection, type ConnectionStatus } from "../connection";
-import { confetti, h, replace, toast } from "../dom";
+import { confetti, h, modal, replace, toast } from "../dom";
 import { loadGameUI } from "../game-loader";
 import { navigate } from "../main";
 import { qrSvg } from "../qr";
@@ -267,9 +267,41 @@ export function renderRoom(root: HTMLElement, gameId: string, code: string): () 
   }
 
   const seenRequests = new Set<string>();
+
+  /** Host entfernt jemanden – mitten in der Partie mit Wahl, wie es weitergeht */
+  function askKick(snap: RoomSnapshot, p: PublicPlayer) {
+    const kick = (endRound = false) => conn?.send({ type: "kick", playerId: p.id, endRound });
+    if (snap.phase !== "playing") {
+      if (confirm(`${p.name} aus dem Raum entfernen?`)) kick();
+      return;
+    }
+    if (snap.kickContinues) {
+      if (confirm(`${p.name} rauswerfen? Das zählt wie Aufgeben – ihr spielt ohne ${p.name} weiter.`)) kick();
+      return;
+    }
+    const close = modal(
+      h(
+        "div",
+        { class: "card stack" },
+        h("p", { class: "h2" }, `${p.name} rauswerfen?`),
+        h("p", { class: "muted small" }, `${p.name} fliegt aus dem Raum. Wie soll es weitergehen?`),
+        h(
+          "button",
+          { class: "btn btn-primary", type: "button", onclick: () => (close(), kick(true)) },
+          "Runde beenden & neu starten",
+        ),
+        h(
+          "button",
+          { class: "btn btn-ghost", type: "button", onclick: () => (close(), kick(false)) },
+          "Weiterspielen, Platz bleibt leer",
+        ),
+        h("button", { class: "btn btn-ghost", type: "button", onclick: () => close() }, "Abbrechen"),
+      ),
+    );
+  }
   function renderPlayers(snap: RoomSnapshot, isHost: boolean) {
     const { minPlayers, maxPlayers } = snap.game;
-    const canKick = isHost && snap.phase === "lobby";
+    const canKick = isHost;
     const row = (p: PublicPlayer) =>
       h(
         "li",
@@ -286,7 +318,7 @@ export function renderRoom(root: HTMLElement, gameId: string, code: string): () 
                 class: "icon-btn small",
                 type: "button",
                 "aria-label": `${p.name} entfernen`,
-                onclick: () => confirm(`${p.name} aus dem Raum entfernen?`) && conn?.send({ type: "kick", playerId: p.id }),
+                onclick: () => askKick(snap, p),
               },
               "✕",
             )
@@ -334,6 +366,17 @@ export function renderRoom(root: HTMLElement, gameId: string, code: string): () 
       h("ul", { class: "players" }, snap.players.map(row)),
       snap.phase === "lobby" && snap.players.length < minPlayers
         ? h("p", { class: "muted waiting" }, `Warte auf Mitspieler … (mind. ${minPlayers})`)
+        : null,
+      isHost && snap.phase === "playing"
+        ? h(
+            "button",
+            {
+              class: "btn btn-ghost btn-small",
+              type: "button",
+              onclick: () => confirm("Runde für alle abbrechen? Ihr landet wieder im Wartebereich.") && conn?.send({ type: "endRound" }),
+            },
+            "Runde abbrechen",
+          )
         : null,
     );
   }

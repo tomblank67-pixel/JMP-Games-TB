@@ -659,13 +659,14 @@ export class Directory extends DurableObject<Env> {
       if (method === "POST" && path === "/api/invite") return await this.invite(me, body);
       if (method === "POST" && path === "/api/groups") return this.groupCreate(me, body);
 
-      const g = path.match(/^\/api\/groups\/([A-Za-z0-9]+)\/(add|remove|rename|play)$/);
+      const g = path.match(/^\/api\/groups\/([A-Za-z0-9]+)\/(add|remove|rename|play|delete)$/);
       if (g && method === "POST") {
         const [, groupId, action] = g;
         if (action === "add") return this.groupAdd(me, groupId, body);
         if (action === "remove") return this.groupRemove(me, groupId, body);
         if (action === "rename") return this.groupRename(me, groupId, body);
         if (action === "play") return await this.groupPlay(me, groupId, body);
+        if (action === "delete") return this.groupDelete(me, groupId, body);
       }
       return json({ error: "Nicht gefunden" }, 404);
     } catch (e) {
@@ -1181,6 +1182,33 @@ export class Directory extends DurableObject<Env> {
       this.sql.exec("UPDATE groups SET owner_id = ? WHERE id = ?", rest[0], groupId); // Ältestes Mitglied übernimmt
     }
     this.notify(before);
+    return json({ ok: true });
+  }
+
+  /** Gruppe ganz löschen (nur der Ersteller; Bestätigungswort wie beim Konto). Mitglieder bekommen die neue Liste. */
+  private groupDelete(me: UserInfo, groupId: string, body: Record<string, unknown>): Response {
+    const group = this.requireMember(groupId, me.id);
+    if (group.owner_id !== me.id) throw new HttpError(403, "Nur der Ersteller kann die Gruppe löschen");
+    if (String(body.confirm ?? "").trim().toUpperCase() !== DELETE_CONFIRM_WORD) {
+      throw new HttpError(400, `Bitte „${DELETE_CONFIRM_WORD}“ eintippen`);
+    }
+    const members = this.memberIds(groupId);
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec("DELETE FROM group_members WHERE group_id = ?", groupId);
+      // Siege aus der Gruppe bleiben im Profil: in „ohne Gruppe“ ('') übernehmen, dann Gruppenzeilen löschen
+      this.sql.exec(
+        `INSERT INTO game_stats (user_id, game_id, group_id, wins, played)
+           SELECT user_id, game_id, '', wins, played FROM game_stats WHERE group_id = ? AND true
+         ON CONFLICT(user_id, game_id, group_id) DO UPDATE SET wins = wins + excluded.wins, played = played + excluded.played`,
+        groupId,
+      );
+      this.sql.exec("DELETE FROM game_stats WHERE group_id = ?", groupId);
+      this.sql.exec("DELETE FROM groups WHERE id = ?", groupId);
+    });
+    for (const id of members) {
+      if (id !== me.id) this.push(id, { type: "groupDeleted", groupName: group.name, by: me.displayName });
+    }
+    this.notify(members);
     return json({ ok: true });
   }
 

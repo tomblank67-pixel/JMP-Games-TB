@@ -246,6 +246,8 @@ export default defineGame<State, Move, View>({
     ],
   },
 
+  // Host entfernt jemanden mitten in der Partie → zählt wie Aufgeben
+  kickMove: { type: "resign" },
   setup(ctx) {
     return {
       stage: "config",

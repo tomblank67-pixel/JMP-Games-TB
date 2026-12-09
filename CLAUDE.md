@@ -71,8 +71,8 @@ Browser (Vanilla TS)                  Cloudflare Worker (src/index.ts)
   ändert, `presenceKey`) per `Directory.roomPresence(code, gameId, joinable, userIds)` die verbundenen Konten →
   Tabelle `playing` (Schema v9). `Contact.playing` (Spiel, `joinable` = lobby & nicht voll; NIE der Raumcode) nur,
   wenn online. Freunde-/Gruppenliste (`personRow`) zeigt „🎲 spielt X“ + „Mitspielen?“ → `POST /api/friends/join
-  {userId}` → `GameRoom.joinRequest` → `RoomState.joinRequests` (Snapshot `joinRequests` nur für den Host, Karte
-  oben im Wartebereich). Host: ClientMessage `joinAnswer {id, accept}` → `Directory.joinAnswer` → Hub-Nachricht
+  {userId}` → `GameRoom.joinRequest` → `RoomState.joinRequests` (Snapshot `joinRequests` nur für den Host,
+  schwebende Karte `.join-requests-card` oben über allem, mehrere untereinander). Host: ClientMessage `joinAnswer {id, accept}` → `Directory.joinAnswer` → Hub-Nachricht
   `joinAnswer` (angenommen = Browser springt in den Raum, sonst Toast). Abgelehnte (`declined`) dürfen in diesem
   Raum nicht erneut fragen; beim Spielstart werden offene Anfragen mit „hat schon angefangen“ beantwortet.
 - **Online-Zahl (alle Besucher):** Der Hub läuft für JEDEN Browser, auch Gäste (dann nur
@@ -83,6 +83,8 @@ Browser (Vanilla TS)                  Cloudflare Worker (src/index.ts)
 - **Wer darf wen sehen/einladen:** nur Freunde und Mitglieder gemeinsamer Gruppen.
   Gruppenmitglieder hinzufügen darf jedes Mitglied – aber nur eigene Freunde.
   Entfernen darf nur der Ersteller; verlässt er die Gruppe, übernimmt das älteste Mitglied.
+  Löschen darf nur der Ersteller (`POST /api/groups/<id>/delete {confirm:"SCHADE"}`): Gruppen-Siege wandern
+  nach '' (Profil bleibt gleich), Mitglieder bekommen Hub-Ereignis `groupDeleted` (Toast).
 - **Gruppenspiel:** `POST /api/groups/<id>/play` legt einen Raum mit `groupId` an,
   merkt ihn als `currentGame` der Gruppe und pusht `groupGame` an alle Mitglieder.
   Wer gerade auf `/gruppe/<id>` ist, wird automatisch in den Raum geholt; alle anderen
@@ -147,7 +149,11 @@ Browser (Vanilla TS)                  Cloudflare Worker (src/index.ts)
 - Host ist, wer den Raum erstellt hat (Token-Reservierung), sonst der erste Spieler;
   verlässt der Host die Lobby, wird der nächste Host.
 - Räume aus einer Gruppe tragen `groupId` (im Snapshot) → Button „Zurück zur Gruppe“.
-- Host kann in der Lobby Spieler entfernen (`kick`).
+- Host kann jederzeit Spieler entfernen (`kick`). Mitten in der Partie: hat das Spiel `kickMove`
+  (z. B. `{type:"resign"}` bei Schach/Schiffe/Wandläufer), wird der Zug für den Entfernten ausgeführt und es
+  geht weiter (`RoomSnapshot.kickContinues`); sonst wählt der Host „Runde beenden & neu starten“
+  (`kick` mit `endRound`) oder „Platz bleibt leer“. Der Entfernte bleibt in `matchPlayers` (Zustand bleibt
+  stimmig), fliegt aber aus `players`. Notausgang für den Host: `endRound` („Runde abbrechen“ → Wartebereich).
 - Räume ohne Aktivität werden nach 6 h per Alarm gelöscht (`IDLE_TTL_MS` in `src/room.ts`).
   Derselbe Alarm treibt das optionale Spiel-Zeitlimit (`nextDeadline`/`onTimeout`) an.
 - Raumcodes: 4 Zeichen aus `CODE_ALPHABET` (ohne 0/O/1/I/L).
@@ -392,6 +398,8 @@ export default defineGame<State, Move, View>({
   // optional – Zeitlimit (z. B. Zug-Timer):
   nextDeadline?(state, ctx): number | null,            // Zeitpunkt (ms) oder null
   onTimeout?(state, ctx): State,                       // läuft, wenn der Zeitpunkt erreicht ist
+  // optional – Zug für einen Spieler, den der Host mitten in der Partie entfernt (z. B. { type: "resign" }):
+  kickMove?: unknown,
   // optional – Übertrag in die nächste Partie („Nochmal spielen“) → landet in ctx.carry:
   carryOver?(state): unknown,
   // optional – große Dateien (Bilder) per HTTP statt in jeder View:

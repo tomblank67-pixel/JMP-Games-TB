@@ -121,6 +121,13 @@ export interface GameDefinition<S, M, V> {
   onTimeout?(state: S, ctx: GameContext): S;
 
   /**
+   * OPTIONAL – Zug, den der Raum für einen Spieler ausführt, den der Host mitten in der
+   * Partie entfernt (z. B. `{ type: "resign" }`). Ist er gültig, läuft das Spiel ohne ihn weiter.
+   * Ohne kickMove bleibt sein Platz leer – oder der Host beendet beim Entfernen die Runde.
+   */
+  kickMove?: unknown;
+
+  /**
    * OPTIONAL – Daten, die beim „Nochmal spielen“ in die nächste Partie wandern
    * (landen in `ctx.carry` von `setup`). Muss per structured clone speicherbar sein.
    */

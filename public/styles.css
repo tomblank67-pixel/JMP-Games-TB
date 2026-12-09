@@ -1488,15 +1488,24 @@ html[data-theme="night"] .tile-meta {
   min-width: 0;
 }
 .join-requests-card {
+  /* Schwebt oben über allem – der Host muss nicht scrollen; mehrere Anfragen untereinander */
+  position: fixed;
+  top: calc(max(var(--space-2), env(safe-area-inset-top)) + 60px);
+  left: var(--space-3);
+  right: var(--space-3);
+  max-width: var(--max-width);
+  margin: 0 auto;
+  max-height: 45dvh;
+  overflow-y: auto;
+  z-index: 40;
   border: 2px solid var(--accent);
+  background: var(--surface);
+  animation: join-drop 0.3s ease-out;
 }
-.join-request {
-  animation: join-pop 0.35s ease-out;
-}
-@keyframes join-pop {
-  from { transform: scale(0.95); opacity: 0; }
-  to { transform: scale(1); opacity: 1; }
+@keyframes join-drop {
+  from { transform: translateY(-24px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .join-request { animation: none; }
+  .join-requests-card { animation: none; }
 }

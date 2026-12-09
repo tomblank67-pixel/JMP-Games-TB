@@ -170,6 +170,8 @@ function handleHub(msg: HubMessage): void {
     if (location.pathname !== "/freunde") resetPopup(msg.from);
   } else if (msg.type === "resetWarning") {
     resetWarning();
+  } else if (msg.type === "groupDeleted") {
+    toast(`${msg.by} hat die Gruppe „${msg.groupName}“ gelöscht`);
   } else if (msg.type === "joinAnswer") {
     toast(msg.text);
     if (!msg.accepted) emit(); // „Gefragt …“-Knöpfe zurücksetzen

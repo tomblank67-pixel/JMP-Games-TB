@@ -63,6 +63,8 @@ export interface Options {
   /** 0 = bis zur letzten Pleite, sonst Rundenlimit (reichster gewinnt) */
   maxRounds: number;
   startCash: number;
+  /** Bauen nur auf der Straße, auf der die eigene Figur gerade steht (langsameres Spiel). Fehlt in alten Räumen → aus. */
+  buildOnSite?: boolean;
 }
 
 export interface Debt {
@@ -247,12 +249,24 @@ export function rentFor(props: (Prop | null)[], i: number, dice: number, card = 
   return 0;
 }
 
-/** Warum `seat` auf Feld `i` (noch) nicht bauen darf – oder null. Ohne Geldprüfung. */
-export function buildError(props: (Prop | null)[], seat: number, i: number): string | null {
+/**
+ * Wo darf `seat` bauen? Mit der Option „Nur bauen, wo du stehst“ nur auf dem Feld seiner
+ * Figur (Rückgabe: Feldnummer), sonst überall (undefined).
+ */
+export function buildSite(s: { options: Options; seats: Seat[] }, seat: number): number | undefined {
+  return s.options.buildOnSite ? s.seats[seat]?.pos : undefined;
+}
+
+/**
+ * Warum `seat` auf Feld `i` (noch) nicht bauen darf – oder null. Ohne Geldprüfung.
+ * `site` (aus buildSite): Feld, auf dem gebaut werden muss, oder undefined = überall.
+ */
+export function buildError(props: (Prop | null)[], seat: number, i: number, site?: number): string | null {
   const f = field(i);
   const p = props[i];
   if (f.kind !== "street" || !p) return "Hier kann man nicht bauen";
   if (p.owner !== seat) return "Das gehört dir nicht";
+  if (site !== undefined && site !== i) return "Bauen geht nur auf der Straße, auf der du gerade stehst";
   const g = f.group!;
   if (!ownsGroup(props, seat, g)) return `Dir fehlt noch die komplette Farbgruppe ${GROUPS[g].name}`;
   if (GROUPS[g].fields.some((x) => props[x]!.mortgaged)) return "Erst alle Hypotheken der Gruppe auslösen";

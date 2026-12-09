@@ -216,7 +216,8 @@ games/
                         board.ts = Felder, Preise, Karten, Figuren · rules.ts = Zustand + Regel-Helfer
                         bot.ts = KI (nur Server) · client-board.ts = Brett, Szene, Figuren, Würfel
                         client-panels.ts = Tisch, Aktionen, Dashboard, Karten, Handel
-                        Tisch-Aufbau im Spiel: Bots + Pass & Play (ein Gerät steuert mehrere Plätze);
+                        Tisch-Aufbau im Spiel: Bots + Pass & Play (ein Gerät steuert mehrere Plätze), Optionen u. a.
+                        „Nur bauen, wo du stehst“ (`buildOnSite`, `buildSite()` in rules.ts);
                         Bots ziehen über nextDeadline/onTimeout; Kachelbild: public/stadtbaron/thumb.svg
   wortspione/           „Wortspione“ (Wort-Assoziation, Team Rot gegen Blau, je ein Spionchef;
                         mit 2–3 Spielern Koop-Modus gegen einen Computer-Gegner)

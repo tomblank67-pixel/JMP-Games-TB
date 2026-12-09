@@ -191,11 +191,37 @@ export function renderFriends(root: HTMLElement): () => void {
 
 /** Eine Zeile „Person“: Profilbild (+ Online-Punkt, falls bekannt), Name, @benutzername, Aktionen */
 export function personRow(u: UserInfo, contact: Contact | null, ...actions: (HTMLElement | null)[]): HTMLElement {
+  const playing = contact?.online ? contact.playing : null;
   return h(
     "div",
     { class: "player person-row" },
     avatarImg(u, 40, contact ? contact.online : undefined),
-    h("span", { class: "player-name" }, u.displayName, " ", h("span", { class: "muted small" }, `@${u.username}`)),
+    h(
+      "span",
+      { class: "player-name" },
+      u.displayName,
+      " ",
+      h("span", { class: "muted small" }, `@${u.username}`),
+      playing ? h("span", { class: "person-playing small" }, `${playing.gameIcon} spielt ${playing.gameName}`) : null,
+    ),
+    playing?.joinable ? joinButton(u) : null,
     ...actions,
   );
+}
+
+/** „Mitspielen?“ – fragt beim Host des Raums an; die Antwort kommt per Hub (Toast bzw. direkt in den Raum) */
+function joinButton(u: UserInfo): HTMLElement {
+  const btn = h("button", { class: "btn btn-primary btn-small", type: "button" }, "Mitspielen?") as HTMLButtonElement;
+  btn.onclick = async () => {
+    btn.disabled = true;
+    try {
+      await post("/api/friends/join", { userId: u.id });
+      btn.textContent = "Gefragt …";
+      toast(`Anfrage geschickt – der Host entscheidet`);
+    } catch (e) {
+      btn.disabled = false;
+      toast((e as Error).message);
+    }
+  };
+  return btn;
 }

@@ -4,7 +4,7 @@
  * → Spiel-UI → Ergebnis (→ „Nochmal“ oder „Zurück zur Gruppe“).
  */
 import type { GameUI } from "../../games/client-types";
-import { CloseCode, isValidCode, type PublicPlayer, type RoomSnapshot } from "../../shared/protocol";
+import { CloseCode, isValidCode, type JoinRequest, type PublicPlayer, type RoomSnapshot } from "../../shared/protocol";
 import type { Contact } from "../../shared/account";
 import { post } from "../api";
 import { RoomConnection, type ConnectionStatus } from "../connection";
@@ -41,6 +41,9 @@ export function renderRoom(root: HTMLElement, gameId: string, code: string): () 
   const invited = new Set<string>();
   let sharedUrl = "";
   const playersCard = h("section", { class: "card stack" });
+  /** Beitrittsanfragen (nur Host) – ganz oben, damit man sie nicht übersieht */
+  const requestsCard = h("section", { class: "card stack join-requests-card" });
+  requestsCard.hidden = true;
   const rulesCard = h("section", { class: "card stack", hidden: true });
   const actions = h("div", { class: "stack" });
   const gameRoot = h("section", { class: "game-root" });
@@ -56,7 +59,7 @@ export function renderRoom(root: HTMLElement, gameId: string, code: string): () 
     conn = new RoomConnection(code, getToken(), name, {
       onSnapshot: (snap) => {
         if (disposed) return;
-        if (!latest) replace(main, shareCard, resultCard, gameRoot, playersCard, rulesCard, inviteCard, actions);
+        if (!latest) replace(main, requestsCard, shareCard, resultCard, gameRoot, playersCard, rulesCard, inviteCard, actions);
         latest = snap;
         if (snap.game.id !== gameId) history.replaceState(null, "", `/spiel/${snap.game.id}/${snap.code}`);
         render(snap);
@@ -263,6 +266,7 @@ export function renderRoom(root: HTMLElement, gameId: string, code: string): () 
     );
   }
 
+  const seenRequests = new Set<string>();
   function renderPlayers(snap: RoomSnapshot, isHost: boolean) {
     const { minPlayers, maxPlayers } = snap.game;
     const canKick = isHost && snap.phase === "lobby";
@@ -288,6 +292,42 @@ export function renderRoom(root: HTMLElement, gameId: string, code: string): () 
             )
           : null,
       );
+    // Beitrittsanfragen (nur der Host bekommt sie): neue kurz ankündigen
+    const requests = snap.joinRequests ?? [];
+    for (const r of requests) {
+      if (seenRequests.has(r.id)) continue;
+      seenRequests.add(r.id);
+      toast(`${r.name} möchte mitspielen`);
+      navigator.vibrate?.(60);
+    }
+    const requestRow = (r: JoinRequest) =>
+      h(
+        "li",
+        { class: "player join-request" },
+        playerAvatar(r.avatar, 32),
+        h("span", { class: "player-name" }, r.name),
+        h(
+          "button",
+          { class: "btn btn-primary btn-small", type: "button", onclick: () => conn?.send({ type: "joinAnswer", id: r.id, accept: true }) },
+          "Annehmen",
+        ),
+        h(
+          "button",
+          {
+            class: "icon-btn small",
+            type: "button",
+            "aria-label": `${r.name} ablehnen`,
+            onclick: () => conn?.send({ type: "joinAnswer", id: r.id, accept: false }),
+          },
+          "✕",
+        ),
+      );
+    requestsCard.hidden = !requests.length;
+    replace(
+      requestsCard,
+      h("h2", { class: "h2" }, requests.length > 1 ? "Möchten mitspielen" : "Möchte mitspielen"),
+      h("ul", { class: "players" }, requests.map(requestRow)),
+    );
     replace(
       playersCard,
       h("h2", { class: "h2" }, `Spieler ${snap.players.length}/${maxPlayers}`),

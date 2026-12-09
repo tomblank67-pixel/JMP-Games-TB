@@ -55,7 +55,20 @@ interface RoomState {
   version: number;
   /** Übertrag aus der letzten Partie (GameDefinition.carryOver), z. B. ein Foto */
   carry?: unknown;
+  /** Offene Beitrittsanfragen („Spielt gerade … → Mitspielen?“) – der Host entscheidet */
+  joinRequests?: StoredJoinRequest[];
+  /** Konten, deren Anfrage der Host abgelehnt hat (keine neue Anfrage in diesem Raum) */
+  declined?: string[];
 }
+
+interface StoredJoinRequest {
+  id: string;
+  userId: string;
+  name: string;
+  avatar: string | null;
+}
+
+const JOIN_REQUESTS_MAX = 10;
 
 /** Was an jedem WebSocket hängt (übersteht Hibernation). */
 interface SocketAttachment {
@@ -145,6 +158,31 @@ export class GameRoom extends DurableObject<Env> {
     return { type: m[1], body };
   }
 
+  /**
+   * Beitrittsanfrage eines Freundes (über Directory, „Spielt gerade … → Mitspielen?“).
+   * Rückgabe: Fehlertext oder null. Der Host sieht die Anfrage im Wartebereich.
+   */
+  async joinRequest(req: { userId: string; name: string; avatar: string | null }): Promise<string | null> {
+    const room = this.room;
+    const game = room && getGame(room.gameId);
+    if (!room || !game) return "Raum nicht gefunden";
+    if (room.phase !== "lobby") return "Das Spiel läuft schon";
+    if (room.players.length >= game.meta.maxPlayers) return "Der Raum ist voll";
+    if (room.players.some((p) => p.userId === req.userId)) return "Du bist schon im Raum";
+    if (room.declined?.includes(req.userId)) return "Der Host hat deine Anfrage abgelehnt";
+    const list = (room.joinRequests ?? []).filter((r) => r.userId !== req.userId);
+    if (list.length >= JOIN_REQUESTS_MAX) return "Gerade zu viele Anfragen – versuch es gleich nochmal";
+    list.push({
+      id: crypto.randomUUID().slice(0, 8),
+      userId: req.userId,
+      name: cleanName(req.name) || "Freund",
+      avatar: isAvatar(req.avatar) ? req.avatar : null,
+    });
+    room.joinRequests = list;
+    await this.touchAndBroadcast();
+    return null;
+  }
+
   // ---------------------------------------------------------------- WebSocket-Verbindung
 
   async fetch(request: Request): Promise<Response> {
@@ -197,6 +235,9 @@ export class GameRoom extends DurableObject<Env> {
       room.players.push(player);
       if (!room.hostId || token === room.hostToken) room.hostId = player.id;
     }
+
+    // Schon drin → eigene offene Beitrittsanfrage erledigt
+    if (userId && room.joinRequests?.length) room.joinRequests = room.joinRequests.filter((r) => r.userId !== userId);
 
     // Hibernation API: acceptWebSocket statt server.accept(). Tag = Spieler-ID.
     this.ctx.acceptWebSocket(server, [player.id]);
@@ -273,7 +314,9 @@ export class GameRoom extends DurableObject<Env> {
       await this.scheduleAlarm(Math.max(idleUntil, Date.now() + IDLE_TTL_MS / 6));
       return;
     }
+    this.lastCode = room.code;
     this.room = null;
+    this.reportPresence(null, null); // Freunde sehen niemanden mehr hier spielen
     await this.ctx.storage.deleteAll();
   }
 
@@ -326,9 +369,12 @@ export class GameRoom extends DurableObject<Env> {
         room.gameState = game.setup(this.context(room));
         room.result = null;
         room.phase = "playing";
+        // Offene Beitrittsanfragen erledigen sich – Bescheid geben
+        for (const r of room.joinRequests ?? []) this.answerJoin(room, r, false, "Das Spiel hat schon angefangen");
+        room.joinRequests = [];
         this.checkEnd(room, game);
         // Für „Beliebt“ mitzählen – im Hintergrund, Fehler egal
-        const dir = this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName(DIRECTORY_NAME));
+        const dir = this.directory();
         this.ctx.waitUntil(dir.recordPlay(game.meta.id).catch(() => {}));
         return null;
       }
@@ -363,6 +409,17 @@ export class GameRoom extends DurableObject<Env> {
         room.matchPlayers = [];
         return null;
       }
+      case "joinAnswer": {
+        if (!isHost) return "Nur der Host kann das";
+        if (room.phase !== "lobby") return "Nur im Wartebereich möglich";
+        const req = room.joinRequests?.find((r) => r.id === msg.id);
+        if (!req) return "Anfrage nicht mehr da";
+        if (msg.accept && room.players.length >= game.meta.maxPlayers) return "Der Raum ist voll";
+        room.joinRequests = room.joinRequests!.filter((r) => r !== req);
+        if (!msg.accept) room.declined = [...(room.declined ?? []), req.userId].slice(-50);
+        this.answerJoin(room, req, msg.accept === true, `${me.name} ${msg.accept ? "lässt dich mitspielen" : "hat abgelehnt"}`);
+        return null;
+      }
       case "kick": {
         if (!isHost) return "Nur der Host kann Spieler entfernen";
         if (room.phase !== "lobby") return "Nur im Wartebereich möglich";
@@ -383,6 +440,45 @@ export class GameRoom extends DurableObject<Env> {
         return "Unbekannte Nachricht";
     }
   }
+
+  /** Antwort auf eine Beitrittsanfrage per Hub an den Anfragenden schicken (im Hintergrund). */
+  private answerJoin(room: RoomState, req: StoredJoinRequest, accepted: boolean, text: string): void {
+    const path = accepted ? `/spiel/${room.gameId}/${room.code}` : null;
+    this.ctx.waitUntil(this.directory().joinAnswer(req.userId, accepted, text, path).catch(() => {}));
+  }
+
+  private directory() {
+    return this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName(DIRECTORY_NAME));
+  }
+
+  /** Zuletzt ans Directory gemeldeter „Spielt gerade“-Stand (nur im Speicher; nach dem Aufwachen einmal neu). */
+  private presenceKey: string | null = null;
+
+  /** Welche angemeldeten Spieler gerade verbunden sind → Freunde sehen „Spielt gerade …“. */
+  private reportPresence(room: RoomState | null, game: AnyGame | null): void {
+    const online = new Set(
+      this.openSockets().map((ws) => (ws.deserializeAttachment() as SocketAttachment | null)?.playerId),
+    );
+    const users = room
+      ? [...new Set(room.players.filter((p) => p.userId && online.has(p.id)).map((p) => p.userId!))].sort()
+      : [];
+    const joinable = !!room && !!game && room.phase === "lobby" && room.players.length < game.meta.maxPlayers;
+    const key = `${joinable}|${users.join(",")}`;
+    if (key === this.presenceKey) return;
+    this.presenceKey = key;
+    const code = room?.code ?? this.lastCode;
+    if (!code) return;
+    this.ctx.waitUntil(
+      this.directory()
+        .roomPresence(code, room?.gameId ?? "", joinable, users)
+        .catch(() => {
+          this.presenceKey = null; // beim nächsten Mal erneut versuchen
+        }),
+    );
+  }
+
+  /** Raumcode merken, damit beim Löschen noch abgemeldet werden kann */
+  private lastCode: string | null = null;
 
   /** Relay-Nachricht an andere Teilnehmer der laufenden Partie weiterreichen. */
   private relay(room: RoomState, from: string, msg: { data: unknown; to?: string }, size: number): void {
@@ -515,6 +611,10 @@ export class GameRoom extends DurableObject<Env> {
       view,
       result: room.result,
       version: room.version,
+      joinRequests:
+        playerId === room.hostId && room.phase === "lobby"
+          ? (room.joinRequests ?? []).map(({ id, name, avatar }) => ({ id, name, avatar }))
+          : [],
     };
   }
 
@@ -528,6 +628,7 @@ export class GameRoom extends DurableObject<Env> {
     await this.save();
     const game = getGame(room.gameId);
     if (!game) return;
+    this.reportPresence(room, game);
     for (const ws of this.openSockets()) {
       const att = ws.deserializeAttachment() as SocketAttachment | null;
       if (!att) continue;

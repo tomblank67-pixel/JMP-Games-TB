@@ -38,6 +38,15 @@ export interface RoomSnapshot {
   result: GameResult | null;
   /** Zähler, der bei jeder Änderung steigt */
   version: number;
+  /** Beitrittsanfragen von Freunden der Mitspieler – nur der Host bekommt sie (sonst leer) */
+  joinRequests: JoinRequest[];
+}
+
+/** Jemand möchte über „Spielt gerade … → Mitspielen?“ dazukommen */
+export interface JoinRequest {
+  id: string;
+  name: string;
+  avatar: string | null;
 }
 
 /** Browser → Server */
@@ -50,6 +59,8 @@ export type ClientMessage =
   | { type: "kick"; playerId: string }
   | { type: "leave" }
   | { type: "backToLobby" }
+  /** Host: Beitrittsanfrage annehmen oder ablehnen */
+  | { type: "joinAnswer"; id: string; accept: boolean }
   /**
    * Echtzeit-Daten an Mitspieler weiterreichen (ohne Speichern, ohne Snapshot) –
    * z. B. Ballposition bei Pong. Nur während einer Partie, max. RELAY_MAX_BYTES.

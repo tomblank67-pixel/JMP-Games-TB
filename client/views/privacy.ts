@@ -84,7 +84,7 @@ export function renderPrivacy(root: HTMLElement): () => void {
           "dein Münzstand in „Kistenrausch“ (heute ausgegebene Tagesmünzen und Münzen aus Verkäufen)",
         ),
         p(
-          "Ob du gerade online bist, sehen nur deine Freunde und Mitglieder deiner Gruppen; deine Siege nur Mitglieder deiner Gruppen. ",
+          "Ob du gerade online bist und welches Spiel du gerade spielst (ohne Raumcode), sehen nur deine Freunde und Mitglieder deiner Gruppen; deine Siege nur Mitglieder deiner Gruppen. Fragt jemand, ob er mitspielen darf, sieht der Host des Raums dessen Namen und Profilbild. ",
           "Wir fragen keine E-Mail-Adresse und keine weiteren Angaben ab.",
         ),
         p(

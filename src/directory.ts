@@ -24,6 +24,7 @@ import {
   RESET_CODE_LENGTH,
   RESET_MAX_ATTEMPTS,
   RESET_TTL_MS,
+  type Activity,
   type Contact,
   type GameStat,
   type GroupGame,
@@ -43,6 +44,9 @@ import { WHEEL_CONSOLATION_CASE, WHEEL_MAX_ITEMS, WHEEL_MIN_ITEMS, WHEEL_MIN_STA
 
 /** Name der einzigen Directory-Instanz */
 export const DIRECTORY_NAME = "global";
+
+/** „Spielt gerade“-Einträge, die so lange nicht erneuert wurden, gelten als veraltet */
+const PLAYING_TTL_MS = 12 * 60 * 60 * 1000;
 
 const SESSION_COOKIE = "sid";
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -250,7 +254,20 @@ export class Directory extends DurableObject<Env> {
         this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema', '8')");
       });
     }
-    // Spätere Änderungen: `if (version < 9) { … ; schema = 9 }` – nie alte Blöcke ändern.
+    if (version < 9) {
+      // „Spielt gerade …“: in welchem Raum ein Konto gerade verbunden ist (meldet der GameRoom)
+      this.ctx.storage.transactionSync(() => {
+        this.sql.exec(`CREATE TABLE IF NOT EXISTS playing (
+          user_id TEXT PRIMARY KEY,
+          code TEXT NOT NULL,
+          game_id TEXT NOT NULL,
+          joinable INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL)`);
+        this.sql.exec("CREATE INDEX IF NOT EXISTS playing_code ON playing(code)");
+        this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema', '9')");
+      });
+    }
+    // Spätere Änderungen: `if (version < 10) { … ; schema = 10 }` – nie alte Blöcke ändern.
   }
 
   // ================================================================ Spielstatistik (RPC)
@@ -486,6 +503,78 @@ export class Directory extends DurableObject<Env> {
     return json({ roll, stake, rarity, drop, itemId, ...this.kistenInfo(me.id, now) });
   }
 
+  // ================================================================ Spielt gerade (RPC vom GameRoom)
+
+  /**
+   * Ein Raum meldet, welche Konten gerade darin verbunden sind (leer = niemand / Raum weg).
+   * Kontakte der Betroffenen bekommen ihren HubState neu („Spielt gerade …“).
+   */
+  async roomPresence(code: string, gameId: string, joinable: boolean, userIds: string[]): Promise<void> {
+    if (!isValidCode(code) || !Array.isArray(userIds)) return;
+    const game = getGame(gameId);
+    const ids = game ? userIds.filter((u) => typeof u === "string").slice(0, 50) : [];
+    const before = new Map<string, number>();
+    for (const r of this.sql.exec("SELECT user_id, joinable FROM playing WHERE code = ?", code)) {
+      before.set(String(r.user_id), Number(r.joinable));
+    }
+    const now = Date.now();
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec("DELETE FROM playing WHERE code = ?", code);
+      for (const id of ids) {
+        this.sql.exec(
+          "INSERT OR REPLACE INTO playing (user_id, code, game_id, joinable, updated_at) VALUES (?, ?, ?, ?, ?)",
+          id,
+          code,
+          gameId,
+          joinable ? 1 : 0,
+          now,
+        );
+      }
+    });
+    const changed = new Set<string>();
+    for (const id of ids) if (before.get(id) !== (joinable ? 1 : 0)) changed.add(id);
+    for (const id of before.keys()) if (!ids.includes(id)) changed.add(id);
+    const affected: string[] = [];
+    for (const id of changed) affected.push(...this.contactsOf(id));
+    this.notify(affected);
+  }
+
+  /** Antwort des Hosts auf eine Beitrittsanfrage an den Anfragenden weitergeben */
+  async joinAnswer(userId: string, accepted: boolean, text: string, path: string | null): Promise<void> {
+    if (typeof userId !== "string") return;
+    this.push(userId, { type: "joinAnswer", accepted: !!accepted, text: String(text).slice(0, 120), path: accepted ? path : null });
+  }
+
+  /** „Mitspielen?“ – Anfrage an den Raum, in dem ein Freund gerade ist. Der Host entscheidet. */
+  private async joinRequest(me: UserInfo, body: Record<string, unknown>): Promise<Response> {
+    const target = String(body.userId ?? "");
+    if (!this.contactsOf(me.id).includes(target)) throw new HttpError(403, "Nur Freunde und Gruppenmitglieder");
+    const row = this.activityRow(target);
+    if (!row) throw new HttpError(404, "Spielt gerade nicht");
+    if (!Number(row.joinable)) throw new HttpError(409, "Das Spiel läuft schon – warte, bis die Runde vorbei ist");
+    const error = await roomStub(this.env, String(row.code)).joinRequest({
+      userId: me.id,
+      name: me.displayName,
+      avatar: me.avatar,
+    });
+    if (error) throw new HttpError(409, error);
+    return json({ ok: true });
+  }
+
+  /** Aktueller Raum eines Kontos (nur wenn online und frisch gemeldet) */
+  private activityRow(userId: string): Record<string, SqlStorageValue> | null {
+    if (!this.isOnline(userId)) return null;
+    const row = this.sql.exec("SELECT * FROM playing WHERE user_id = ?", userId).toArray()[0];
+    return row && Number(row.updated_at) > Date.now() - PLAYING_TTL_MS ? row : null;
+  }
+
+  private activityOf(userId: string): Activity | null {
+    const row = this.activityRow(userId);
+    const game = row && getGame(String(row.game_id));
+    if (!row || !game) return null;
+    return { gameId: game.meta.id, gameName: game.meta.name, gameIcon: game.meta.icon, joinable: !!Number(row.joinable) };
+  }
+
   // ================================================================ Siege (RPC vom GameRoom)
 
   /** Konto zum Login-Cookie (für den Raum: wem gehört dieser Platz?) – null = Gast */
@@ -566,6 +655,7 @@ export class Directory extends DurableObject<Env> {
       if (method === "POST" && path === "/api/friends/accept") return this.friendAccept(me, body);
       if (method === "POST" && path === "/api/friends/decline") return this.friendDecline(me, body);
       if (method === "POST" && path === "/api/friends/remove") return this.friendRemove(me, body);
+      if (method === "POST" && path === "/api/friends/join") return await this.joinRequest(me, body);
       if (method === "POST" && path === "/api/invite") return await this.invite(me, body);
       if (method === "POST" && path === "/api/groups") return this.groupCreate(me, body);
 
@@ -682,6 +772,7 @@ export class Directory extends DurableObject<Env> {
       this.sql.exec("DELETE FROM game_items WHERE user_id = ?", me.id);
       this.sql.exec("DELETE FROM daily_wallets WHERE user_id = ?", me.id);
       this.sql.exec("DELETE FROM password_resets WHERE user_id = ?", me.id);
+      this.sql.exec("DELETE FROM playing WHERE user_id = ?", me.id);
       this.sql.exec("DELETE FROM users WHERE id = ?", me.id);
     });
     // Offene Hubs dieses Kontos (alle Geräte) schließen → Browser verbinden sich als Gast neu
@@ -1268,6 +1359,7 @@ export class Directory extends DurableObject<Env> {
     const contact = (r: Record<string, SqlStorageValue>): Contact => ({
       ...toUser(r as UserRow),
       online: this.isOnline(String(r.id)),
+      playing: this.activityOf(String(r.id)),
     });
     const users = (q: string, ...args: SqlStorageValue[]) =>
       this.sql.exec(q, ...args).toArray().map((r) => toUser(r as UserRow));

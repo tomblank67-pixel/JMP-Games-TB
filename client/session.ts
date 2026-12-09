@@ -170,6 +170,11 @@ function handleHub(msg: HubMessage): void {
     if (location.pathname !== "/freunde") resetPopup(msg.from);
   } else if (msg.type === "resetWarning") {
     resetWarning();
+  } else if (msg.type === "joinAnswer") {
+    toast(msg.text);
+    if (!msg.accepted) emit(); // „Gefragt …“-Knöpfe zurücksetzen
+    // Angenommen → direkt in den Raum (man hat ja selbst gefragt)
+    if (msg.accepted && msg.path && location.pathname !== msg.path) navigate(msg.path);
   } else if (msg.type === "groupGame") {
     // Wer gerade auf der Gruppenseite ist, wird direkt ins Spiel geholt.
     if (location.pathname === `/gruppe/${msg.groupId}`) return navigate(msg.path);

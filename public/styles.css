@@ -1477,3 +1477,26 @@ html[data-theme="night"] .tile-meta {
 .group-rank-score strong {
   font-size: 1.15rem;
 }
+
+/* „Spielt gerade …“ unter dem Namen (Freunde, Gruppe) + Beitrittsanfragen beim Host */
+.person-playing {
+  display: block;
+  color: var(--accent);
+  font-weight: 600;
+}
+.player-name {
+  min-width: 0;
+}
+.join-requests-card {
+  border: 2px solid var(--accent);
+}
+.join-request {
+  animation: join-pop 0.35s ease-out;
+}
+@keyframes join-pop {
+  from { transform: scale(0.95); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .join-request { animation: none; }
+}

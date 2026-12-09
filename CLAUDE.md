@@ -67,6 +67,14 @@ Browser (Vanilla TS)                  Cloudflare Worker (src/index.ts)
   `HubState` (Freunde mit online/offline, Anfragen, Gruppen mit Mitgliedern + aktuellem
   Spiel). Dazu Ereignisse `invite` und `groupGame` (→ Popup bzw. Auto-Beitritt).
   Online = mindestens ein offener Hub-WebSocket (Tag = User-ID).
+- **Spielt gerade … / Mitspielen? (Host nimmt an):** `GameRoom` meldet bei jeder Änderung (nur wenn sich etwas
+  ändert, `presenceKey`) per `Directory.roomPresence(code, gameId, joinable, userIds)` die verbundenen Konten →
+  Tabelle `playing` (Schema v9). `Contact.playing` (Spiel, `joinable` = lobby & nicht voll; NIE der Raumcode) nur,
+  wenn online. Freunde-/Gruppenliste (`personRow`) zeigt „🎲 spielt X“ + „Mitspielen?“ → `POST /api/friends/join
+  {userId}` → `GameRoom.joinRequest` → `RoomState.joinRequests` (Snapshot `joinRequests` nur für den Host, Karte
+  oben im Wartebereich). Host: ClientMessage `joinAnswer {id, accept}` → `Directory.joinAnswer` → Hub-Nachricht
+  `joinAnswer` (angenommen = Browser springt in den Raum, sonst Toast). Abgelehnte (`declined`) dürfen in diesem
+  Raum nicht erneut fragen; beim Spielstart werden offene Anfragen mit „hat schon angefangen“ beantwortet.
 - **Online-Zahl (alle Besucher):** Der Hub läuft für JEDEN Browser, auch Gäste (dann nur
   Nachricht `guest` + `online`, keine Konto-Daten). Alle Hub-Sockets tragen den Tag `hub`;
   gezählt werden Konten bzw. bei Gästen die Besucher-ID (`?v=`, localStorage `jmp.visitor`,

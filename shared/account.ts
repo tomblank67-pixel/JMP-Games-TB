@@ -62,6 +62,17 @@ export function avatarName(avatar: AvatarId): string {
 
 export interface Contact extends UserInfo {
   online: boolean;
+  /** Welches Spiel die Person gerade spielt (nur wenn online) – ohne Raumcode */
+  playing: Activity | null;
+}
+
+/** „Spielt gerade …“ – mitspielen geht nur per Anfrage, die der Host annimmt */
+export interface Activity {
+  gameId: string;
+  gameName: string;
+  gameIcon: string;
+  /** Raum wartet noch auf Spieler und ist nicht voll → „Mitspielen?“ möglich */
+  joinable: boolean;
 }
 
 export interface GroupGame {
@@ -158,6 +169,8 @@ export type HubMessage =
   /** Hub ohne Login (Gast) – nur Online-Zahl, keine Konto-Daten */
   | { type: "guest" }
   | { type: "invite"; from: UserInfo; gameName: string; gameIcon: string; path: string }
+  /** Antwort des Hosts auf meine Beitrittsanfrage (angenommen → path = Raum) */
+  | { type: "joinAnswer"; accepted: boolean; text: string; path: string | null }
   /** Ein Freund braucht meine Bestätigung für ein neues Passwort → Popup */
   | { type: "resetRequest"; from: UserInfo }
   /** Jemand hat für MEIN Konto ein neues Passwort angefordert → Warnung mit „Abbrechen“ */

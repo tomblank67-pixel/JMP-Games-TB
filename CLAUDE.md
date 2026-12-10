@@ -57,7 +57,7 @@ Browser (Vanilla TS)                  Cloudflare Worker (src/index.ts)
   Freunde, Online-Status, Einladungen und Gruppen gibt es nur mit Konto.
 - **Login:** Benutzername (klein, eindeutig) + Passwort. Passwort-Hash: PBKDF2-SHA256 mit
   Salt; Iterationen stehen im Hash (`pbkdf2$<iter>$<salt>$<hash>`) und sind wegen der
-  CPU-Grenze des kostenlosen Plans moderat (`PBKDF2_ITERATIONS`). Kein E-Mail/Reset.
+  CPU-Grenze des kostenlosen Plans moderat (`PBKDF2_ITERATIONS`). Kein E-Mail; Zurücksetzen über einen Freund (s. u.).
   Fehlversuche werden pro Benutzername gebremst (10 Versuche / 15 min).
 - **Session:** Cookie `sid` (HttpOnly, Secure, SameSite=Lax, 30 Tage, gleitend verlängert);
   in der DB liegt nur der SHA-256-Hash des Tokens.
@@ -67,6 +67,14 @@ Browser (Vanilla TS)                  Cloudflare Worker (src/index.ts)
   `HubState` (Freunde mit online/offline, Anfragen, Gruppen mit Mitgliedern + aktuellem
   Spiel). Dazu Ereignisse `invite` und `groupGame` (→ Popup bzw. Auto-Beitritt).
   Online = mindestens ein offener Hub-WebSocket (Tag = User-ID).
+- **Spielt gerade … / Mitspielen? (Host nimmt an):** `GameRoom` meldet bei jeder Änderung (nur wenn sich etwas
+  ändert, `presenceKey`) per `Directory.roomPresence(code, gameId, joinable, userIds)` die verbundenen Konten →
+  Tabelle `playing` (Schema v9). `Contact.playing` (Spiel, `joinable` = lobby & nicht voll; NIE der Raumcode) nur,
+  wenn online. Freunde-/Gruppenliste (`personRow`) zeigt „🎲 spielt X“ + „Mitspielen?“ → `POST /api/friends/join
+  {userId}` → `GameRoom.joinRequest` → `RoomState.joinRequests` (Snapshot `joinRequests` nur für den Host,
+  schwebende Karte `.join-requests-card` oben über allem, mehrere untereinander). Host: ClientMessage `joinAnswer {id, accept}` → `Directory.joinAnswer` → Hub-Nachricht
+  `joinAnswer` (angenommen = Browser springt in den Raum, sonst Toast). Abgelehnte (`declined`) dürfen in diesem
+  Raum nicht erneut fragen; beim Spielstart werden offene Anfragen mit „hat schon angefangen“ beantwortet.
 - **Online-Zahl (alle Besucher):** Der Hub läuft für JEDEN Browser, auch Gäste (dann nur
   Nachricht `guest` + `online`, keine Konto-Daten). Alle Hub-Sockets tragen den Tag `hub`;
   gezählt werden Konten bzw. bei Gästen die Besucher-ID (`?v=`, localStorage `jmp.visitor`,
@@ -75,6 +83,8 @@ Browser (Vanilla TS)                  Cloudflare Worker (src/index.ts)
 - **Wer darf wen sehen/einladen:** nur Freunde und Mitglieder gemeinsamer Gruppen.
   Gruppenmitglieder hinzufügen darf jedes Mitglied – aber nur eigene Freunde.
   Entfernen darf nur der Ersteller; verlässt er die Gruppe, übernimmt das älteste Mitglied.
+  Löschen darf nur der Ersteller (`POST /api/groups/<id>/delete {confirm:"SCHADE"}`): Gruppen-Siege wandern
+  nach '' (Profil bleibt gleich), Mitglieder bekommen Hub-Ereignis `groupDeleted` (Toast).
 - **Gruppenspiel:** `POST /api/groups/<id>/play` legt einen Raum mit `groupId` an,
   merkt ihn als `currentGame` der Gruppe und pusht `groupGame` an alle Mitglieder.
   Wer gerade auf `/gruppe/<id>` ist, wird automatisch in den Raum geholt; alle anderen
@@ -96,10 +106,34 @@ Browser (Vanilla TS)                  Cloudflare Worker (src/index.ts)
   Spiel-UI `avatar: null`). Der Browser meldet sein Tier per `?avatar=` beim Raum-Beitritt (nur Deko,
   nur auf Gültigkeit geprüft) → `PublicPlayer.avatar`; Gäste = null → graues Standardbild (`playerAvatar`).
   Live: wechselt jemand sein Tier, schickt sein Raum-Tab `{type:"avatar"}` (ClientMessage) → Snapshot an alle.
+- **Passwort vergessen (Freund bestätigt, kein E-Mail):** `POST /api/auth/reset/start {username,password}`
+  (ohne Login) speichert das NEUE Passwort als Hash in `password_resets` (Schema v5, eine Anfrage pro Konto,
+  30 min, `RESET_*` in shared/account.ts) und liefert `{id, secret, code}`; der Browser zeigt den 6-stelligen Code
+  und merkt sich die Anfrage (localStorage `jmp.reset`). Alle Freunde bekommen Hub-Ereignis `resetRequest`
+  (Popup) + `HubState.resetRequests` (Karte unter /freunde, zählt im Badge mit `pendingCount`), der Kontoinhaber
+  `resetWarning` + `myReset` („Das war ich nicht“ → `POST /api/me/reset-cancel`). Ein Freund tippt den Code ein
+  (`/api/friends/reset/confirm`, max. 5 Fehlversuche, `…/decline` lehnt ab) → Passwort gilt, alle Sitzungen enden.
+  Der wartende Browser fragt `POST /api/auth/reset/status {id,secret}` alle 3 s und wird bei `done` angemeldet.
+  Vertrauensmodell: Freunde sind vertrauenswürdig – der Code beweist nur, dass der Betroffene selbst fragt.
+- **Siege & Ranglisten:** Der Raum merkt sich pro Platz das Konto (`StoredPlayer.userId` aus dem `sid`-Cookie
+  beim Beitritt über `Directory.accountForSession`, nie im Snapshot). Endet eine Partie mit mindestens
+  `STATS_MIN_PLAYERS` (2) Plätzen, meldet `GameRoom` `Directory.recordResult(gameId, groupId, [{userId, won}])`
+  → Tabelle `game_stats` (user, game, group_id; '' = ohne Gruppe). `HubState.stats` = Profil (/konto: Siege,
+  Partien, pro Spiel); `GroupInfo.ranking` = pro Mitglied Siege/Partien in der Gruppe + insgesamt
+  (Rangliste auf /gruppe/<id>, umschaltbar „Gruppe“/„Gesamt“). Bots/Pass & Play zählen nicht als eigene Plätze.
+- **Offline-Seite:** `public/sw.js` (Service Worker, registriert in client/main.ts) speichert NUR `/offline`
+  (= public/offline.html, alles inline) und zeigt sie, wenn ein Seitenaufruf am Netz scheitert. Die App selbst
+  wird bewusst nicht zwischengespeichert (keine alten Dateien nach Updates). Nach Änderungen an offline.html
+  `CACHE` in sw.js hochzählen.
+- **Spiel-Sammlungen im Konto:** Ein Spiel kann per `takeSaves` Dinge dauerhaft ins Konto legen
+  (Tabelle `game_items`, Schema v6, max. 300 pro Konto und Spiel, je ≤ 2 KB JSON). Der Raum nutzt dafür dieselbe
+  `StoredPlayer.userId` wie bei den Siegen und ruft `Directory.saveGameItems` (im Hintergrund). Lesen/Löschen: `GET /api/me/items?game=<id>`,
+  `POST /api/me/items/delete {id}`. Gäste: Einträge werden verworfen. Beispiel: Inventar in `games/kisten`.
+  Kistenrausch-Münzen: Tabelle `daily_wallets` (Schema v7: Tageszähler pro Konto + Spiel; v8: Spalte `bank`).
 - **Konto löschen:** `POST /api/me/delete {confirm:"SCHADE"}` (Wort statt Passwort, `DELETE_CONFIRM_WORD`) → löscht Nutzer, Sessions, Freunde,
-  Anfragen, Mitgliedschaften (leere Gruppen weg, sonst übernimmt das älteste Mitglied),
+  Anfragen, Siege, Passwort-Anfragen, Spiel-Sammlungen, Tageskisten-Zähler, Mitgliedschaften (leere Gruppen weg, sonst übernimmt das älteste Mitglied),
   schließt die Hubs des Kontos und benachrichtigt die Kontakte.
-- **Meme-Kiste:** EINE gemeinsame Sammlung (Tabellen `kiste_memes`, `kiste_cards`, Schema v5) für
+- **Meme-Kiste:** EINE gemeinsame Sammlung (Tabellen `kiste_memes`, `kiste_cards`, Schema v10) für
   „Unter aller Sau“. `GET /api/kiste` (Liste ohne Bilddaten) und `GET /api/kiste/meme/<id>` (Bild, immutable
   gecacht) für alle; `POST /api/kiste/meme|card|delete` nur mit Konto – löschen darf jedes Konto.
   Bilder ≤ `MEME_MAX_CHARS` (geht per HTTP, nicht durch den WebSocket). Konto löschen → Beiträge bleiben
@@ -120,7 +154,11 @@ Browser (Vanilla TS)                  Cloudflare Worker (src/index.ts)
 - Host ist, wer den Raum erstellt hat (Token-Reservierung), sonst der erste Spieler;
   verlässt der Host die Lobby, wird der nächste Host.
 - Räume aus einer Gruppe tragen `groupId` (im Snapshot) → Button „Zurück zur Gruppe“.
-- Host kann in der Lobby Spieler entfernen (`kick`).
+- Host kann jederzeit Spieler entfernen (`kick`). Mitten in der Partie: hat das Spiel `kickMove`
+  (z. B. `{type:"resign"}` bei Schach/Schiffe/Wandläufer), wird der Zug für den Entfernten ausgeführt und es
+  geht weiter (`RoomSnapshot.kickContinues`); sonst wählt der Host „Runde beenden & neu starten“
+  (`kick` mit `endRound`) oder „Platz bleibt leer“. Der Entfernte bleibt in `matchPlayers` (Zustand bleibt
+  stimmig), fliegt aber aus `players`. Notausgang für den Host: `endRound` („Runde abbrechen“ → Wartebereich).
 - Räume ohne Aktivität werden nach 6 h per Alarm gelöscht (`IDLE_TTL_MS` in `src/room.ts`).
   Derselbe Alarm treibt das optionale Spiel-Zeitlimit (`nextDeadline`/`onTimeout`) an.
 - Raumcodes: 4 Zeichen aus `CODE_ALPHABET` (ohne 0/O/1/I/L).
@@ -184,7 +222,8 @@ games/
                         board.ts = Felder, Preise, Karten, Figuren · rules.ts = Zustand + Regel-Helfer
                         bot.ts = KI (nur Server) · client-board.ts = Brett, Szene, Figuren, Würfel
                         client-panels.ts = Tisch, Aktionen, Dashboard, Karten, Handel
-                        Tisch-Aufbau im Spiel: Bots + Pass & Play (ein Gerät steuert mehrere Plätze);
+                        Tisch-Aufbau im Spiel: Bots + Pass & Play (ein Gerät steuert mehrere Plätze), Optionen u. a.
+                        „Nur bauen, wo du stehst“ (`buildOnSite`, `buildSite()` in rules.ts);
                         Bots ziehen über nextDeadline/onTimeout; Kachelbild: public/stadtbaron/thumb.svg
   wortspione/           „Wortspione“ (Wort-Assoziation, Team Rot gegen Blau, je ein Spionchef;
                         mit 2–3 Spielern Koop-Modus gegen einen Computer-Gegner)
@@ -226,6 +265,32 @@ games/
                         (verrät sonst den Tod), Zeitlimits per nextDeadline; client-cards.ts = Tarot-Karten (SVG,
                         3D-Flip, nur gedrückt sichtbar), client-sound.ts = dezente Klänge (Standard: nur Host);
                         dunkle Mondschein-Palette = color-mix aus --fun-* mit black/white; Kachelbild: public/waswolf/thumb.svg
+  stadtland/            „Stadt, Land, Fluss“ (2–12, Collegeblock-Optik): Phase "prep" = Kategorien-Manager (Sets
+                        Klassik/Party/Gaming, eigene Kategorien; Mitspieler schlagen vor 💡, Host schaltet frei) +
+                        Runden/Zeit/Stopp-Modus/Endspurt/ohne Q-X-Y; Ablauf spin → write → collect → review → board → done.
+                        Antworten schickt der Browser gedrosselt; „collect“ = kurze Nachfrist für die letzten Eingaben.
+                        Auswertung Kategorie für Kategorie: Punkte rechnet rules.ts (20/10/5/0, Duplikate ohne Artikel/
+                        Umlaute), Mehrheit der anderen streicht, ⭐ → „beste Antworten“ auf dem Podest;
+                        client-sound.ts = Rascheln/Stempel/Ticken/Buzzer (Web Audio, abschaltbar); Kachelbild: public/stadtland/thumb.svg
+  kisten/               „Kistenrausch“ (Kisten-Öffnen-Simulator, 1–8): Phase "prep" (Host: Modus, Runden, Kiste,
+                        Budget, Tempo) → einer von drei Modi → "done":
+                        "taeglich" = Tageskisten: 100 🪙 pro Konto und Tag (daily.ts, Tag = Mitternacht Berlin) + Sparkonto
+                        aus Schnellverkäufen (verfällt nicht; ausgegeben wird zuerst das Tagesbudget). Geöffnet wird NICHT im
+                        Raum, sondern übers Konto: `GET /api/me/kisten`, `POST /api/me/kisten/open {case}` (Directory würfelt
+                        mit crypto, JEDES Item → game_items, max. INVENTORY_MAX 500), `…/sell {ids}` (90 %, Wert immer neu aus
+                        dem Katalog), `…/wheel {ids}` = 🎡 Glücksrad (wheel.ts: Chancen wachsen mit dem Einsatz, Erwartung
+                        < Verkaufswert, Gewinne aus der Drachen-Kiste); Tabelle `daily_wallets` (Schema v7, `bank` ab v8);
+                        der Raum ist nur der Tisch, Drops der anderen kommen per Relay (nur Anzeige);
+                        "duell" = jeder tippt pro Runde selbst „Öffnen“ (Move `pull`, nach AUTO_PULL_MS automatisch),
+                        Sieger (höchster Gesamtwert, ab 2 Spielern) bekommt ALLE Waffen der Partie (`prizes` → takeSaves
+                        → Inventar; über der Obergrenze wird automatisch verkauft); "frei" = Spielgeld, nichts gespeichert
+                        Bühne (client.ts): feste Höhe, Ebenen Kiste/Walze/Gewinn werden nur überblendet (kein Springen);
+                        client-inventory.ts = 🎒 Inventar (Auswahl, Verkaufen, Glücksrad), client-ui.ts = gemeinsame Bausteine
+                        items.ts = Katalog (5 Kisten, Skins, Seltenheiten, Zustand, Werte, rollDrop) – Server UND Client;
+                        client-art.ts = Waffen-Silhouetten + prozedurale Muster als SVG (Blob-URLs, gecacht; Skin-Farben
+                        sind Bildinhalt → feste Hex-Werte); client-reel.ts = Walze (rAF, Ease-out, Tick-Sound);
+                        client-sound.ts = Klänge + Vibration; Inventar lesen = /api/me/items?game=kisten;
+                        Werte laufender Walzen werden im Client ausgeblendet (kein Spoiler); Kachelbild: public/kisten/thumb.svg
   sau/                  „Unter aller Sau“ (Lückensätze + Memes, 3–16, ab 18; Abstimmung (Standard) oder Richter)
                         Phase "prep": Host-Einstellungen + Pool laden; Phasen pick → reveal → vote → result → done
                         cards.ts = Kartenkatalog nach Paketen (Basis, Versaut, Schwarz, Ekelig, Deutsch, Insider mit {name}),
@@ -250,9 +315,9 @@ client/                 Frontend (Vanilla TypeScript, wird mit esbuild gebündel
                         gemerkt in localStorage `jmp.sort`) – genutzt von Startseite und Gruppe
   views/room.ts         Raum: Name → Verbinden → Wartebereich (Link, QR, Freunde einladen)
                         → Spiel-UI → Ergebnis („Nochmal“ / „Zurück zur Gruppe“)
-  views/group.ts        Gruppe: Spiel für alle starten, Mitglieder, Freunde hinzufügen
-  views/friends.ts      Freunde: hinzufügen, Anfragen, Liste mit Online-Status
-  views/account.ts      Anmelden / Registrieren / Profil / Konto löschen (mit Passwort + Rückfrage)
+  views/group.ts        Gruppe: Spiel für alle starten, Rangliste, Mitglieder, Freunde hinzufügen
+  views/friends.ts      Freunde: hinzufügen, Anfragen, Passwort-Hilfe (Code bestätigen), Liste mit Online-Status
+  views/account.ts      Anmelden / Registrieren / Passwort vergessen / Profil mit Siegen / Konto löschen
   views/kiste.ts        /kiste – Meme-Kiste: Memes hochladen (Mehrfachauswahl, Browser verkleinert auf WebP),
                         eigene Fragen/Antworten; ansehen für alle, hochladen/löschen mit Konto (jedes Konto darf löschen)
   views/privacy.ts      /datenschutz – Datenschutzerklärung; Link in der Fußzeile (siteFooter in topbar.ts).
@@ -270,12 +335,13 @@ client/                 Frontend (Vanilla TypeScript, wird mit esbuild gebündel
   api.ts                fetch-Wrapper für /api
   tsconfig.json         TS-Config fürs Frontend (DOM-Typen)
 public/                 statische Dateien: index.html (inkl. Hintergrund-Szene als SVG),
+                        sw.js + offline.html (Offline-Seite, siehe „Offline-Seite“),
                         styles.css (Design-Variablen, Komponenten, Szene, Nachtmodus),
                         favicon.svg (Logo), manifest.webmanifest (App auf dem Startbildschirm)
   icons/                App-Bild: icon.svg (Quelle) + PNGs (192, 512, maskable, apple-touch)
                         → nach Änderung an icon.svg `node scripts/make-icons.mjs` ausführen
   build/                ⚠ generiert von `npm run build:client` – nicht einchecken, nicht editieren
-scripts/smoke-test.mjs  End-to-End-Test mit zwei simulierten Spielern
+scripts/smoke-test.mjs  End-to-End-Test: Räume, Konten/Freunde/Gruppen, Siege, Passwort vergessen
 scripts/smoke-schiffe.mjs  E2E-Test Schiffe versenken (inkl. Leak-Check über das Netz)
 tests/                  Logik-Tests (`npm test`, ohne Framework: esbuild bündelt, Node führt aus;
                         neue Testdatei auch im `test`-Skript in package.json eintragen)
@@ -357,10 +423,14 @@ export default defineGame<State, Move, View>({
   // optional – Zeitlimit (z. B. Zug-Timer):
   nextDeadline?(state, ctx): number | null,            // Zeitpunkt (ms) oder null
   onTimeout?(state, ctx): State,                       // läuft, wenn der Zeitpunkt erreicht ist
+  // optional – Zug für einen Spieler, den der Host mitten in der Partie entfernt (z. B. { type: "resign" }):
+  kickMove?: unknown,
   // optional – Übertrag in die nächste Partie („Nochmal spielen“) → landet in ctx.carry:
   carryOver?(state): unknown,
   // optional – große Dateien (Bilder) per HTTP statt in jeder View:
   getAsset?(state, key): string | null,               // data:image/…;base64,… oder null
+  // optional – dauerhaft ins Konto (z. B. seltene Drops); MUSS die Einträge aus dem Zustand entfernen:
+  takeSaves?(state): { playerId: string; data: unknown }[],
 });
 ```
 

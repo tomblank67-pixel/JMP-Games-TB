@@ -21,11 +21,18 @@ import {
   randomAvatar,
   passwordError,
   usernameError,
+  RESET_CODE_LENGTH,
+  RESET_MAX_ATTEMPTS,
+  RESET_TTL_MS,
+  type Activity,
   type Contact,
+  type GameStat,
   type GroupGame,
   type GroupInfo,
   type HubMessage,
   type HubState,
+  type RankEntry,
+  type ResetRequest,
   type UserInfo,
 } from "../shared/account";
 import {
@@ -41,9 +48,15 @@ import {
 import { PING, PONG, cleanName, isValidCode, normalizeCode } from "../shared/protocol";
 import type { Env } from "./env";
 import { createRoom, roomStub } from "./rooms";
+import { INVENTORY_MAX, caseById, isSavedDrop, rollDrop, rollOfRarity, savedValue, sellValue, type Drop, type SavedDrop } from "../games/kisten/items";
+import { DAILY_BUDGET, DAILY_MIN_GAP_MS, berlinDay, nextReset, spend, type DailyInfo } from "../games/kisten/daily";
+import { WHEEL_CONSOLATION_CASE, WHEEL_MAX_ITEMS, WHEEL_MIN_ITEMS, WHEEL_MIN_STAKE, WHEEL_PRIZE_CASE, wheelOutcome } from "../games/kisten/wheel";
 
 /** Name der einzigen Directory-Instanz */
 export const DIRECTORY_NAME = "global";
+
+/** „Spielt gerade“-Einträge, die so lange nicht erneuert wurden, gelten als veraltet */
+const PLAYING_TTL_MS = 12 * 60 * 60 * 1000;
 
 const SESSION_COOKIE = "sid";
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -53,7 +66,12 @@ const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
  */
 const PBKDF2_ITERATIONS = 10_000;
 const LOGIN_MAX_FAILS = 10;
+/** Höchstens so viele gespeicherte Gegenstände pro Konto und Spiel (älteste fliegen raus) */
+const GAME_ITEMS_MAX = 300;
 const LOGIN_LOCK_MS = 15 * 60 * 1000;
+/** „Passwort vergessen“: höchstens so viele Anfragen pro Benutzername und Stunde */
+const RESET_MAX_STARTS = 5;
+const RESET_START_WINDOW_MS = 60 * 60 * 1000;
 /** Code für „nicht eingeloggt“ beim Hub-WebSocket → Client verbindet nicht neu */
 export const HUB_CLOSE_UNAUTHORIZED = 4401;
 
@@ -96,7 +114,10 @@ const HUB_ALL = "hub";
 
 export class Directory extends DurableObject<Env> {
   private sql: SqlStorage;
+  /** Kistenrausch: letzte Tageskiste pro Konto (Drosselung, nur im Speicher) */
+  private lastDailyOpen = new Map<string, number>();
   private failedLogins = new Map<string, { count: number; until: number }>();
+  private resetStarts = new Map<string, { count: number; until: number }>();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -188,6 +209,75 @@ export class Directory extends DurableObject<Env> {
       });
     }
     if (version < 5) {
+      // Siege/Partien pro Konto, Spiel und Gruppe ('' = außerhalb einer Gruppe)
+      // + „Passwort vergessen“: ein Freund bestätigt das neue Passwort (eine Anfrage pro Konto)
+      this.ctx.storage.transactionSync(() => {
+        this.sql.exec(`CREATE TABLE IF NOT EXISTS game_stats (
+          user_id TEXT NOT NULL,
+          game_id TEXT NOT NULL,
+          group_id TEXT NOT NULL DEFAULT '',
+          wins INTEGER NOT NULL DEFAULT 0,
+          played INTEGER NOT NULL DEFAULT 0,
+          PRIMARY KEY (user_id, game_id, group_id))`);
+        this.sql.exec("CREATE INDEX IF NOT EXISTS game_stats_group ON game_stats(group_id)");
+        this.sql.exec(`CREATE TABLE IF NOT EXISTS password_resets (
+          user_id TEXT PRIMARY KEY,
+          id TEXT NOT NULL UNIQUE,
+          code TEXT NOT NULL,
+          secret_hash TEXT NOT NULL,
+          pw_hash TEXT NOT NULL,
+          expires_at INTEGER NOT NULL,
+          attempts INTEGER NOT NULL DEFAULT 0,
+          confirmed_by TEXT)`);
+        this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema', '5')");
+      });
+    }
+    if (version < 6) {
+      // Dauerhafte Spiel-Gegenstände im Konto (GameDefinition.takeSaves), z. B. seltene Drops
+      this.ctx.storage.transactionSync(() => {
+        this.sql.exec(`CREATE TABLE IF NOT EXISTS game_items (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          user_id TEXT NOT NULL,
+          game_id TEXT NOT NULL,
+          data TEXT NOT NULL,
+          created_at INTEGER NOT NULL)`);
+        this.sql.exec("CREATE INDEX IF NOT EXISTS game_items_user ON game_items(user_id, game_id)");
+        this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema', '6')");
+      });
+    }
+    if (version < 7) {
+      // Kistenrausch: Tagesguthaben pro Konto (ausgegeben am Tag `day`, deutsche Zeit)
+      this.ctx.storage.transactionSync(() => {
+        this.sql.exec(`CREATE TABLE IF NOT EXISTS daily_wallets (
+          user_id TEXT NOT NULL,
+          game_id TEXT NOT NULL,
+          day TEXT NOT NULL,
+          spent INTEGER NOT NULL DEFAULT 0,
+          PRIMARY KEY (user_id, game_id))`);
+        this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema', '7')");
+      });
+    }
+    if (version < 8) {
+      // Kistenrausch: Sparkonto aus Schnellverkäufen (verfällt nicht, anders als das Tagesbudget)
+      this.ctx.storage.transactionSync(() => {
+        this.sql.exec("ALTER TABLE daily_wallets ADD COLUMN bank INTEGER NOT NULL DEFAULT 0");
+        this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema', '8')");
+      });
+    }
+    if (version < 9) {
+      // „Spielt gerade …“: in welchem Raum ein Konto gerade verbunden ist (meldet der GameRoom)
+      this.ctx.storage.transactionSync(() => {
+        this.sql.exec(`CREATE TABLE IF NOT EXISTS playing (
+          user_id TEXT PRIMARY KEY,
+          code TEXT NOT NULL,
+          game_id TEXT NOT NULL,
+          joinable INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL)`);
+        this.sql.exec("CREATE INDEX IF NOT EXISTS playing_code ON playing(code)");
+        this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema', '9')");
+      });
+    }
+    if (version < 10) {
       // Meme-Kiste („Unter aller Sau“): gemeinsame Memes + eigene Karten aller Konten
       this.ctx.storage.transactionSync(() => {
         this.sql.exec(`CREATE TABLE IF NOT EXISTS kiste_memes (
@@ -204,10 +294,10 @@ export class Directory extends DurableObject<Env> {
           by_id TEXT,
           by_name TEXT NOT NULL,
           created_at INTEGER NOT NULL)`);
-        this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema', '5')");
+        this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema', '10')");
       });
     }
-    // Spätere Änderungen: `if (version < 6) { … ; schema = 6 }` – nie alte Blöcke ändern.
+    // Spätere Änderungen: `if (version < 11) { … ; schema = 11 }` – nie alte Blöcke ändern.
   }
 
   // ================================================================ Spielstatistik (RPC)
@@ -232,6 +322,330 @@ export class Directory extends DurableObject<Env> {
     return out;
   }
 
+  // ================================================================ Spiel-Sammlungen (RPC vom GameRoom)
+
+  /** Gegenstände dauerhaft im Konto ablegen (GameDefinition.takeSaves). */
+  async saveGameItems(gameId: string, items: { userId: string; data: string }[]): Promise<void> {
+    if (!getGame(gameId)?.takeSaves || !Array.isArray(items)) return;
+    this.ctx.storage.transactionSync(() => {
+      if (gameId === "kisten") return this.saveKistenPrizes(items);
+      this.insertGameItems(gameId, items);
+    });
+  }
+
+  /** Einträge anlegen + Obergrenze durchsetzen (innerhalb einer Transaktion aufrufen). Liefert die neuen IDs. */
+  private insertGameItems(gameId: string, items: { userId: string; data: string }[], trim = true): number[] {
+    const now = Date.now();
+    const touched = new Set<string>();
+    const ids: number[] = [];
+    for (const it of items.slice(0, 200)) {
+      if (typeof it?.userId !== "string" || typeof it.data !== "string" || it.data.length > 2048) continue;
+      if (!this.sql.exec("SELECT 1 FROM users WHERE id = ?", it.userId).toArray().length) continue;
+      const row = this.sql
+        .exec(
+          "INSERT INTO game_items (user_id, game_id, data, created_at) VALUES (?, ?, ?, ?) RETURNING id",
+          it.userId,
+          gameId,
+          it.data,
+          now,
+        )
+        .toArray()[0];
+      ids.push(Number(row?.id ?? 0));
+      touched.add(it.userId);
+    }
+    // Obergrenze pro Konto und Spiel: älteste fliegen raus
+    if (trim) for (const userId of touched) {
+      this.sql.exec(
+        `DELETE FROM game_items WHERE user_id = ? AND game_id = ? AND id NOT IN
+         (SELECT id FROM game_items WHERE user_id = ? AND game_id = ? ORDER BY id DESC LIMIT ?)`,
+        userId,
+        gameId,
+        userId,
+        gameId,
+        GAME_ITEMS_MAX,
+      );
+    }
+    return ids;
+  }
+
+  // ================================================================ Kistenrausch: Münzen + Inventar
+  // Münzen gehören zum Konto, nicht zum Raum → Öffnen, Schnellverkauf und Glücksrad laufen hier
+  // (würfeln mit crypto, abbuchen, Items direkt ins Inventar). Regeln/Katalog: games/kisten/*.
+
+  private kistenWallet(userId: string, now: number): { day: string; dailyLeft: number; bank: number } {
+    const day = berlinDay(now);
+    const row = this.sql
+      .exec("SELECT day, spent, bank FROM daily_wallets WHERE user_id = ? AND game_id = 'kisten'", userId)
+      .toArray()[0];
+    const spent = row && String(row.day) === day ? Number(row.spent) : 0;
+    return { day, dailyLeft: Math.max(0, DAILY_BUDGET - spent), bank: row ? Number(row.bank) : 0 };
+  }
+
+  private kistenWalletWrite(userId: string, day: string, dailyLeft: number, bank: number): void {
+    this.sql.exec(
+      `INSERT INTO daily_wallets (user_id, game_id, day, spent, bank) VALUES (?, 'kisten', ?, ?, ?)
+       ON CONFLICT(user_id, game_id) DO UPDATE SET day = excluded.day, spent = excluded.spent, bank = excluded.bank`,
+      userId,
+      day,
+      DAILY_BUDGET - dailyLeft,
+      bank,
+    );
+  }
+
+  private kistenItemCount(userId: string): number {
+    return Number(
+      this.sql.exec("SELECT COUNT(*) AS n FROM game_items WHERE user_id = ? AND game_id = 'kisten'", userId).toArray()[0]?.n ?? 0,
+    );
+  }
+
+  private kistenInfo(userId: string, now = Date.now()): DailyInfo {
+    const w = this.kistenWallet(userId, now);
+    return {
+      balance: w.dailyLeft + w.bank,
+      daily: w.dailyLeft,
+      bank: w.bank,
+      budget: DAILY_BUDGET,
+      resetAt: nextReset(now),
+      items: this.kistenItemCount(userId),
+      itemsMax: INVENTORY_MAX,
+    };
+  }
+
+  /** Eigene Inventar-Items laden (IDs geprüft, Daten geprüft) */
+  private kistenOwnItems(userId: string, ids: unknown, max: number): { id: number; data: SavedDrop }[] {
+    if (!Array.isArray(ids) || !ids.length || ids.length > max) throw new HttpError(400, "Ungültige Auswahl");
+    const clean = [...new Set(ids)];
+    if (clean.length !== ids.length || !clean.every((i) => typeof i === "number" && Number.isInteger(i))) {
+      throw new HttpError(400, "Ungültige Auswahl");
+    }
+    const rows = this.sql
+      .exec(
+        `SELECT id, data FROM game_items WHERE user_id = ? AND game_id = 'kisten' AND id IN (${clean.map(() => "?").join(",")})`,
+        userId,
+        ...(clean as number[]),
+      )
+      .toArray();
+    if (rows.length !== clean.length) throw new HttpError(400, "Item nicht (mehr) im Inventar");
+    return rows.map((r) => {
+      let data: unknown = null;
+      try {
+        data = JSON.parse(String(r.data));
+      } catch {
+        /* kaputt */
+      }
+      if (!isSavedDrop(data)) throw new HttpError(400, "Kaputtes Item");
+      return { id: Number(r.id), data };
+    });
+  }
+
+  private kistenDeleteItems(userId: string, ids: number[]): void {
+    this.sql.exec(
+      `DELETE FROM game_items WHERE user_id = ? AND game_id = 'kisten' AND id IN (${ids.map(() => "?").join(",")})`,
+      userId,
+      ...ids,
+    );
+  }
+
+  private kistenInsert(userId: string, drop: Drop): number {
+    const { id: _id, ...data } = drop;
+    return this.insertGameItems("kisten", [{ userId, data: JSON.stringify(data) }], false)[0] ?? 0;
+  }
+
+  private kistenThrottle(userId: string, now: number): void {
+    if (now - (this.lastDailyOpen.get(userId) ?? 0) < DAILY_MIN_GAP_MS) throw new HttpError(429, "Langsam – die Walze dreht noch");
+    this.lastDailyOpen.set(userId, now);
+  }
+
+  /** Duell-Gewinne (RPC vom Raum): ins Inventar; was über die Obergrenze geht, wird verkauft */
+  private saveKistenPrizes(items: { userId: string; data: string }[]): void {
+    const now = Date.now();
+    for (const it of items.slice(0, 200)) {
+      if (typeof it?.userId !== "string" || typeof it.data !== "string" || it.data.length > 2048) continue;
+      if (!this.sql.exec("SELECT 1 FROM users WHERE id = ?", it.userId).toArray().length) continue;
+      if (this.kistenItemCount(it.userId) < INVENTORY_MAX) {
+        this.insertGameItems("kisten", [it], false);
+        continue;
+      }
+      let data: unknown = null;
+      try {
+        data = JSON.parse(it.data);
+      } catch {
+        continue;
+      }
+      if (!isSavedDrop(data)) continue;
+      const w = this.kistenWallet(it.userId, now);
+      this.kistenWalletWrite(it.userId, w.day, w.dailyLeft, w.bank + sellValue(data));
+    }
+  }
+
+  /** POST /api/me/kisten/open {case} → { drop, itemId, ...DailyInfo } – jedes Item kommt ins Inventar */
+  private kistenOpen(me: UserInfo, body: Record<string, unknown>): Response {
+    const c = typeof body.case === "string" ? caseById(body.case) : undefined;
+    if (!c) throw new HttpError(400, "Unbekannte Kiste");
+    const now = Date.now();
+    const w = this.kistenWallet(me.id, now);
+    const after = spend(w.dailyLeft, w.bank, c.price);
+    if (!after) throw new HttpError(400, "Nicht genug Münzen – verkauf was oder komm morgen wieder!");
+    if (this.kistenItemCount(me.id) >= INVENTORY_MAX) {
+      throw new HttpError(400, `Inventar voll (${INVENTORY_MAX}) – verkauf oder verwerte erst ein paar Items`);
+    }
+    this.kistenThrottle(me.id, now);
+
+    const rnd = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
+    const drop = rollDrop(c.id, rnd, Math.floor(rnd() * 1e9), now);
+    let itemId = 0;
+    this.ctx.storage.transactionSync(() => {
+      this.kistenWalletWrite(me.id, w.day, after.dailyLeft, after.bank);
+      itemId = this.kistenInsert(me.id, drop);
+    });
+    return json({ drop, itemId, ...this.kistenInfo(me.id, now) });
+  }
+
+  /** POST /api/me/kisten/sell {ids} → { sold, amount, ...DailyInfo } – Schnellverkauf aufs Sparkonto */
+  private kistenSell(me: UserInfo, body: Record<string, unknown>): Response {
+    const items = this.kistenOwnItems(me.id, body.ids, INVENTORY_MAX);
+    const amount = items.reduce((s, it) => s + sellValue(it.data), 0);
+    const now = Date.now();
+    this.ctx.storage.transactionSync(() => {
+      const w = this.kistenWallet(me.id, now);
+      this.kistenDeleteItems(me.id, items.map((i) => i.id));
+      this.kistenWalletWrite(me.id, w.day, w.dailyLeft, w.bank + amount);
+    });
+    return json({ sold: items.length, amount, ...this.kistenInfo(me.id, now) });
+  }
+
+  /** POST /api/me/kisten/wheel {ids} → { roll, stake, rarity, drop, itemId, ...DailyInfo } – Glücksrad */
+  private kistenWheel(me: UserInfo, body: Record<string, unknown>): Response {
+    const items = this.kistenOwnItems(me.id, body.ids, WHEEL_MAX_ITEMS);
+    if (items.length < WHEEL_MIN_ITEMS) throw new HttpError(400, `Mindestens ${WHEEL_MIN_ITEMS} Items einwerfen`);
+    const now = Date.now();
+    const stake = items.reduce((s, it) => s + savedValue(it.data), 0);
+    if (stake < WHEEL_MIN_STAKE) throw new HttpError(400, "Zu wenig Wert – wirf mehr Items ein");
+    const rnd = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
+    const roll = rnd();
+    const rarity = wheelOutcome(stake, roll);
+    const drop = rollOfRarity(rarity > 0 ? WHEEL_PRIZE_CASE : WHEEL_CONSOLATION_CASE, rarity, rnd, Math.floor(rnd() * 1e9), now);
+    let itemId = 0;
+    this.ctx.storage.transactionSync(() => {
+      this.kistenDeleteItems(me.id, items.map((i) => i.id));
+      itemId = this.kistenInsert(me.id, drop);
+    });
+    return json({ roll, stake, rarity, drop, itemId, ...this.kistenInfo(me.id, now) });
+  }
+
+  // ================================================================ Spielt gerade (RPC vom GameRoom)
+
+  /**
+   * Ein Raum meldet, welche Konten gerade darin verbunden sind (leer = niemand / Raum weg).
+   * Kontakte der Betroffenen bekommen ihren HubState neu („Spielt gerade …“).
+   */
+  async roomPresence(code: string, gameId: string, joinable: boolean, userIds: string[]): Promise<void> {
+    if (!isValidCode(code) || !Array.isArray(userIds)) return;
+    const game = getGame(gameId);
+    const ids = game ? userIds.filter((u) => typeof u === "string").slice(0, 50) : [];
+    const before = new Map<string, number>();
+    for (const r of this.sql.exec("SELECT user_id, joinable FROM playing WHERE code = ?", code)) {
+      before.set(String(r.user_id), Number(r.joinable));
+    }
+    const now = Date.now();
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec("DELETE FROM playing WHERE code = ?", code);
+      for (const id of ids) {
+        this.sql.exec(
+          "INSERT OR REPLACE INTO playing (user_id, code, game_id, joinable, updated_at) VALUES (?, ?, ?, ?, ?)",
+          id,
+          code,
+          gameId,
+          joinable ? 1 : 0,
+          now,
+        );
+      }
+    });
+    const changed = new Set<string>();
+    for (const id of ids) if (before.get(id) !== (joinable ? 1 : 0)) changed.add(id);
+    for (const id of before.keys()) if (!ids.includes(id)) changed.add(id);
+    const affected: string[] = [];
+    for (const id of changed) affected.push(...this.contactsOf(id));
+    this.notify(affected);
+  }
+
+  /** Antwort des Hosts auf eine Beitrittsanfrage an den Anfragenden weitergeben */
+  async joinAnswer(userId: string, accepted: boolean, text: string, path: string | null): Promise<void> {
+    if (typeof userId !== "string") return;
+    this.push(userId, { type: "joinAnswer", accepted: !!accepted, text: String(text).slice(0, 120), path: accepted ? path : null });
+  }
+
+  /** „Mitspielen?“ – Anfrage an den Raum, in dem ein Freund gerade ist. Der Host entscheidet. */
+  private async joinRequest(me: UserInfo, body: Record<string, unknown>): Promise<Response> {
+    const target = String(body.userId ?? "");
+    if (!this.contactsOf(me.id).includes(target)) throw new HttpError(403, "Nur Freunde und Gruppenmitglieder");
+    const row = this.activityRow(target);
+    if (!row) throw new HttpError(404, "Spielt gerade nicht");
+    if (!Number(row.joinable)) throw new HttpError(409, "Das Spiel läuft schon – warte, bis die Runde vorbei ist");
+    const error = await roomStub(this.env, String(row.code)).joinRequest({
+      userId: me.id,
+      name: me.displayName,
+      avatar: me.avatar,
+    });
+    if (error) throw new HttpError(409, error);
+    return json({ ok: true });
+  }
+
+  /** Aktueller Raum eines Kontos (nur wenn online und frisch gemeldet) */
+  private activityRow(userId: string): Record<string, SqlStorageValue> | null {
+    if (!this.isOnline(userId)) return null;
+    const row = this.sql.exec("SELECT * FROM playing WHERE user_id = ?", userId).toArray()[0];
+    return row && Number(row.updated_at) > Date.now() - PLAYING_TTL_MS ? row : null;
+  }
+
+  private activityOf(userId: string): Activity | null {
+    const row = this.activityRow(userId);
+    const game = row && getGame(String(row.game_id));
+    if (!row || !game) return null;
+    return { gameId: game.meta.id, gameName: game.meta.name, gameIcon: game.meta.icon, joinable: !!Number(row.joinable) };
+  }
+
+  // ================================================================ Siege (RPC vom GameRoom)
+
+  /** Konto zum Login-Cookie (für den Raum: wem gehört dieser Platz?) – null = Gast */
+  async accountForSession(token: string): Promise<string | null> {
+    if (typeof token !== "string" || token.length !== 64) return null;
+    const row = this.sql
+      .exec("SELECT user_id, expires_at FROM sessions WHERE token_hash = ?", await sha256(token))
+      .toArray()[0];
+    return row && Number(row.expires_at) > Date.now() ? String(row.user_id) : null;
+  }
+
+  /**
+   * Ergebnis einer beendeten Partie eintragen: jedes beteiligte Konto +1 Partie,
+   * Gewinner +1 Sieg. Partien aus einer Gruppe zählen zusätzlich für deren Rangliste.
+   */
+  async recordResult(gameId: string, groupId: string | null, entries: { userId: string; won: boolean }[]): Promise<void> {
+    if (!getGame(gameId) || !Array.isArray(entries)) return;
+    const group = groupId ? this.sql.exec("SELECT id FROM groups WHERE id = ?", groupId).toArray()[0] : undefined;
+    const touched: string[] = [];
+    this.ctx.storage.transactionSync(() => {
+      for (const e of entries.slice(0, 50)) {
+        if (typeof e?.userId !== "string" || !this.sql.exec("SELECT 1 FROM users WHERE id = ?", e.userId).toArray().length) {
+          continue;
+        }
+        const gid = group && this.isMember(String(group.id), e.userId) ? String(group.id) : "";
+        this.sql.exec(
+          `INSERT INTO game_stats (user_id, game_id, group_id, wins, played) VALUES (?, ?, ?, ?, 1)
+           ON CONFLICT(user_id, game_id, group_id) DO UPDATE SET wins = wins + excluded.wins, played = played + 1`,
+          e.userId,
+          gameId,
+          gid,
+          e.won ? 1 : 0,
+        );
+        touched.push(e.userId);
+      }
+    });
+    if (!touched.length) return;
+    // Profil der Spieler + Ranglisten aller ihrer Gruppen aktualisieren
+    this.notify([...touched, ...touched.flatMap((id) => this.contactsOf(id))]);
+  }
+
   // ================================================================ HTTP
 
   async fetch(request: Request): Promise<Response> {
@@ -253,29 +667,43 @@ export class Directory extends DurableObject<Env> {
       if (method === "GET" && path === "/api/kiste") return this.kisteList();
       const memeGet = path.match(/^\/api\/kiste\/meme\/([A-Za-z0-9]+)$/);
       if (method === "GET" && memeGet) return this.kisteMeme(memeGet[1]);
+      if (method === "POST" && path === "/api/auth/reset/start") return await this.resetStart(request);
+      if (method === "POST" && path === "/api/auth/reset/status") return await this.resetStatus(request);
+      if (method === "POST" && path === "/api/auth/reset/cancel") return await this.resetCancel(request);
 
       const me = await this.requireUser(request);
       const body = method === "POST" ? await readBody(request) : {};
 
       if (method === "POST" && path === "/api/me") return this.updateMe(me, body);
+      if (method === "GET" && path === "/api/me/kisten") return json(this.kistenInfo(me.id));
+      if (method === "POST" && path === "/api/me/kisten/open") return this.kistenOpen(me, body);
+      if (method === "POST" && path === "/api/me/kisten/sell") return this.kistenSell(me, body);
+      if (method === "POST" && path === "/api/me/kisten/wheel") return this.kistenWheel(me, body);
+      if (method === "GET" && path === "/api/me/items") return this.gameItems(me, url.searchParams.get("game"));
+      if (method === "POST" && path === "/api/me/items/delete") return this.gameItemDelete(me, body);
       if (method === "POST" && path === "/api/me/delete") return await this.deleteAccount(me, body);
+      if (method === "POST" && path === "/api/me/reset-cancel") return this.resetOwnerCancel(me);
+      if (method === "POST" && path === "/api/friends/reset/confirm") return this.resetConfirm(me, body);
+      if (method === "POST" && path === "/api/friends/reset/decline") return this.resetDecline(me, body);
       if (method === "POST" && path === "/api/friends/request") return this.friendRequest(me, body);
       if (method === "POST" && path === "/api/friends/accept") return this.friendAccept(me, body);
       if (method === "POST" && path === "/api/friends/decline") return this.friendDecline(me, body);
       if (method === "POST" && path === "/api/friends/remove") return this.friendRemove(me, body);
+      if (method === "POST" && path === "/api/friends/join") return await this.joinRequest(me, body);
       if (method === "POST" && path === "/api/invite") return await this.invite(me, body);
       if (method === "POST" && path === "/api/groups") return this.groupCreate(me, body);
       if (method === "POST" && path === "/api/kiste/meme") return this.kisteAddMeme(me, body);
       if (method === "POST" && path === "/api/kiste/card") return this.kisteAddCard(me, body);
       if (method === "POST" && path === "/api/kiste/delete") return this.kisteDelete(body);
 
-      const g = path.match(/^\/api\/groups\/([A-Za-z0-9]+)\/(add|remove|rename|play)$/);
+      const g = path.match(/^\/api\/groups\/([A-Za-z0-9]+)\/(add|remove|rename|play|delete)$/);
       if (g && method === "POST") {
         const [, groupId, action] = g;
         if (action === "add") return this.groupAdd(me, groupId, body);
         if (action === "remove") return this.groupRemove(me, groupId, body);
         if (action === "rename") return this.groupRename(me, groupId, body);
         if (action === "play") return await this.groupPlay(me, groupId, body);
+        if (action === "delete") return this.groupDelete(me, groupId, body);
       }
       return json({ error: "Nicht gefunden" }, 404);
     } catch (e) {
@@ -333,7 +761,7 @@ export class Directory extends DurableObject<Env> {
     return this.startSession(toUser(row), 200);
   }
 
-  private async startSession(user: UserInfo, status: number): Promise<Response> {
+  private async startSession(user: UserInfo, status: number, extra: Record<string, unknown> = {}): Promise<Response> {
     const token = randomHex(32);
     this.sql.exec(
       "INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)",
@@ -341,7 +769,7 @@ export class Directory extends DurableObject<Env> {
       user.id,
       Date.now() + SESSION_TTL_MS,
     );
-    const res = json({ user, state: this.stateFor(user.id) }, status);
+    const res = json({ ...extra, user, state: this.stateFor(user.id) }, status);
     res.headers.append("set-cookie", sessionCookie(token, SESSION_TTL_MS));
     return res;
   }
@@ -378,6 +806,11 @@ export class Directory extends DurableObject<Env> {
       this.sql.exec("DELETE FROM friends WHERE user_id = ? OR friend_id = ?", me.id, me.id);
       this.sql.exec("DELETE FROM friend_requests WHERE from_id = ? OR to_id = ?", me.id, me.id);
       this.sql.exec("DELETE FROM sessions WHERE user_id = ?", me.id);
+      this.sql.exec("DELETE FROM game_stats WHERE user_id = ?", me.id);
+      this.sql.exec("DELETE FROM game_items WHERE user_id = ?", me.id);
+      this.sql.exec("DELETE FROM daily_wallets WHERE user_id = ?", me.id);
+      this.sql.exec("DELETE FROM password_resets WHERE user_id = ?", me.id);
+      this.sql.exec("DELETE FROM playing WHERE user_id = ?", me.id);
       this.sql.exec("DELETE FROM users WHERE id = ?", me.id);
       // Beiträge zur Meme-Kiste bleiben (gehören der Runde), aber ohne Bezug zur Person
       this.sql.exec("UPDATE kiste_memes SET by_id = NULL, by_name = 'Gelöschtes Konto' WHERE by_id = ?", me.id);
@@ -435,6 +868,36 @@ export class Directory extends DurableObject<Env> {
       this.sql.exec("UPDATE users SET avatar = ? WHERE id = ?", body.avatar, me.id);
     }
     this.notify([me.id, ...this.contactsOf(me.id)]);
+    return json({ ok: true });
+  }
+
+  /** GET /api/me/items?game=<id> – gespeicherte Spiel-Gegenstände (neueste zuerst) */
+  private gameItems(me: UserInfo, gameId: string | null): Response {
+    if (!gameId || !getGame(gameId)) throw new HttpError(400, "Unbekanntes Spiel");
+    const items = this.sql
+      .exec(
+        "SELECT id, data, created_at FROM game_items WHERE user_id = ? AND game_id = ? ORDER BY id DESC",
+        me.id,
+        gameId,
+      )
+      .toArray()
+      .map((r) => {
+        let data: unknown = null;
+        try {
+          data = JSON.parse(String(r.data));
+        } catch {
+          /* kaputt → null */
+        }
+        return { id: Number(r.id), data, createdAt: Number(r.created_at) };
+      });
+    return json({ items });
+  }
+
+  /** POST /api/me/items/delete {id} – einen eigenen Gegenstand entfernen */
+  private gameItemDelete(me: UserInfo, body: Record<string, unknown>): Response {
+    const id = body.id;
+    if (typeof id !== "number" || !Number.isInteger(id)) throw new HttpError(400, "Ungültige ID");
+    this.sql.exec("DELETE FROM game_items WHERE id = ? AND user_id = ?", id, me.id);
     return json({ ok: true });
   }
 
@@ -551,6 +1014,161 @@ export class Directory extends DurableObject<Env> {
     else if (body.what === "card") this.sql.exec("DELETE FROM kiste_cards WHERE id = ?", body.id);
     else throw new HttpError(400, "Was soll gelöscht werden?");
     return json({ ok: true });
+  }
+
+  // ================================================================ Passwort vergessen
+  //
+  // Ablauf: Wer sein Passwort vergessen hat, gibt Benutzername + NEUES Passwort ein und
+  // bekommt einen 6-stelligen Code angezeigt. Ein Freund sieht die Anfrage (Hub + Popup)
+  // und tippt den Code ein, den er vom Betroffenen selbst gesagt bekommt. Erst dann gilt
+  // das neue Passwort; alle alten Sitzungen werden beendet. Der wartende Browser fragt mit
+  // einem geheimen Schlüssel nach (`status`) und wird danach direkt angemeldet.
+
+  private async resetStart(request: Request): Promise<Response> {
+    const body = await readBody(request);
+    const username = normalizeUsername(body.username);
+    const pwErr = passwordError(body.password);
+    if (pwErr) throw new HttpError(400, pwErr);
+    const now = Date.now();
+    const starts = this.resetStarts.get(username);
+    const s = starts && starts.until > now ? starts : { count: 0, until: now + RESET_START_WINDOW_MS };
+    if (s.count >= RESET_MAX_STARTS) throw new HttpError(429, "Zu viele Anfragen – bitte später nochmal");
+    this.resetStarts.set(username, { count: s.count + 1, until: s.until });
+
+    const row = this.findUserByName(username);
+    if (!row) throw new HttpError(404, "Diesen Benutzernamen gibt es nicht");
+    const friendIds = this.friendIds(row.id);
+    if (!friendIds.length) {
+      throw new HttpError(409, "Dein Konto hat noch keine Freunde, die das bestätigen könnten");
+    }
+
+    const id = randomId(16);
+    const secret = randomHex(32);
+    const code = randomDigits(RESET_CODE_LENGTH);
+    const expiresAt = now + RESET_TTL_MS;
+    const pwHash = await hashPassword(body.password as string);
+    this.sql.exec("DELETE FROM password_resets WHERE expires_at < ?", now);
+    this.sql.exec(
+      `INSERT OR REPLACE INTO password_resets (user_id, id, code, secret_hash, pw_hash, expires_at, attempts, confirmed_by)
+       VALUES (?, ?, ?, ?, ?, ?, 0, NULL)`,
+      row.id,
+      id,
+      code,
+      await sha256(secret),
+      pwHash,
+      expiresAt,
+    );
+    const user = toUser(row);
+    for (const f of friendIds) this.push(f, { type: "resetRequest", from: user });
+    this.push(row.id, { type: "resetWarning" }); // falls das Konto noch irgendwo angemeldet ist
+    this.notify([row.id, ...friendIds]);
+    return json({ id, secret, code, expiresAt }, 201);
+  }
+
+  /** Anfrage des wartenden Browsers (id + geheimer Schlüssel) holen – oder null */
+  private async resetBySecret(body: Record<string, unknown>) {
+    const id = typeof body.id === "string" ? body.id : "";
+    const secret = typeof body.secret === "string" ? body.secret : "";
+    if (!id || secret.length !== 64) return null;
+    const row = this.sql.exec("SELECT * FROM password_resets WHERE id = ?", id).toArray()[0];
+    if (!row || row.secret_hash !== (await sha256(secret))) return null;
+    return row;
+  }
+
+  private async resetStatus(request: Request): Promise<Response> {
+    const row = await this.resetBySecret(await readBody(request));
+    if (!row) return json({ status: "gone" });
+    const userId = String(row.user_id);
+    if (row.confirmed_by) {
+      this.sql.exec("DELETE FROM password_resets WHERE user_id = ?", userId);
+      const user = this.sql.exec("SELECT * FROM users WHERE id = ?", userId).toArray()[0] as UserRow | undefined;
+      if (!user) return json({ status: "gone" });
+      return this.startSession(toUser(user), 200, { status: "done" });
+    }
+    if (Number(row.expires_at) < Date.now()) {
+      this.sql.exec("DELETE FROM password_resets WHERE user_id = ?", userId);
+      this.notify([userId, ...this.friendIds(userId)]);
+      return json({ status: "gone" });
+    }
+    return json({ status: "pending", expiresAt: Number(row.expires_at) });
+  }
+
+  private async resetCancel(request: Request): Promise<Response> {
+    const row = await this.resetBySecret(await readBody(request));
+    if (row) this.dropReset(String(row.user_id));
+    return json({ ok: true });
+  }
+
+  /** „Das war ich nicht“ – der angemeldete Kontoinhaber bricht eine Anfrage ab */
+  private resetOwnerCancel(me: UserInfo): Response {
+    this.dropReset(me.id);
+    return json({ ok: true });
+  }
+
+  /** Freund tippt den Code ein, den er vom Betroffenen bekommen hat */
+  private resetConfirm(me: UserInfo, body: Record<string, unknown>): Response {
+    const target = String(body.userId ?? "");
+    const row = this.openReset(target);
+    if (!row || target === me.id || !this.areFriends(me.id, target)) {
+      throw new HttpError(404, "Anfrage nicht gefunden oder abgelaufen");
+    }
+    const code = typeof body.code === "string" ? body.code.replace(/\D/g, "") : "";
+    if (code !== String(row.code)) {
+      const attempts = Number(row.attempts) + 1;
+      if (attempts >= RESET_MAX_ATTEMPTS) {
+        this.dropReset(target);
+        throw new HttpError(400, "Code falsch – die Anfrage wurde abgebrochen");
+      }
+      this.sql.exec("UPDATE password_resets SET attempts = ? WHERE user_id = ?", attempts, target);
+      throw new HttpError(400, `Code falsch – noch ${RESET_MAX_ATTEMPTS - attempts} Versuche`);
+    }
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec("UPDATE users SET pw_hash = ? WHERE id = ?", String(row.pw_hash), target);
+      this.sql.exec("DELETE FROM sessions WHERE user_id = ?", target);
+      // Bleibt kurz liegen, bis der wartende Browser sich die Anmeldung abholt
+      this.sql.exec(
+        "UPDATE password_resets SET confirmed_by = ?, expires_at = ? WHERE user_id = ?",
+        me.id,
+        Date.now() + RESET_TTL_MS,
+        target,
+      );
+    });
+    const user = this.sql.exec("SELECT username FROM users WHERE id = ?", target).toArray()[0];
+    if (user) this.failedLogins.delete(String(user.username));
+    // Alte Sitzungen sind ungültig → offene Hubs dieses Kontos schließen (verbinden als Gast neu)
+    for (const ws of this.ctx.getWebSockets(target)) closeQuietly(ws, 1000, "Passwort geändert");
+    this.notify(this.friendIds(target));
+    return json({ ok: true });
+  }
+
+  /** Freund lehnt ab („Das war nicht …“) → Anfrage verfällt für alle */
+  private resetDecline(me: UserInfo, body: Record<string, unknown>): Response {
+    const target = String(body.userId ?? "");
+    if (this.openReset(target) && this.areFriends(me.id, target)) this.dropReset(target);
+    return json({ ok: true });
+  }
+
+  /** Offene (unbestätigte, nicht abgelaufene) Anfrage eines Kontos */
+  private openReset(userId: string): Record<string, SqlStorageValue> | undefined {
+    return this.sql
+      .exec(
+        "SELECT * FROM password_resets WHERE user_id = ? AND confirmed_by IS NULL AND expires_at > ?",
+        userId,
+        Date.now(),
+      )
+      .toArray()[0];
+  }
+
+  private dropReset(userId: string): void {
+    this.sql.exec("DELETE FROM password_resets WHERE user_id = ?", userId);
+    this.notify([userId, ...this.friendIds(userId)]);
+  }
+
+  private friendIds(userId: string): string[] {
+    return this.sql
+      .exec("SELECT friend_id FROM friends WHERE user_id = ?", userId)
+      .toArray()
+      .map((r) => String(r.friend_id));
   }
 
   // ================================================================ Freunde
@@ -696,6 +1314,33 @@ export class Directory extends DurableObject<Env> {
       this.sql.exec("UPDATE groups SET owner_id = ? WHERE id = ?", rest[0], groupId); // Ältestes Mitglied übernimmt
     }
     this.notify(before);
+    return json({ ok: true });
+  }
+
+  /** Gruppe ganz löschen (nur der Ersteller; Bestätigungswort wie beim Konto). Mitglieder bekommen die neue Liste. */
+  private groupDelete(me: UserInfo, groupId: string, body: Record<string, unknown>): Response {
+    const group = this.requireMember(groupId, me.id);
+    if (group.owner_id !== me.id) throw new HttpError(403, "Nur der Ersteller kann die Gruppe löschen");
+    if (String(body.confirm ?? "").trim().toUpperCase() !== DELETE_CONFIRM_WORD) {
+      throw new HttpError(400, `Bitte „${DELETE_CONFIRM_WORD}“ eintippen`);
+    }
+    const members = this.memberIds(groupId);
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec("DELETE FROM group_members WHERE group_id = ?", groupId);
+      // Siege aus der Gruppe bleiben im Profil: in „ohne Gruppe“ ('') übernehmen, dann Gruppenzeilen löschen
+      this.sql.exec(
+        `INSERT INTO game_stats (user_id, game_id, group_id, wins, played)
+           SELECT user_id, game_id, '', wins, played FROM game_stats WHERE group_id = ? AND true
+         ON CONFLICT(user_id, game_id, group_id) DO UPDATE SET wins = wins + excluded.wins, played = played + excluded.played`,
+        groupId,
+      );
+      this.sql.exec("DELETE FROM game_stats WHERE group_id = ?", groupId);
+      this.sql.exec("DELETE FROM groups WHERE id = ?", groupId);
+    });
+    for (const id of members) {
+      if (id !== me.id) this.push(id, { type: "groupDeleted", groupName: group.name, by: me.displayName });
+    }
+    this.notify(members);
     return json({ ok: true });
   }
 
@@ -869,10 +1514,12 @@ export class Directory extends DurableObject<Env> {
   }
 
   private stateFor(userId: string): HubState {
+    const now = Date.now();
     const meRow = this.sql.exec("SELECT * FROM users WHERE id = ?", userId).toArray()[0] as UserRow;
     const contact = (r: Record<string, SqlStorageValue>): Contact => ({
       ...toUser(r as UserRow),
       online: this.isOnline(String(r.id)),
+      playing: this.activityOf(String(r.id)),
     });
     const users = (q: string, ...args: SqlStorageValue[]) =>
       this.sql.exec(q, ...args).toArray().map((r) => toUser(r as UserRow));
@@ -900,6 +1547,7 @@ export class Directory extends DurableObject<Env> {
       name: g.name,
       ownerId: g.owner_id,
       currentGame: g.current_game ? (JSON.parse(g.current_game) as GroupGame) : null,
+      ranking: this.ranking(g.id),
       members: this.sql
         .exec(
           `SELECT u.* FROM group_members m JOIN users u ON u.id = m.user_id
@@ -922,6 +1570,71 @@ export class Directory extends DurableObject<Env> {
         userId,
       ),
       groups,
+      resetRequests: this.sql
+        .exec(
+          `SELECT u.*, r.expires_at FROM friends f
+             JOIN password_resets r ON r.user_id = f.friend_id
+             JOIN users u ON u.id = r.user_id
+            WHERE f.user_id = ? AND r.confirmed_by IS NULL AND r.expires_at > ?
+            ORDER BY r.expires_at`,
+          userId,
+          now,
+        )
+        .toArray()
+        .map((r): ResetRequest => ({ user: toUser(r as UserRow), expiresAt: Number(r.expires_at) })),
+      myReset: Number(this.openReset(userId)?.expires_at ?? 0) || null,
+      stats: this.statsFor(userId),
+    };
+  }
+
+  /** Siege/Partien aller Mitglieder einer Gruppe – in der Gruppe und insgesamt */
+  private ranking(groupId: string): RankEntry[] {
+    return this.sql
+      .exec(
+        `SELECT m.user_id,
+                COALESCE(SUM(CASE WHEN s.group_id = ? THEN s.wins END), 0) AS gw,
+                COALESCE(SUM(CASE WHEN s.group_id = ? THEN s.played END), 0) AS gp,
+                COALESCE(SUM(s.wins), 0) AS tw,
+                COALESCE(SUM(s.played), 0) AS tp
+           FROM group_members m LEFT JOIN game_stats s ON s.user_id = m.user_id
+          WHERE m.group_id = ?
+          GROUP BY m.user_id`,
+        groupId,
+        groupId,
+        groupId,
+      )
+      .toArray()
+      .map((r) => ({
+        userId: String(r.user_id),
+        groupWins: Number(r.gw),
+        groupPlayed: Number(r.gp),
+        totalWins: Number(r.tw),
+        totalPlayed: Number(r.tp),
+      }));
+  }
+
+  /** Eigene Siege fürs Profil (alle Spiele, mit und ohne Gruppe) */
+  private statsFor(userId: string): HubState["stats"] {
+    const byGame: GameStat[] = [];
+    for (const r of this.sql.exec(
+      "SELECT game_id, SUM(wins) AS w, SUM(played) AS p FROM game_stats WHERE user_id = ? GROUP BY game_id",
+      userId,
+    )) {
+      const game = getGame(String(r.game_id));
+      if (!game) continue;
+      byGame.push({
+        gameId: game.meta.id,
+        gameName: game.meta.name,
+        gameIcon: game.meta.icon,
+        wins: Number(r.w),
+        played: Number(r.p),
+      });
+    }
+    byGame.sort((a, b) => b.wins - a.wins || b.played - a.played || a.gameName.localeCompare(b.gameName));
+    return {
+      wins: byGame.reduce((n, g) => n + g.wins, 0),
+      played: byGame.reduce((n, g) => n + g.played, 0),
+      byGame,
     };
   }
 
@@ -1013,6 +1726,17 @@ const ID_ALPHABET = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 function randomId(length: number): string {
   const bytes = crypto.getRandomValues(new Uint8Array(length));
   return Array.from(bytes, (b) => ID_ALPHABET[b % ID_ALPHABET.length]).join("");
+}
+
+/** Zufällige Ziffernfolge (z. B. Bestätigungscode), ohne Modulo-Verzerrung */
+function randomDigits(length: number): string {
+  let out = "";
+  while (out.length < length) {
+    for (const b of crypto.getRandomValues(new Uint8Array(length))) {
+      if (b < 250 && out.length < length) out += String(b % 10);
+    }
+  }
+  return out;
 }
 
 function randomHex(bytes: number): string {

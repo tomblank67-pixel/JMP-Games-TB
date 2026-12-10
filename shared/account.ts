@@ -62,6 +62,17 @@ export function avatarName(avatar: AvatarId): string {
 
 export interface Contact extends UserInfo {
   online: boolean;
+  /** Welches Spiel die Person gerade spielt (nur wenn online) – ohne Raumcode */
+  playing: Activity | null;
+}
+
+/** „Spielt gerade …“ – mitspielen geht nur per Anfrage, die der Host annimmt */
+export interface Activity {
+  gameId: string;
+  gameName: string;
+  gameIcon: string;
+  /** Raum wartet noch auf Spieler und ist nicht voll → „Mitspielen?“ möglich */
+  joinable: boolean;
 }
 
 export interface GroupGame {
@@ -80,6 +91,55 @@ export interface GroupInfo {
   members: Contact[];
   /** Zuletzt in dieser Gruppe gestartetes Spiel (zum Nachjoinen) */
   currentGame: GroupGame | null;
+  /** Rangliste: ein Eintrag pro Mitglied (Reihenfolge egal – sortiert wird im Browser) */
+  ranking: RankEntry[];
+}
+
+// ------------------------------------------------------------ Siege & Ranglisten
+
+/** Siege/Partien eines Mitglieds – in dieser Gruppe und insgesamt (alle Spiele) */
+export interface RankEntry {
+  userId: string;
+  groupWins: number;
+  groupPlayed: number;
+  totalWins: number;
+  totalPlayed: number;
+}
+
+export interface GameStat {
+  gameId: string;
+  gameName: string;
+  gameIcon: string;
+  wins: number;
+  played: number;
+}
+
+/** Eigene Statistik fürs Profil */
+export interface MyStats {
+  wins: number;
+  played: number;
+  /** pro Spiel, meiste Siege zuerst */
+  byGame: GameStat[];
+}
+
+/**
+ * Wann zählt eine Partie für Siege/Ranglisten? Nur mit mindestens so vielen echten
+ * Mitspielern (Plätzen im Raum) – Partien allein gegen Bots zählen nicht.
+ */
+export const STATS_MIN_PLAYERS = 2;
+
+// ------------------------------------------------------------ Passwort vergessen (Freund bestätigt)
+
+/** Wie lange eine Anfrage „Passwort vergessen“ offen bleibt */
+export const RESET_TTL_MS = 30 * 60 * 1000;
+/** So viele falsche Codes, dann verfällt die Anfrage */
+export const RESET_MAX_ATTEMPTS = 5;
+export const RESET_CODE_LENGTH = 6;
+
+/** Ein Freund hat sein Passwort vergessen und bittet mich, es zu bestätigen */
+export interface ResetRequest {
+  user: UserInfo;
+  expiresAt: number;
 }
 
 /**
@@ -94,6 +154,11 @@ export interface HubState {
   /** Meine offenen Anfragen */
   outgoing: UserInfo[];
   groups: GroupInfo[];
+  /** Freunde, die ihr Passwort vergessen haben und auf meine Bestätigung warten */
+  resetRequests: ResetRequest[];
+  /** Für MEIN Konto läuft gerade eine Anfrage „Passwort vergessen“ (Ablaufzeit) */
+  myReset: number | null;
+  stats: MyStats;
 }
 
 /** Server → Browser über /ws/hub */
@@ -104,6 +169,14 @@ export type HubMessage =
   /** Hub ohne Login (Gast) – nur Online-Zahl, keine Konto-Daten */
   | { type: "guest" }
   | { type: "invite"; from: UserInfo; gameName: string; gameIcon: string; path: string }
+  /** Der Ersteller hat eine Gruppe gelöscht, in der ich war */
+  | { type: "groupDeleted"; groupName: string; by: string }
+  /** Antwort des Hosts auf meine Beitrittsanfrage (angenommen → path = Raum) */
+  | { type: "joinAnswer"; accepted: boolean; text: string; path: string | null }
+  /** Ein Freund braucht meine Bestätigung für ein neues Passwort → Popup */
+  | { type: "resetRequest"; from: UserInfo }
+  /** Jemand hat für MEIN Konto ein neues Passwort angefordert → Warnung mit „Abbrechen“ */
+  | { type: "resetWarning" }
   | {
       type: "groupGame";
       groupId: string;

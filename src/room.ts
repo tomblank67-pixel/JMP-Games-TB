@@ -23,7 +23,7 @@ import {
   type ServerMessage,
 } from "../shared/protocol";
 import { DIRECTORY_NAME } from "./directory";
-import { isAvatar } from "../shared/account";
+import { STATS_MIN_PLAYERS, isAvatar } from "../shared/account";
 import type { Env } from "./env";
 
 interface StoredPlayer extends Player {
@@ -31,6 +31,8 @@ interface StoredPlayer extends Player {
   token: string;
   /** Profilbild für den Wartebereich (null/fehlt = Gast). Vom Browser gemeldet, nur Deko. */
   avatar?: string | null;
+  /** Konto hinter diesem Platz (aus dem Login-Cookie) – für Siege und Spiel-Sammlungen, nie an Browser senden */
+  userId?: string | null;
 }
 
 interface RoomState {
@@ -53,7 +55,20 @@ interface RoomState {
   version: number;
   /** Übertrag aus der letzten Partie (GameDefinition.carryOver), z. B. ein Foto */
   carry?: unknown;
+  /** Offene Beitrittsanfragen („Spielt gerade … → Mitspielen?“) – der Host entscheidet */
+  joinRequests?: StoredJoinRequest[];
+  /** Konten, deren Anfrage der Host abgelehnt hat (keine neue Anfrage in diesem Raum) */
+  declined?: string[];
 }
+
+interface StoredJoinRequest {
+  id: string;
+  userId: string;
+  name: string;
+  avatar: string | null;
+}
+
+const JOIN_REQUESTS_MAX = 10;
 
 /** Was an jedem WebSocket hängt (übersteht Hibernation). */
 interface SocketAttachment {
@@ -143,6 +158,31 @@ export class GameRoom extends DurableObject<Env> {
     return { type: m[1], body };
   }
 
+  /**
+   * Beitrittsanfrage eines Freundes (über Directory, „Spielt gerade … → Mitspielen?“).
+   * Rückgabe: Fehlertext oder null. Der Host sieht die Anfrage im Wartebereich.
+   */
+  async joinRequest(req: { userId: string; name: string; avatar: string | null }): Promise<string | null> {
+    const room = this.room;
+    const game = room && getGame(room.gameId);
+    if (!room || !game) return "Raum nicht gefunden";
+    if (room.phase !== "lobby") return "Das Spiel läuft schon";
+    if (room.players.length >= game.meta.maxPlayers) return "Der Raum ist voll";
+    if (room.players.some((p) => p.userId === req.userId)) return "Du bist schon im Raum";
+    if (room.declined?.includes(req.userId)) return "Der Host hat deine Anfrage abgelehnt";
+    const list = (room.joinRequests ?? []).filter((r) => r.userId !== req.userId);
+    if (list.length >= JOIN_REQUESTS_MAX) return "Gerade zu viele Anfragen – versuch es gleich nochmal";
+    list.push({
+      id: crypto.randomUUID().slice(0, 8),
+      userId: req.userId,
+      name: cleanName(req.name) || "Freund",
+      avatar: isAvatar(req.avatar) ? req.avatar : null,
+    });
+    room.joinRequests = list;
+    await this.touchAndBroadcast();
+    return null;
+  }
+
   // ---------------------------------------------------------------- WebSocket-Verbindung
 
   async fetch(request: Request): Promise<Response> {
@@ -154,6 +194,8 @@ export class GameRoom extends DurableObject<Env> {
     const name = cleanName(url.searchParams.get("name")) || "Gast";
     const rawAvatar = url.searchParams.get("avatar");
     const avatar = isAvatar(rawAvatar) ? rawAvatar : null;
+    // Angemeldet? Dann zählt ein Sieg auf diesem Platz für das Konto (Profil, Ranglisten)
+    const userId = await this.accountOf(request);
 
     const pair = new WebSocketPair();
     const [client, server] = [pair[0], pair[1]];
@@ -184,14 +226,18 @@ export class GameRoom extends DurableObject<Env> {
       }
       if (name && name !== player.name) player.name = name;
       player.avatar = avatar;
+      player.userId = userId;
       if (token === room.hostToken && room.phase === "lobby") room.hostId = player.id;
     } else {
       if (room.phase !== "lobby") return reject(CloseCode.ALREADY_STARTED, "Das Spiel läuft bereits");
       if (room.players.length >= game.meta.maxPlayers) return reject(CloseCode.ROOM_FULL, "Der Raum ist voll");
-      player = { id: `p${room.nextPlayerNum++}`, name, seat: room.players.length, token, avatar };
+      player = { id: `p${room.nextPlayerNum++}`, name, seat: room.players.length, token, avatar, userId };
       room.players.push(player);
       if (!room.hostId || token === room.hostToken) room.hostId = player.id;
     }
+
+    // Schon drin → eigene offene Beitrittsanfrage erledigt
+    if (userId && room.joinRequests?.length) room.joinRequests = room.joinRequests.filter((r) => r.userId !== userId);
 
     // Hibernation API: acceptWebSocket statt server.accept(). Tag = Spieler-ID.
     this.ctx.acceptWebSocket(server, [player.id]);
@@ -268,7 +314,9 @@ export class GameRoom extends DurableObject<Env> {
       await this.scheduleAlarm(Math.max(idleUntil, Date.now() + IDLE_TTL_MS / 6));
       return;
     }
+    this.lastCode = room.code;
     this.room = null;
+    this.reportPresence(null, null); // Freunde sehen niemanden mehr hier spielen
     await this.ctx.storage.deleteAll();
   }
 
@@ -321,9 +369,12 @@ export class GameRoom extends DurableObject<Env> {
         room.gameState = game.setup(this.context(room));
         room.result = null;
         room.phase = "playing";
+        // Offene Beitrittsanfragen erledigen sich – Bescheid geben
+        for (const r of room.joinRequests ?? []) this.answerJoin(room, r, false, "Das Spiel hat schon angefangen");
+        room.joinRequests = [];
         this.checkEnd(room, game);
         // Für „Beliebt“ mitzählen – im Hintergrund, Fehler egal
-        const dir = this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName(DIRECTORY_NAME));
+        const dir = this.directory();
         this.ctx.waitUntil(dir.recordPlay(game.meta.id).catch(() => {}));
         return null;
       }
@@ -346,23 +397,49 @@ export class GameRoom extends DurableObject<Env> {
       case "backToLobby": {
         if (!isHost) return "Nur der Host kann das";
         if (room.phase !== "finished") return "Das Spiel ist noch nicht vorbei";
-        room.phase = "lobby";
-        try {
-          room.carry = game.carryOver ? game.carryOver(room.gameState) : null;
-        } catch (e) {
-          console.error("carryOver", e);
-          room.carry = null;
-        }
-        room.gameState = null;
-        room.result = null;
-        room.matchPlayers = [];
+        this.toLobby(room, game);
+        return null;
+      }
+      case "endRound": {
+        if (!isHost) return "Nur der Host kann das";
+        if (room.phase !== "playing") return "Es läuft gerade keine Runde";
+        this.toLobby(room, game);
+        return null;
+      }
+      case "joinAnswer": {
+        if (!isHost) return "Nur der Host kann das";
+        if (room.phase !== "lobby") return "Nur im Wartebereich möglich";
+        const req = room.joinRequests?.find((r) => r.id === msg.id);
+        if (!req) return "Anfrage nicht mehr da";
+        if (msg.accept && room.players.length >= game.meta.maxPlayers) return "Der Raum ist voll";
+        room.joinRequests = room.joinRequests!.filter((r) => r !== req);
+        if (!msg.accept) room.declined = [...(room.declined ?? []), req.userId].slice(-50);
+        this.answerJoin(room, req, msg.accept === true, `${me.name} ${msg.accept ? "lässt dich mitspielen" : "hat abgelehnt"}`);
         return null;
       }
       case "kick": {
         if (!isHost) return "Nur der Host kann Spieler entfernen";
-        if (room.phase !== "lobby") return "Nur im Wartebereich möglich";
         if (msg.playerId === me.id) return "Du kannst dich nicht selbst entfernen";
-        this.removePlayer(room, msg.playerId, CloseCode.KICKED, "Vom Host entfernt");
+        const target = room.players.find((p) => p.id === msg.playerId);
+        if (!target) return "Spieler nicht gefunden";
+        const inMatch = room.phase === "playing" && room.matchPlayers.some((p) => p.id === target.id);
+        this.removePlayer(room, target.id, CloseCode.KICKED, "Vom Host entfernt");
+        if (!inMatch) return null;
+        if (msg.endRound === true) {
+          this.toLobby(room, game); // Runde neu, ohne den Entfernten
+        } else if (game.kickMove !== undefined) {
+          // Spiel läuft ohne ihn weiter (z. B. zählt als Aufgeben)
+          const ctx = this.context(room);
+          try {
+            if (game.validateMove(room.gameState, target.id, game.kickMove, ctx) === null) {
+              room.gameState = game.applyMove(room.gameState, target.id, game.kickMove, ctx);
+              this.checkEnd(room, game);
+            }
+          } catch (e) {
+            console.error("kickMove", e);
+          }
+        }
+        // sonst: Platz im Spiel bleibt leer (Zeitlimits/Bots des Spiels übernehmen)
         return null;
       }
       case "leave": {
@@ -378,6 +455,59 @@ export class GameRoom extends DurableObject<Env> {
         return "Unbekannte Nachricht";
     }
   }
+
+  /** Partie beenden und zurück in den Wartebereich (Übertrag für „Nochmal spielen“ merken). */
+  private toLobby(room: RoomState, game: AnyGame): void {
+    room.phase = "lobby";
+    try {
+      room.carry = game.carryOver && room.gameState != null ? game.carryOver(room.gameState) : null;
+    } catch (e) {
+      console.error("carryOver", e);
+      room.carry = null;
+    }
+    room.gameState = null;
+    room.result = null;
+    room.matchPlayers = [];
+  }
+
+  /** Antwort auf eine Beitrittsanfrage per Hub an den Anfragenden schicken (im Hintergrund). */
+  private answerJoin(room: RoomState, req: StoredJoinRequest, accepted: boolean, text: string): void {
+    const path = accepted ? `/spiel/${room.gameId}/${room.code}` : null;
+    this.ctx.waitUntil(this.directory().joinAnswer(req.userId, accepted, text, path).catch(() => {}));
+  }
+
+  private directory() {
+    return this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName(DIRECTORY_NAME));
+  }
+
+  /** Zuletzt ans Directory gemeldeter „Spielt gerade“-Stand (nur im Speicher; nach dem Aufwachen einmal neu). */
+  private presenceKey: string | null = null;
+
+  /** Welche angemeldeten Spieler gerade verbunden sind → Freunde sehen „Spielt gerade …“. */
+  private reportPresence(room: RoomState | null, game: AnyGame | null): void {
+    const online = new Set(
+      this.openSockets().map((ws) => (ws.deserializeAttachment() as SocketAttachment | null)?.playerId),
+    );
+    const users = room
+      ? [...new Set(room.players.filter((p) => p.userId && online.has(p.id)).map((p) => p.userId!))].sort()
+      : [];
+    const joinable = !!room && !!game && room.phase === "lobby" && room.players.length < game.meta.maxPlayers;
+    const key = `${joinable}|${users.join(",")}`;
+    if (key === this.presenceKey) return;
+    this.presenceKey = key;
+    const code = room?.code ?? this.lastCode;
+    if (!code) return;
+    this.ctx.waitUntil(
+      this.directory()
+        .roomPresence(code, room?.gameId ?? "", joinable, users)
+        .catch(() => {
+          this.presenceKey = null; // beim nächsten Mal erneut versuchen
+        }),
+    );
+  }
+
+  /** Raumcode merken, damit beim Löschen noch abgemeldet werden kann */
+  private lastCode: string | null = null;
 
   /** Relay-Nachricht an andere Teilnehmer der laufenden Partie weiterreichen. */
   private relay(room: RoomState, from: string, msg: { data: unknown; to?: string }, size: number): void {
@@ -401,6 +531,34 @@ export class GameRoom extends DurableObject<Env> {
     if (result) {
       room.result = result;
       room.phase = "finished";
+      this.recordResult(room, game, result);
+    }
+  }
+
+  /** Siege/Partien der angemeldeten Mitspieler ans Directory melden (im Hintergrund). */
+  private recordResult(room: RoomState, game: AnyGame, result: GameResult): void {
+    if (room.matchPlayers.length < STATS_MIN_PLAYERS) return; // allein gegen Bots zählt nicht
+    const winners = new Set(Array.isArray(result.winners) ? result.winners : []);
+    const byUser = new Map<string, boolean>(); // ein Konto auf zwei Plätzen zählt einmal
+    for (const mp of room.matchPlayers) {
+      const userId = room.players.find((p) => p.id === mp.id)?.userId;
+      if (userId) byUser.set(userId, (byUser.get(userId) ?? false) || winners.has(mp.id));
+    }
+    if (!byUser.size) return;
+    const entries = [...byUser].map(([userId, won]) => ({ userId, won }));
+    const dir = this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName(DIRECTORY_NAME));
+    this.ctx.waitUntil(dir.recordResult(game.meta.id, room.groupId ?? null, entries).catch(() => {}));
+  }
+
+  /** Konto-ID zum Login-Cookie `sid` (oder null, auch bei Fehlern) */
+  private async accountOf(request: Request): Promise<string | null> {
+    const m = /(?:^|;\s*)sid=([0-9a-f]{64})(?:;|$)/.exec(request.headers.get("Cookie") ?? "");
+    if (!m) return null;
+    try {
+      const dir = this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName(DIRECTORY_NAME));
+      return await dir.accountForSession(m[1]);
+    } catch {
+      return null;
     }
   }
 
@@ -415,6 +573,29 @@ export class GameRoom extends DurableObject<Env> {
         /* egal */
       }
     }
+  }
+
+  /** Einträge fürs Konto (GameDefinition.takeSaves) einsammeln und im Directory speichern. */
+  private flushSaves(room: RoomState): void {
+    const game = getGame(room.gameId);
+    if (!game?.takeSaves || room.gameState === null || room.gameState === undefined) return;
+    let saves: { playerId: string; data: unknown }[];
+    try {
+      saves = game.takeSaves(room.gameState);
+    } catch (e) {
+      console.error("takeSaves", e);
+      return;
+    }
+    const items: { userId: string; data: string }[] = [];
+    for (const s of saves) {
+      const userId = room.players.find((p) => p.id === s.playerId)?.userId;
+      if (!userId) continue; // Gast → nicht speichern
+      const data = JSON.stringify(s.data);
+      if (data && data.length <= 2048) items.push({ userId, data });
+    }
+    if (!items.length) return;
+    const dir = this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName(DIRECTORY_NAME));
+    this.ctx.waitUntil(dir.saveGameItems(room.gameId, items).catch((e) => console.error("saveGameItems", e)));
   }
 
   private context(room: RoomState): GameContext {
@@ -459,6 +640,11 @@ export class GameRoom extends DurableObject<Env> {
       view,
       result: room.result,
       version: room.version,
+      kickContinues: game.kickMove !== undefined,
+      joinRequests:
+        playerId === room.hostId && room.phase === "lobby"
+          ? (room.joinRequests ?? []).map(({ id, name, avatar }) => ({ id, name, avatar }))
+          : [],
     };
   }
 
@@ -468,9 +654,11 @@ export class GameRoom extends DurableObject<Env> {
     if (!room) return;
     room.version++;
     room.lastActivity = Date.now();
+    this.flushSaves(room);
     await this.save();
     const game = getGame(room.gameId);
     if (!game) return;
+    this.reportPresence(room, game);
     for (const ws of this.openSockets()) {
       const att = ws.deserializeAttachment() as SocketAttachment | null;
       if (!att) continue;

@@ -1365,3 +1365,147 @@ html[data-theme="night"] .tile-meta {
 .avatar-guest .guest-fg {
   fill: color-mix(in srgb, var(--muted) 75%, var(--text));
 }
+
+/* ---------- Siege im Profil (/konto) ---------- */
+.account-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-2);
+}
+.account-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: var(--space-3) var(--space-1);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--fun-3) 18%, var(--surface));
+}
+.account-stat strong {
+  font-size: 1.6rem;
+  line-height: 1.1;
+}
+.account-games {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-1);
+}
+.account-games li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+.account-game-name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+}
+
+/* ---------- Passwort vergessen ---------- */
+.account-reset-code {
+  font-size: 2.6rem;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  font-variant-numeric: tabular-nums;
+  margin: var(--space-2) 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  border: 2px dashed var(--accent);
+}
+.account-wait {
+  font-size: 1.8rem;
+  animation: account-wait 2s ease-in-out infinite;
+}
+@keyframes account-wait {
+  50% { transform: rotate(180deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .account-wait { animation: none; }
+}
+.friends-reset-code {
+  flex: 1;
+  min-width: 0;
+  font-size: 1.3rem;
+  letter-spacing: 0.15em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Gruppen-Rangliste ---------- */
+.group-rank {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-1);
+}
+.group-rank-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 48px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius);
+}
+.group-rank-row:nth-child(-n + 3) {
+  background: color-mix(in srgb, var(--fun-3) 14%, transparent);
+}
+.group-rank-row.me {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.group-rank-place {
+  width: 1.8rem;
+  text-align: center;
+  font-weight: 800;
+  font-size: 1.1rem;
+}
+.group-rank-row .player-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.group-rank-score {
+  text-align: right;
+  white-space: nowrap;
+}
+.group-rank-score strong {
+  font-size: 1.15rem;
+}
+
+/* „Spielt gerade …“ unter dem Namen (Freunde, Gruppe) + Beitrittsanfragen beim Host */
+.person-playing {
+  display: block;
+  color: var(--accent);
+  font-weight: 600;
+}
+.player-name {
+  min-width: 0;
+}
+.join-requests-card {
+  /* Schwebt oben über allem – der Host muss nicht scrollen; mehrere Anfragen untereinander */
+  position: fixed;
+  top: calc(max(var(--space-2), env(safe-area-inset-top)) + 60px);
+  left: var(--space-3);
+  right: var(--space-3);
+  max-width: var(--max-width);
+  margin: 0 auto;
+  max-height: 45dvh;
+  overflow-y: auto;
+  z-index: 40;
+  border: 2px solid var(--accent);
+  background: var(--surface);
+  animation: join-drop 0.3s ease-out;
+}
+@keyframes join-drop {
+  from { transform: translateY(-24px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .join-requests-card { animation: none; }
+}

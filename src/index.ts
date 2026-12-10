@@ -21,7 +21,7 @@ function json(data: unknown, status = 200): Response {
 }
 
 /** Pfade, die das Directory (Accounts, Freunde, Gruppen) selbst beantwortet */
-const DIRECTORY_PATHS = /^\/(api\/(auth\/|me(\/delete)?$|friends\/|groups(\/|$)|invite$|kiste($|\/(meme|card|delete)($|\/)))|ws\/hub$)/;
+const DIRECTORY_PATHS = /^\/(api\/(auth\/|me(\/(delete|reset-cancel|items(\/delete)?|kisten(\/(open|sell|wheel))?))?$|friends\/|groups(\/|$)|invite$|kiste($|\/(meme|card|delete)($|\/)))|ws\/hub$)/;
 
 /** Imgflip-Vorlagen: einmal pro Worker-Instanz holen und 6 h merken */
 const IMGFLIP_TTL_MS = 6 * 60 * 60 * 1000;

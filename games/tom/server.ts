@@ -117,6 +117,7 @@ export default defineGame<State, Move, View>({
     name: "Schlag den Tom",
     description: "Tom schaut aus den Löchern – hau drauf! Mit eigenem Foto, alle gleichzeitig.",
     icon: "🔨",
+    thumbnail: "/tom/thumb.svg",
     minPlayers: 1,
     maxPlayers: 12,
   },

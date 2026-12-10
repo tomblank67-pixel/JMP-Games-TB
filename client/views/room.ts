@@ -4,11 +4,11 @@
  * → Spiel-UI → Ergebnis (→ „Nochmal“ oder „Zurück zur Gruppe“).
  */
 import type { GameUI } from "../../games/client-types";
-import { CloseCode, isValidCode, type PublicPlayer, type RoomSnapshot } from "../../shared/protocol";
+import { CloseCode, isValidCode, type JoinRequest, type PublicPlayer, type RoomSnapshot } from "../../shared/protocol";
 import type { Contact } from "../../shared/account";
 import { post } from "../api";
 import { RoomConnection, type ConnectionStatus } from "../connection";
-import { confetti, h, replace, toast } from "../dom";
+import { confetti, h, modal, replace, toast } from "../dom";
 import { loadGameUI } from "../game-loader";
 import { navigate } from "../main";
 import { qrSvg } from "../qr";
@@ -41,6 +41,9 @@ export function renderRoom(root: HTMLElement, gameId: string, code: string): () 
   const invited = new Set<string>();
   let sharedUrl = "";
   const playersCard = h("section", { class: "card stack" });
+  /** Beitrittsanfragen (nur Host) – ganz oben, damit man sie nicht übersieht */
+  const requestsCard = h("section", { class: "card stack join-requests-card" });
+  requestsCard.hidden = true;
   const rulesCard = h("section", { class: "card stack", hidden: true });
   const actions = h("div", { class: "stack" });
   const gameRoot = h("section", { class: "game-root" });
@@ -56,7 +59,7 @@ export function renderRoom(root: HTMLElement, gameId: string, code: string): () 
     conn = new RoomConnection(code, getToken(), name, {
       onSnapshot: (snap) => {
         if (disposed) return;
-        if (!latest) replace(main, shareCard, resultCard, gameRoot, playersCard, rulesCard, inviteCard, actions);
+        if (!latest) replace(main, requestsCard, shareCard, resultCard, gameRoot, playersCard, rulesCard, inviteCard, actions);
         latest = snap;
         if (snap.game.id !== gameId) history.replaceState(null, "", `/spiel/${snap.game.id}/${snap.code}`);
         render(snap);
@@ -263,9 +266,42 @@ export function renderRoom(root: HTMLElement, gameId: string, code: string): () 
     );
   }
 
+  const seenRequests = new Set<string>();
+
+  /** Host entfernt jemanden – mitten in der Partie mit Wahl, wie es weitergeht */
+  function askKick(snap: RoomSnapshot, p: PublicPlayer) {
+    const kick = (endRound = false) => conn?.send({ type: "kick", playerId: p.id, endRound });
+    if (snap.phase !== "playing") {
+      if (confirm(`${p.name} aus dem Raum entfernen?`)) kick();
+      return;
+    }
+    if (snap.kickContinues) {
+      if (confirm(`${p.name} rauswerfen? Das zählt wie Aufgeben – ihr spielt ohne ${p.name} weiter.`)) kick();
+      return;
+    }
+    const close = modal(
+      h(
+        "div",
+        { class: "card stack" },
+        h("p", { class: "h2" }, `${p.name} rauswerfen?`),
+        h("p", { class: "muted small" }, `${p.name} fliegt aus dem Raum. Wie soll es weitergehen?`),
+        h(
+          "button",
+          { class: "btn btn-primary", type: "button", onclick: () => (close(), kick(true)) },
+          "Runde beenden & neu starten",
+        ),
+        h(
+          "button",
+          { class: "btn btn-ghost", type: "button", onclick: () => (close(), kick(false)) },
+          "Weiterspielen, Platz bleibt leer",
+        ),
+        h("button", { class: "btn btn-ghost", type: "button", onclick: () => close() }, "Abbrechen"),
+      ),
+    );
+  }
   function renderPlayers(snap: RoomSnapshot, isHost: boolean) {
     const { minPlayers, maxPlayers } = snap.game;
-    const canKick = isHost && snap.phase === "lobby";
+    const canKick = isHost;
     const row = (p: PublicPlayer) =>
       h(
         "li",
@@ -282,18 +318,65 @@ export function renderRoom(root: HTMLElement, gameId: string, code: string): () 
                 class: "icon-btn small",
                 type: "button",
                 "aria-label": `${p.name} entfernen`,
-                onclick: () => confirm(`${p.name} aus dem Raum entfernen?`) && conn?.send({ type: "kick", playerId: p.id }),
+                onclick: () => askKick(snap, p),
               },
               "✕",
             )
           : null,
       );
+    // Beitrittsanfragen (nur der Host bekommt sie): neue kurz ankündigen
+    const requests = snap.joinRequests ?? [];
+    for (const r of requests) {
+      if (seenRequests.has(r.id)) continue;
+      seenRequests.add(r.id);
+      toast(`${r.name} möchte mitspielen`);
+      navigator.vibrate?.(60);
+    }
+    const requestRow = (r: JoinRequest) =>
+      h(
+        "li",
+        { class: "player join-request" },
+        playerAvatar(r.avatar, 32),
+        h("span", { class: "player-name" }, r.name),
+        h(
+          "button",
+          { class: "btn btn-primary btn-small", type: "button", onclick: () => conn?.send({ type: "joinAnswer", id: r.id, accept: true }) },
+          "Annehmen",
+        ),
+        h(
+          "button",
+          {
+            class: "icon-btn small",
+            type: "button",
+            "aria-label": `${r.name} ablehnen`,
+            onclick: () => conn?.send({ type: "joinAnswer", id: r.id, accept: false }),
+          },
+          "✕",
+        ),
+      );
+    requestsCard.hidden = !requests.length;
+    replace(
+      requestsCard,
+      h("h2", { class: "h2" }, requests.length > 1 ? "Möchten mitspielen" : "Möchte mitspielen"),
+      h("ul", { class: "players" }, requests.map(requestRow)),
+    );
     replace(
       playersCard,
       h("h2", { class: "h2" }, `Spieler ${snap.players.length}/${maxPlayers}`),
       h("ul", { class: "players" }, snap.players.map(row)),
       snap.phase === "lobby" && snap.players.length < minPlayers
         ? h("p", { class: "muted waiting" }, `Warte auf Mitspieler … (mind. ${minPlayers})`)
+        : null,
+      isHost && snap.phase === "playing"
+        ? h(
+            "button",
+            {
+              class: "btn btn-ghost btn-small",
+              type: "button",
+              onclick: () => confirm("Runde für alle abbrechen? Ihr landet wieder im Wartebereich.") && conn?.send({ type: "endRound" }),
+            },
+            "Runde abbrechen",
+          )
         : null,
     );
   }

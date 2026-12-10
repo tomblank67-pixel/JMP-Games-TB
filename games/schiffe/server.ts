@@ -189,10 +189,13 @@ export default defineGame<State, Move, View>({
     name: "Schiffe versenken",
     description: "Der Klassiker 1 gegen 1 – jeder auf seinem Handy. Weitere Spieler schauen zu.",
     icon: "🚢",
+    thumbnail: "/schiffe/thumb.svg",
     minPlayers: 2,
     maxPlayers: 6,
   },
 
+  // Host entfernt jemanden mitten in der Partie → zählt wie Aufgeben
+  kickMove: { type: "resign" },
   setup(ctx) {
     const fighters = ctx.players.slice(0, 2).map((p) => p.id);
     const sides: Record<string, Side> = {};

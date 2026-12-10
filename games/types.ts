@@ -121,6 +121,13 @@ export interface GameDefinition<S, M, V> {
   onTimeout?(state: S, ctx: GameContext): S;
 
   /**
+   * OPTIONAL – Zug, den der Raum für einen Spieler ausführt, den der Host mitten in der
+   * Partie entfernt (z. B. `{ type: "resign" }`). Ist er gültig, läuft das Spiel ohne ihn weiter.
+   * Ohne kickMove bleibt sein Platz leer – oder der Host beendet beim Entfernen die Runde.
+   */
+  kickMove?: unknown;
+
+  /**
    * OPTIONAL – Daten, die beim „Nochmal spielen“ in die nächste Partie wandern
    * (landen in `ctx.carry` von `setup`). Muss per structured clone speicherbar sein.
    */
@@ -133,6 +140,15 @@ export interface GameDefinition<S, M, V> {
    * Hash enthalten (die Antwort wird lange gecacht). Nur Bilder werden ausgeliefert.
    */
   getAsset?(state: S, key: string): string | null;
+
+  /**
+   * OPTIONAL – Dinge, die dauerhaft im KONTO eines Spielers landen sollen (z. B. seltene Drops).
+   * Der Raum ruft das nach jeder Änderung auf und speichert die Einträge für angemeldete
+   * Spieler im Directory (`GET /api/me/items?game=<id>`); bei Gästen werden sie verworfen.
+   * MUSS die gelieferten Einträge aus `state` entfernen (sonst werden sie doppelt gespeichert).
+   * `data` wird als JSON gespeichert (max. 2 KB pro Eintrag).
+   */
+  takeSaves?(state: S): { playerId: string; data: unknown }[];
 }
 
 /** Hilfsfunktion für Typinferenz: `export default defineGame<S, M, V>({...})`. */

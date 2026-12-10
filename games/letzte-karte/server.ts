@@ -252,6 +252,7 @@ export default defineGame<State, Move, View>({
     name: "Letzte Karte",
     description: "Farbe oder Zahl bedienen, Aktionskarten ausspielen – wer zuerst alles los ist, gewinnt. Optional mit Zusatzkarten.",
     icon: "🃏",
+    thumbnail: "/letzte-karte/thumb.svg",
     minPlayers: 2,
     maxPlayers: 10,
   },

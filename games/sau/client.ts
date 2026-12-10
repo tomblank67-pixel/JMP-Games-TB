@@ -10,8 +10,10 @@
 import { defineClient, type GameUIState } from "../client-types";
 import { h, injectStyle, replace } from "../../client/dom";
 import { post, request } from "../../client/api";
+import { forceTheme } from "../../client/theme";
 import type { ImgflipMeme, KisteList } from "../../shared/kiste";
 import { MEME_CSS, answerEl, questionEl } from "./client-meme";
+import { THEME_CSS, neonSign } from "./client-theme";
 import { setVoicePref, speak, stopSpeaking, unlockVoice, voicePref, voiceSupported } from "./client-voice";
 import {
   JOKER_MAX_LEN,
@@ -169,7 +171,8 @@ async function loadPool(): Promise<{ pool: Pool; error: string | null }> {
 }
 
 export default defineClient<View, Move>((root, api) => {
-  injectStyle("sau", CSS + MEME_CSS);
+  injectStyle("sau", CSS + MEME_CSS + THEME_CSS);
+  forceTheme("night"); // Neon-Kaschemme: die ganze Seite ist während der Partie dunkel
   const el = h("div", { class: "sau" });
   root.append(el);
   const top = h("div", { class: "sau-top" });
@@ -228,11 +231,21 @@ export default defineClient<View, Move>((root, api) => {
         )
       : null;
     timerEl = h("span", { class: "sau-timer", hidden: true });
-    const title =
-      view.phase === "prep" ? "🐷 Unter aller Sau" : view.phase === "done" ? "🏁 Endstand" : `Runde ${view.round}`;
+    const big = view.phase === "prep" || view.phase === "done";
     replace(
       top,
-      h("div", { class: "sau-bar" }, h("h2", null, title), h("div", { class: "right" }, timerEl, voiceBtn)),
+      h(
+        "div",
+        { class: "sau-bar" },
+        neonSign(!big),
+        h(
+          "div",
+          { class: "right" },
+          big ? null : h("span", { class: "sau-round" }, `Runde ${view.round}`),
+          timerEl,
+          voiceBtn,
+        ),
+      ),
       view.phase === "prep"
         ? null
         : h(
@@ -298,7 +311,8 @@ export default defineClient<View, Move>((root, api) => {
     const warn = h(
       "div",
       { class: "card stack sau-warn" },
-      h("b", null, "🔞 Ab 18 und unter der Gürtellinie"),
+      h("span", { class: "sau-stamp" }, "NUR AB 18"),
+      h("b", null, "Unter der Gürtellinie. Mit Absicht."),
       h("p", { class: "muted small", style: "margin:0" }, "Schwarzer Humor, Sex, Ekel. Wer empfindlich ist: Pakete abwählen."),
     );
     if (!isHost()) {
@@ -1010,6 +1024,7 @@ export default defineClient<View, Move>((root, api) => {
     destroy() {
       clearInterval(tick);
       stopSpeaking();
+      forceTheme(null);
     },
   };
 });

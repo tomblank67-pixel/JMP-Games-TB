@@ -238,6 +238,8 @@ games/
                         Memes stehen im Zustand nur als Verweis („MemeRef“, shared/kiste.ts): "k:<id>" = Kiste,
                         "i:<datei>" = Imgflip (Browser lädt von i.imgflip.com). Der Host-Browser holt Kiste + Imgflip-Liste
                         und schickt sie als Move "pool" (≤ 60 KB, zufällig gekürzt) – die Spiel-Logik bleibt rein.
+                        client-theme.ts = Look „Neon-Kaschemme“ (immer dunkel per forceTheme, Fliesenwand, Neonschild;
+                        stellt in `.sau` die globalen Variablen um, damit .card/.btn/.chip mitziehen)
 client/                 Frontend (Vanilla TypeScript, wird mit esbuild gebündelt)
   main.ts               Router: /, /spiel/<id>/<CODE>, /gruppe/<id>, /freunde, /konto
   session.ts            Login-Zustand, Hub-WebSocket, Einladungs-Popups (onSession abonnieren)
@@ -305,6 +307,8 @@ lädt die UI per `import(\`../games/${id}/client.ts\`)`. Ein `client.ts` darf au
   Farben zwischenspeichern, hören auf `window`-Ereignis `"themechange"` und lesen neu
   (Beispiel: `games/krater/client.ts`). Die Auto-Regel steht zusätzlich als Inline-Skript
   in `public/index.html` (verhindert Aufblitzen) – bei Änderungen beide anpassen.
+  Spiele mit eigenem dunklen Look können per `forceTheme("night")` die ganze Seite für die
+  Partie dunkel schalten und MÜSSEN im `destroy()` `forceTheme(null)` rufen (Beispiel: `games/sau`).
 - Weiße/helle Werte in globalem CSS immer über Variablen (`--glass-border`, `--topbar-bg`,
   `--tint-base`, `--heading-glow`, `--dim`, `--sky-gradient`, `--hill-1…3`), damit
   der Nachtmodus sie umstellen kann.

@@ -6,6 +6,7 @@
  *   /freunde               → Freunde
  *   /konto                 → Anmelden / Registrieren / Profil
  *   /datenschutz           → Datenschutzerklärung
+ *   /kiste                 → Meme-Kiste (Memes + eigene Karten für „Unter aller Sau“)
  */
 import { sessionReady } from "./session";
 import { initTheme } from "./theme";
@@ -13,6 +14,7 @@ import { renderAccount } from "./views/account";
 import { renderFriends } from "./views/friends";
 import { renderGroup } from "./views/group";
 import { renderHome } from "./views/home";
+import { renderKiste } from "./views/kiste";
 import { renderPrivacy } from "./views/privacy";
 import { renderRoom } from "./views/room";
 
@@ -34,6 +36,8 @@ function route(): void {
     cleanup = renderFriends(app);
   } else if (parts[0] === "konto" && parts.length === 1) {
     cleanup = renderAccount(app);
+  } else if (parts[0] === "kiste" && parts.length === 1) {
+    cleanup = renderKiste(app);
   } else if (parts[0] === "datenschutz" && parts.length === 1) {
     cleanup = renderPrivacy(app);
   } else {

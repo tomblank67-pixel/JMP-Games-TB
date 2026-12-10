@@ -25,6 +25,7 @@ import kuizzler from "./kuizzler/server";
 import strich from "./strich/server";
 import tomtelefono from "./tomtelefono/server";
 import waswolf from "./waswolf/server";
+import sau from "./sau/server";
 
 export const GAMES: AnyGame[] = [
   vorlage,
@@ -43,6 +44,7 @@ export const GAMES: AnyGame[] = [
   strich,
   tomtelefono,
   waswolf,
+  sau,
   // weitere Spiele hier eintragen
 ];
 

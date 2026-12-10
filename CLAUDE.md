@@ -99,6 +99,11 @@ Browser (Vanilla TS)                  Cloudflare Worker (src/index.ts)
 - **Konto löschen:** `POST /api/me/delete {confirm:"SCHADE"}` (Wort statt Passwort, `DELETE_CONFIRM_WORD`) → löscht Nutzer, Sessions, Freunde,
   Anfragen, Mitgliedschaften (leere Gruppen weg, sonst übernimmt das älteste Mitglied),
   schließt die Hubs des Kontos und benachrichtigt die Kontakte.
+- **Meme-Kiste:** EINE gemeinsame Sammlung (Tabellen `kiste_memes`, `kiste_cards`, Schema v5) für
+  „Unter aller Sau“. `GET /api/kiste` (Liste ohne Bilddaten) und `GET /api/kiste/meme/<id>` (Bild, immutable
+  gecacht) für alle; `POST /api/kiste/meme|card|delete` nur mit Konto – löschen darf jedes Konto.
+  Bilder ≤ `MEME_MAX_CHARS` (geht per HTTP, nicht durch den WebSocket). Konto löschen → Beiträge bleiben
+  als „Gelöschtes Konto“. `GET /api/kiste/imgflip` (src/index.ts) holt die Imgflip-Vorlagenliste (6 h gemerkt).
 - **Markennamen:** Spiele nach bekannten Vorbildern bekommen eigene Namen (z. B. „Ärger-Dich“,
   „Wandläufer“) – Spielprinzipien sind frei, Markennamen nicht.
 - **Schema-Änderungen:** in `Directory.migrate()` einen neuen Block `if (version < N)`
@@ -138,6 +143,7 @@ src/                    Worker (Server)
 shared/
   protocol.ts           Nachrichten-Typen Client↔Server (Räume), Close-Codes, Raumcode-Regeln
   account.ts            Typen + Regeln für Konten/Freunde/Gruppen (HubState, HubMessage)
+  kiste.ts              Meme-Kiste: Typen, Limits, Bild-/Karten-Prüfung, MemeRef ↔ URL (Worker, Spiel, Frontend)
 games/
   types.ts              ★ SERVER-INTERFACE GameDefinition (jedes Spiel implementiert es)
   client-types.ts       ★ CLIENT-INTERFACE GameUIFactory (jede Spiel-UI implementiert es)
@@ -220,6 +226,15 @@ games/
                         (verrät sonst den Tod), Zeitlimits per nextDeadline; client-cards.ts = Tarot-Karten (SVG,
                         3D-Flip, nur gedrückt sichtbar), client-sound.ts = dezente Klänge (Standard: nur Host);
                         dunkle Mondschein-Palette = color-mix aus --fun-* mit black/white; Kachelbild: public/waswolf/thumb.svg
+  sau/                  „Unter aller Sau“ (Lückensätze + Memes, 3–16, ab 18; Abstimmung (Standard) oder Richter)
+                        Phase "prep": Host-Einstellungen + Pool laden; Phasen pick → reveal → vote → result → done
+                        cards.ts = Kartenkatalog nach Paketen (Basis, Versaut, Schwarz, Ekelig, Deutsch, Insider mit {name}),
+                        rules.ts = Einstellungen, Pool-Prüfung, Satz füllen; client-meme.ts = Karten/Meme-Darstellung
+                        (Schwarz/Weiß bzw. Meme-Schrift = Bildinhalt → Farbwörter black/white), client-voice.ts = Vorlesen
+                        (speechSynthesis, pro Gerät `jmp.sau.voice`, Standard nur Host); Kachelbild: public/sau/thumb.svg
+                        Memes stehen im Zustand nur als Verweis („MemeRef“, shared/kiste.ts): "k:<id>" = Kiste,
+                        "i:<datei>" = Imgflip (Browser lädt von i.imgflip.com). Der Host-Browser holt Kiste + Imgflip-Liste
+                        und schickt sie als Move "pool" (≤ 60 KB, zufällig gekürzt) – die Spiel-Logik bleibt rein.
 client/                 Frontend (Vanilla TypeScript, wird mit esbuild gebündelt)
   main.ts               Router: /, /spiel/<id>/<CODE>, /gruppe/<id>, /freunde, /konto
   session.ts            Login-Zustand, Hub-WebSocket, Einladungs-Popups (onSession abonnieren)
@@ -233,6 +248,8 @@ client/                 Frontend (Vanilla TypeScript, wird mit esbuild gebündel
   views/group.ts        Gruppe: Spiel für alle starten, Mitglieder, Freunde hinzufügen
   views/friends.ts      Freunde: hinzufügen, Anfragen, Liste mit Online-Status
   views/account.ts      Anmelden / Registrieren / Profil / Konto löschen (mit Passwort + Rückfrage)
+  views/kiste.ts        /kiste – Meme-Kiste: Memes hochladen (Mehrfachauswahl, Browser verkleinert auf WebP),
+                        eigene Fragen/Antworten; ansehen für alle, hochladen/löschen mit Konto (jedes Konto darf löschen)
   views/privacy.ts      /datenschutz – Datenschutzerklärung; Link in der Fußzeile (siteFooter in topbar.ts).
                         ⚠ Neue gespeicherte Daten/Cookies/Dienste → diese Seite anpassen!
   views/name-form.ts    Namensformular (Gäste)

@@ -86,6 +86,30 @@ export function renderPrivacy(root: HTMLElement): () => void {
         ),
       ),
       section(
+        "Meme-Kiste (für „Unter aller Sau“)",
+        p(
+          "Wer angemeldet ist, kann Bilder und eigene Spielkarten in die gemeinsame Meme-Kiste legen. ",
+          "Diese Inhalte werden ",
+          b("dauerhaft"),
+          " gespeichert und sind für alle Nutzer der Seite sichtbar, zusammen mit dem Anzeigenamen der Person, ",
+          "die sie hochgeladen hat. Jedes Konto kann Inhalte der Kiste löschen. Bilder werden vor dem Hochladen ",
+          "in deinem Browser verkleinert; dabei gehen Metadaten wie Ort und Kamera verloren.",
+        ),
+        p(
+          "Lade nur Bilder hoch, die du teilen darfst, und keine Fotos von Personen, die damit nicht einverstanden sind. ",
+          "Löschst du dein Konto, bleiben deine Beiträge in der Kiste, aber ohne deinen Namen („Gelöschtes Konto“).",
+        ),
+      ),
+      section(
+        "Imgflip-Vorlagen",
+        p(
+          "Im Spiel „Unter aller Sau“ kann der Host bekannte Meme-Vorlagen von Imgflip (imgflip.com, USA) dazuschalten. ",
+          "Die Liste holt unser Server; die Bilder lädt dein Browser aber direkt von i.imgflip.com. Dabei sieht Imgflip ",
+          "deine IP-Adresse und welche Bilder geladen werden (wir senden keinen Referrer mit). ",
+          "Ist die Option „Imgflip-Klassiker“ aus, wird nichts von Imgflip geladen.",
+        ),
+      ),
+      section(
         "Cookies",
         p(
           "Wir setzen genau ein Cookie: ",
@@ -102,7 +126,10 @@ export function renderPrivacy(root: HTMLElement): () => void {
           "und vor Angriffen zu schützen. Cloudflare handelt dabei als Auftragsverarbeiter (Art. 28 DSGVO) ",
           "und ist nach dem EU-US Data Privacy Framework zertifiziert.",
         ),
-        p("Es werden keine Schriften, Skripte oder sonstigen Inhalte von anderen Anbietern geladen."),
+        p(
+          "Es werden keine Schriften oder Skripte von anderen Anbietern geladen. Einzige Ausnahme bei Bildern: ",
+          "die Imgflip-Vorlagen im Spiel „Unter aller Sau“ (siehe oben).",
+        ),
       ),
       section(
         "Rechtsgrundlagen",

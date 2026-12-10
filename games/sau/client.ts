@@ -4,6 +4,9 @@
  * Bildschirme (aus view.phase): prep → pick → reveal → vote → result → (pick …) → done
  * Der Host-Browser lädt in der Vorbereitung die Meme-Kiste (/api/kiste) und die
  * Imgflip-Vorlagen (/api/kiste/imgflip) und gibt sie als Verweise ins Spiel (Move "pool").
+ * Die Kiste selbst (ansehen, hochladen, löschen) öffnet sich IM Spiel (client-kiste.ts, Knopf 📦).
+ * Ändert jemand die Kiste, schickt sein Browser dem Host ein Relay {t:"kiste"} → der Host lädt
+ * seinen Pool neu (nur in der Vorbereitung; danach ist der Pool der Partie fest).
  * Der Bildschirm „Legen“ wird nur neu gebaut, wenn sich Hand/Runde ändern – sonst gingen
  * Auswahl und Joker-Text bei jedem Update der Mitspieler verloren.
  */
@@ -13,6 +16,7 @@ import { post, request } from "../../client/api";
 import { forceTheme } from "../../client/theme";
 import type { ImgflipMeme, KisteList } from "../../shared/kiste";
 import { MEME_CSS, answerEl, questionEl } from "./client-meme";
+import { KISTE_CSS, openKiste } from "./client-kiste";
 import { THEME_CSS, neonSign } from "./client-theme";
 import { setVoicePref, speak, stopSpeaking, unlockVoice, voicePref, voiceSupported } from "./client-voice";
 import {
@@ -87,6 +91,8 @@ const CSS = `
 .sau-toggle[aria-checked="true"] { background: color-mix(in srgb, var(--fun-1) 25%, var(--surface)); border-color: var(--fun-1); }
 .sau-toggle[aria-checked="true"]::after { transform: translateX(22px); background: var(--fun-1); }
 .sau-toggle:disabled { opacity: .4; cursor: default; }
+.sau-kistebtn { flex-direction: column; gap: 2px; }
+.sau-kistebtn small { font-weight: 400; font-size: .78rem; color: var(--muted); }
 .sau-links { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .sau-sticky { position: sticky; bottom: calc(var(--space-2) + env(safe-area-inset-bottom)); z-index: 2; }
 .sau-sticky .btn { width: 100%; box-shadow: var(--shadow); }
@@ -171,7 +177,7 @@ async function loadPool(): Promise<{ pool: Pool; error: string | null }> {
 }
 
 export default defineClient<View, Move>((root, api) => {
-  injectStyle("sau", CSS + MEME_CSS + THEME_CSS);
+  injectStyle("sau", CSS + MEME_CSS + THEME_CSS + KISTE_CSS);
   forceTheme("night"); // Neon-Kaschemme: die ganze Seite ist während der Partie dunkel
   const el = h("div", { class: "sau" });
   root.append(el);
@@ -193,6 +199,8 @@ export default defineClient<View, Move>((root, api) => {
   let lastRound = -1;
   let poolRequested = false;
   let poolBusy = false;
+  let poolAgain = false;
+  let closeKiste: (() => void) | null = null;
   const savedJokers = new Set<string>();
 
   const v = () => st!.view;
@@ -243,6 +251,7 @@ export default defineClient<View, Move>((root, api) => {
           { class: "right" },
           big ? null : h("span", { class: "sau-round" }, `Runde ${view.round}`),
           timerEl,
+          h("button", { class: "sau-iconbtn", "aria-label": "Meme-Kiste", title: "Meme-Kiste", onclick: showKiste }, "📦"),
           voiceBtn,
         ),
       ),
@@ -290,8 +299,23 @@ export default defineClient<View, Move>((root, api) => {
     api.sendMove({ type: "settings", patch });
   }
 
+  /** Kiste wurde geändert (hier oder bei einem Mitspieler) → Host lädt den Pool neu */
+  function kisteChanged(): void {
+    if (!st || v().phase !== "prep") return;
+    if (isHost()) void refreshPool(false);
+    else api.relay({ t: "kiste" }, v().hostId ?? undefined);
+  }
+
+  function showKiste(): void {
+    if (closeKiste) return;
+    closeKiste = openKiste({ toast: api.toast, onChange: kisteChanged, onClose: () => (closeKiste = null) });
+  }
+
   async function refreshPool(manual: boolean): Promise<void> {
-    if (poolBusy) return;
+    if (poolBusy) {
+      poolAgain = true;
+      return;
+    }
     poolBusy = true;
     if (manual) api.toast("📦 Lade die Meme-Kiste …");
     try {
@@ -301,8 +325,20 @@ export default defineClient<View, Move>((root, api) => {
       if (manual) api.toast(`📦 ${pool.uploads.length} Memes, ${pool.qs.length + pool.as.length} eigene Karten geladen`);
     } finally {
       poolBusy = false;
+      if (poolAgain) {
+        poolAgain = false;
+        if (st && v().phase === "prep" && isHost()) void refreshPool(false);
+      }
     }
   }
+
+  const kisteBtn = () =>
+    h(
+      "button",
+      { class: "btn btn-lg sau-kistebtn", onclick: showKiste },
+      h("span", null, "📦 Meme-Kiste"),
+      h("small", null, "Memes & eigene Karten hochladen – landen sofort im Spiel"),
+    );
 
   function renderPrep(): void {
     const view = v();
@@ -331,7 +367,7 @@ export default defineClient<View, Move>((root, api) => {
           ),
           h("p", { class: "muted small", style: "margin:0" }, "Tipp: Mit 🤖 oben rechts liest dein Handy die Karten vor."),
         ),
-        h("a", { class: "btn btn-ghost", href: "/kiste", target: "_blank", rel: "noopener" }, "📦 Meme-Kiste öffnen ↗"),
+        kisteBtn(),
       );
       return;
     }
@@ -346,6 +382,7 @@ export default defineClient<View, Move>((root, api) => {
     replace(
       main,
       warn,
+      kisteBtn(),
       h(
         "div",
         { class: "card sau-sec" },
@@ -475,7 +512,6 @@ export default defineClient<View, Move>((root, api) => {
         h(
           "div",
           { class: "sau-links" },
-          h("a", { class: "btn btn-ghost", href: "/kiste", target: "_blank", rel: "noopener" }, "📦 Kiste öffnen ↗"),
           h("button", { class: "btn btn-ghost", onclick: () => void refreshPool(true) }, "🔄 Neu laden"),
         ),
       ),
@@ -1021,7 +1057,12 @@ export default defineClient<View, Move>((root, api) => {
       if (prevPhase && prevPhase !== state.view.phase && state.view.phase === "pick") stopSpeaking();
       render();
     },
+    relay(_from, data) {
+      // ungeprüft – löst nur ein Neuladen der Kiste aus (das der Server ohnehin prüft)
+      if ((data as { t?: unknown } | null)?.t === "kiste" && st && isHost() && v().phase === "prep") void refreshPool(false);
+    },
     destroy() {
+      closeKiste?.();
       clearInterval(tick);
       stopSpeaking();
       forceTheme(null);

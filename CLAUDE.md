@@ -134,7 +134,8 @@ Browser (Vanilla TS)                  Cloudflare Worker (src/index.ts)
   Anfragen, Siege, Passwort-Anfragen, Spiel-Sammlungen, Tageskisten-Zähler, Mitgliedschaften (leere Gruppen weg, sonst übernimmt das älteste Mitglied),
   schließt die Hubs des Kontos und benachrichtigt die Kontakte.
 - **Meme-Kiste:** EINE gemeinsame Sammlung (Tabellen `kiste_memes`, `kiste_cards`, Schema v10) für
-  „Unter aller Sau“. `GET /api/kiste` (Liste ohne Bilddaten) und `GET /api/kiste/meme/<id>` (Bild, immutable
+  „Unter aller Sau“ – geöffnet wird sie NUR im Spiel (Knopf 📦, `games/sau/client-kiste.ts`; keine eigene Seite, kein
+  Link beim Konto). `GET /api/kiste` (Liste ohne Bilddaten) und `GET /api/kiste/meme/<id>` (Bild, immutable
   gecacht) für alle; `POST /api/kiste/meme|card|delete` nur mit Konto – löschen darf jedes Konto.
   Bilder ≤ `MEME_MAX_CHARS` (geht per HTTP, nicht durch den WebSocket). Konto löschen → Beiträge bleiben
   als „Gelöschtes Konto“. `GET /api/kiste/imgflip` (src/index.ts) holt die Imgflip-Vorlagenliste (6 h gemerkt).
@@ -303,6 +304,8 @@ games/
                         Memes stehen im Zustand nur als Verweis („MemeRef“, shared/kiste.ts): "k:<id>" = Kiste,
                         "i:<datei>" = Imgflip (Browser lädt von i.imgflip.com). Der Host-Browser holt Kiste + Imgflip-Liste
                         und schickt sie als Move "pool" (≤ 60 KB, zufällig gekürzt) – die Spiel-Logik bleibt rein.
+                        client-kiste.ts = Meme-Kiste als Vollbild-Ebene im Spiel (ansehen für alle, hochladen/löschen mit
+                        Konto); nach einer Änderung lädt der Host seinen Pool neu (Mitspieler schicken ihm Relay {t:"kiste"})
                         client-theme.ts = Look „Neon-Kaschemme“ (immer dunkel per forceTheme, Fliesenwand, Neonschild;
                         stellt in `.sau` die globalen Variablen um, damit .card/.btn/.chip mitziehen)
 client/                 Frontend (Vanilla TypeScript, wird mit esbuild gebündelt)
@@ -318,8 +321,6 @@ client/                 Frontend (Vanilla TypeScript, wird mit esbuild gebündel
   views/group.ts        Gruppe: Spiel für alle starten, Rangliste, Mitglieder, Freunde hinzufügen
   views/friends.ts      Freunde: hinzufügen, Anfragen, Passwort-Hilfe (Code bestätigen), Liste mit Online-Status
   views/account.ts      Anmelden / Registrieren / Passwort vergessen / Profil mit Siegen / Konto löschen
-  views/kiste.ts        /kiste – Meme-Kiste: Memes hochladen (Mehrfachauswahl, Browser verkleinert auf WebP),
-                        eigene Fragen/Antworten; ansehen für alle, hochladen/löschen mit Konto (jedes Konto darf löschen)
   views/privacy.ts      /datenschutz – Datenschutzerklärung; Link in der Fußzeile (siteFooter in topbar.ts).
                         ⚠ Neue gespeicherte Daten/Cookies/Dienste → diese Seite anpassen!
   views/name-form.ts    Namensformular (Gäste)

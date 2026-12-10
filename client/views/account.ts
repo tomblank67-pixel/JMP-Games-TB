@@ -355,7 +355,6 @@ export function renderAccount(root: HTMLElement): () => void {
         h("button", { class: "btn", type: "submit" }, "Speichern"),
       ),
       h("a", { class: "btn", href: "/freunde", "data-link": true }, "🤝 Freunde verwalten"),
-      h("a", { class: "btn", href: "/kiste", "data-link": true }, "📦 Meme-Kiste"),
       h(
         "button",
         {

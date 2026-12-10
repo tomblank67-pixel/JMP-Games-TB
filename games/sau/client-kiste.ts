@@ -1,9 +1,12 @@
 /**
- * /kiste – Meme-Kiste: EINE gemeinsame Sammlung für alle mit Konto (für „Unter aller Sau“).
+ * „Unter aller Sau“ – Meme-Kiste IM Spiel (Vollbild-Ebene über dem Spiel).
+ *   - EINE gemeinsame Sammlung für alle Konten (Tabellen kiste_memes/kiste_cards, Directory)
  *   - Memes hochladen (viele auf einmal aus dem Fotoalbum, der Browser verkleinert sie)
  *   - eigene Fragen (mit ___ als Lücke) und Antworten anlegen
- *   - löschen darf jedes Konto (so abgesprochen)
- * Ansehen geht auch ohne Konto; Hochladen/Löschen nur angemeldet.
+ *   - löschen darf jedes Konto (so abgesprochen); Ansehen geht auch als Gast
+ * Nach jeder Änderung ruft die Ebene `onChange` → der Host lädt seinen Pool neu.
+ * Die Ebene hängt an document.body (nicht im Spiel-Element, das per overflow/isolation
+ * beschnitten ist) und trägt selbst die Klasse `sau`, damit der Kaschemmen-Look greift.
  */
 import {
   BLANK,
@@ -15,32 +18,39 @@ import {
   type KisteList,
   type KisteMeme,
 } from "../../shared/kiste";
-import { post, request } from "../api";
-import { h, injectStyle, modal, replace, toast } from "../dom";
-import { getSession, onSession, sessionReady } from "../session";
-import { topbar } from "./topbar";
+import { post, request } from "../../client/api";
+import { h, replace } from "../../client/dom";
+import { getSession, onSession } from "../../client/session";
 
 type Tab = "memes" | "q" | "a";
 
-const CSS = `
-.kiste-tabs { display: flex; gap: var(--space-2); flex-wrap: wrap; }
-.kiste-tabs .chip { cursor: pointer; }
-.kiste-tabs .chip[aria-pressed="true"] { background: color-mix(in srgb, var(--fun-1) 16%, var(--surface)); border-color: var(--fun-1); font-weight: 800; }
-.kiste-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
-.kiste-thumb { aspect-ratio: 1; padding: 0; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden;
+export const KISTE_CSS = `
+.sau.sau-kiste { position: fixed; inset: 0; z-index: 60; display: block; border-radius: 0; overflow-y: auto;
+  overscroll-behavior: contain; padding: calc(var(--space-3) + env(safe-area-inset-top)) var(--space-3)
+  calc(var(--space-5) + env(safe-area-inset-bottom)); }
+.sau-kiste-in { max-width: var(--max-width); margin: 0 auto; display: grid; gap: var(--space-3); }
+.sau-kiste-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.sau-kiste-head h2 { margin: 0; font-size: 1.35rem; white-space: nowrap; }
+.sau-kiste-tabs { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.sau-kiste-tabs .chip { cursor: pointer; }
+.sau-kiste-tabs .chip[aria-pressed="true"] { border-color: var(--sau-pink); color: var(--sau-pink); font-weight: 800;
+  box-shadow: 0 0 10px color-mix(in srgb, var(--sau-hot) 40%, transparent); }
+.sau-kiste-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
+.sau-kiste-thumb { aspect-ratio: 1; padding: 0; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden;
   background: var(--surface-2); cursor: pointer; }
-.kiste-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.kiste-upload { position: relative; overflow: hidden; }
-.kiste-upload input { position: absolute; inset: 0; opacity: 0; cursor: pointer; font-size: 16px; }
-.kiste-big { width: 100%; max-height: 65dvh; object-fit: contain; border-radius: var(--radius); background: var(--surface-2); }
-.kiste-card { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-2); padding: var(--space-2) 0;
+.sau-kiste-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.sau-kiste-upload { position: relative; overflow: hidden; }
+.sau-kiste-upload input { position: absolute; inset: 0; opacity: 0; cursor: pointer; font-size: 16px; }
+.sau-kiste-big { width: 100%; max-height: 65dvh; object-fit: contain; border-radius: var(--radius); background: var(--surface-2); }
+.sau-kiste-card { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-2); padding: var(--space-2) 0;
   border-top: 1px solid var(--border); }
-.kiste-card:first-child { border-top: 0; }
-.kiste-card span { overflow-wrap: anywhere; }
-.kiste-card small { display: block; color: var(--muted); font-size: .75rem; }
-.kiste-textarea { width: 100%; min-height: 5.5rem; resize: vertical; }
-.kiste-progress { height: 8px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
-.kiste-progress i { display: block; height: 100%; background: var(--fun-1); transition: width .2s; }
+.sau-kiste-card:first-child { border-top: 0; }
+.sau-kiste-card span { overflow-wrap: anywhere; }
+.sau-kiste-card small { display: block; color: var(--muted); font-size: .75rem; }
+.sau-kiste-textarea { width: 100%; min-height: 5.5rem; resize: vertical; }
+.sau-kiste-progress { height: 8px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+.sau-kiste-progress i { display: block; height: 100%; background: var(--sau-hot); box-shadow: 0 0 10px var(--sau-hot); transition: width .2s; }
+@media (prefers-reduced-motion: reduce) { .sau-kiste-progress i { transition: none; } }
 `;
 
 /** Datei → verkleinertes WebP/JPEG als Daten-URL (unter MEME_MAX_CHARS) */
@@ -72,28 +82,55 @@ async function compress(file: File): Promise<string> {
   }
 }
 
-export function renderKiste(root: HTMLElement): () => void {
-  injectStyle("kiste", CSS);
-  const bar = topbar({ back: "/", title: "Meme-Kiste" });
-  document.title = "Meme-Kiste – MT Games";
-  const main = h("main", { class: "page stack-lg" });
-  replace(root, bar.el, main);
+/** Öffnet die Kiste als Vollbild-Ebene; Rückgabe schließt sie wieder. */
+export function openKiste(opts: { toast: (text: string) => void; onChange: () => void; onClose?: () => void }): () => void {
+  const { toast, onChange } = opts;
+  const sheet = h("div", { class: "sau sau-kiste", role: "dialog", "aria-modal": "true", "aria-label": "Meme-Kiste" });
+  const inner = h("div", { class: "sau-kiste-in" });
+  sheet.append(inner);
+  document.body.append(sheet);
 
   let tab: Tab = "memes";
   let list: KisteList | null = null;
   let uploading: { done: number; total: number } | null = null;
+  let detail: KisteMeme | null = null;
+  let closed = false;
   const draft: Record<CardKind, string> = { q: "", a: "" };
 
   const loggedIn = () => !!getSession().user;
+
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key !== "Escape") return;
+    if (detail) {
+      detail = null;
+      render();
+    } else close();
+  };
+  document.addEventListener("keydown", onKey);
+  const offSession = onSession(() => render());
+
+  function close(): void {
+    if (closed) return;
+    closed = true;
+    sheet.remove();
+    document.removeEventListener("keydown", onKey);
+    offSession();
+    opts.onClose?.();
+  }
 
   async function load(): Promise<void> {
     try {
       list = await request<KisteList>("/api/kiste");
     } catch (e) {
       toast((e as Error).message);
-      list = { memes: [], cards: [] };
+      list = list ?? { memes: [], cards: [] };
     }
     render();
+  }
+
+  async function changed(): Promise<void> {
+    onChange();
+    await load();
   }
 
   async function upload(files: File[]): Promise<void> {
@@ -102,6 +139,7 @@ export function renderKiste(root: HTMLElement): () => void {
     render();
     let ok = 0;
     for (const file of files) {
+      if (closed) break;
       try {
         const data = await compress(file);
         await post("/api/kiste/meme", { data });
@@ -114,39 +152,20 @@ export function renderKiste(root: HTMLElement): () => void {
     }
     uploading = null;
     toast(ok ? `🎉 ${ok} Meme${ok === 1 ? "" : "s"} in der Kiste` : "Nichts hochgeladen");
-    await load();
+    if (ok) await changed();
+    else render();
   }
 
-  function openMeme(m: KisteMeme): void {
-    const close = modal(
-      h(
-        "div",
-        { class: "stack" },
-        h("img", { class: "kiste-big", src: `/api/kiste/meme/${m.id}`, alt: m.title || "Meme" }),
-        h("p", { class: "muted small", style: "margin:0" }, `${m.title ? `${m.title} · ` : ""}von ${m.by}`),
-        loggedIn()
-          ? h(
-              "button",
-              {
-                class: "btn btn-danger-ghost",
-                onclick: async () => {
-                  if (!confirm("Meme für alle löschen?")) return;
-                  try {
-                    await post("/api/kiste/delete", { what: "meme", id: m.id });
-                    close();
-                    toast("Gelöscht");
-                    await load();
-                  } catch (e) {
-                    toast((e as Error).message);
-                  }
-                },
-              },
-              "🗑️ Löschen",
-            )
-          : null,
-        h("button", { class: "btn", onclick: () => close() }, "Schließen"),
-      ),
-    );
+  async function deleteMeme(m: KisteMeme): Promise<void> {
+    if (!confirm("Meme für alle löschen?")) return;
+    try {
+      await post("/api/kiste/delete", { what: "meme", id: m.id });
+      detail = null;
+      toast("Gelöscht");
+      await changed();
+    } catch (e) {
+      toast((e as Error).message);
+    }
   }
 
   async function addCard(kind: CardKind, text: string): Promise<void> {
@@ -154,7 +173,7 @@ export function renderKiste(root: HTMLElement): () => void {
       await post("/api/kiste/card", { kind, text });
       draft[kind] = "";
       toast("✍️ Karte gespeichert");
-      await load();
+      await changed();
     } catch (e) {
       toast((e as Error).message);
     }
@@ -164,10 +183,20 @@ export function renderKiste(root: HTMLElement): () => void {
     if (!confirm("Karte für alle löschen?")) return;
     try {
       await post("/api/kiste/delete", { what: "card", id: c.id });
-      await load();
+      await changed();
     } catch (e) {
       toast((e as Error).message);
     }
+  }
+
+  function loginHint(): HTMLElement {
+    const back = encodeURIComponent(location.pathname);
+    return h(
+      "section",
+      { class: "card stack" },
+      h("p", { style: "margin:0" }, "Zum Hochladen und Löschen brauchst du ein Konto. Danach kommst du hierher zurück."),
+      h("a", { class: "btn btn-primary", href: `/konto?weiter=${back}`, "data-link": true }, "Anmelden"),
+    );
   }
 
   function memesTab(memes: KisteMeme[]): HTMLElement[] {
@@ -191,12 +220,12 @@ export function renderKiste(root: HTMLElement): () => void {
                   h("b", null, `Lade hoch … ${uploading.done}/${uploading.total}`),
                   h(
                     "div",
-                    { class: "kiste-progress" },
+                    { class: "sau-kiste-progress" },
                     h("i", { style: `width:${Math.round((uploading.done / uploading.total) * 100)}%` }),
                   ),
                 ]
               : [
-                  h("label", { class: "btn btn-primary btn-lg kiste-upload" }, "📸 Memes hochladen", input),
+                  h("label", { class: "btn btn-primary btn-lg sau-kiste-upload" }, "📸 Memes hochladen", input),
                   h("p", { class: "muted small", style: "margin:0" }, "Du kannst viele auf einmal aus dem Fotoalbum wählen. Sie werden automatisch verkleinert."),
                 ],
           )
@@ -204,11 +233,11 @@ export function renderKiste(root: HTMLElement): () => void {
       memes.length
         ? h(
             "div",
-            { class: "kiste-grid" },
+            { class: "sau-kiste-grid" },
             memes.map((m) =>
               h(
                 "button",
-                { class: "kiste-thumb", onclick: () => openMeme(m), "aria-label": m.title || "Meme ansehen" },
+                { class: "sau-kiste-thumb", onclick: () => ((detail = m), render()), "aria-label": m.title || "Meme ansehen" },
                 h("img", { src: `/api/kiste/meme/${m.id}`, alt: "", loading: "lazy", decoding: "async" }),
               ),
             ),
@@ -219,7 +248,7 @@ export function renderKiste(root: HTMLElement): () => void {
 
   function cardsTab(kind: CardKind, cards: KisteCard[]): HTMLElement[] {
     const area = h("textarea", {
-      class: "input kiste-textarea",
+      class: "input sau-kiste-textarea",
       maxlength: CARD_MAX_LEN,
       placeholder: kind === "q" ? `z. B. „Was hat Tom im Keller versteckt?“ oder „Ich hasse ${BLANK}.“` : "z. B. „Toms Mutter beim Bauchtanz“",
       oninput: (e: Event) => (draft[kind] = (e.target as HTMLTextAreaElement).value),
@@ -251,7 +280,7 @@ export function renderKiste(root: HTMLElement): () => void {
             cards.map((c) =>
               h(
                 "div",
-                { class: "kiste-card" },
+                { class: "sau-kiste-card" },
                 h("span", null, c.text, h("small", null, `von ${c.by}`)),
                 loggedIn()
                   ? h("button", { class: "icon-btn small", "aria-label": "Löschen", onclick: () => void deleteCard(c) }, "✕")
@@ -263,18 +292,31 @@ export function renderKiste(root: HTMLElement): () => void {
     ];
   }
 
-  function loginHint(): HTMLElement {
-    return h(
-      "section",
-      { class: "card stack" },
-      h("p", { style: "margin:0" }, "Zum Hochladen und Löschen brauchst du ein Konto."),
-      h("a", { class: "btn btn-primary", href: "/konto?weiter=/kiste", "data-link": true }, "Anmelden"),
-    );
-  }
-
   function render(): void {
+    if (closed) return;
+    const head = h(
+      "div",
+      { class: "sau-kiste-head" },
+      h("h2", null, "📦 Meme-Kiste"),
+      h("button", { class: "btn", onclick: () => (detail ? ((detail = null), render()) : close()) }, detail ? "← Zurück" : "✕ Zum Spiel"),
+    );
+    if (detail) {
+      const m = detail;
+      replace(
+        inner,
+        head,
+        h(
+          "section",
+          { class: "card stack" },
+          h("img", { class: "sau-kiste-big", src: `/api/kiste/meme/${m.id}`, alt: m.title || "Meme" }),
+          h("p", { class: "muted small", style: "margin:0" }, `${m.title ? `${m.title} · ` : ""}von ${m.by}`),
+          loggedIn() ? h("button", { class: "btn btn-danger-ghost", onclick: () => void deleteMeme(m) }, "🗑️ Für alle löschen") : null,
+        ),
+      );
+      return;
+    }
     if (!list) {
-      replace(main, h("p", { class: "muted center" }, "Lade…"));
+      replace(inner, head, h("p", { class: "muted center" }, "Lade …"));
       return;
     }
     const qs = list.cards.filter((c) => c.kind === "q");
@@ -282,20 +324,16 @@ export function renderKiste(root: HTMLElement): () => void {
     const tabBtn = (id: Tab, label: string) =>
       h("button", { class: "chip", "aria-pressed": String(tab === id), onclick: () => ((tab = id), render()) }, label);
     replace(
-      main,
+      inner,
+      head,
       h(
-        "section",
-        { class: "card stack" },
-        h("h1", { class: "h2", style: "margin:0" }, "📦 Meme-Kiste"),
-        h(
-          "p",
-          { class: "muted small", style: "margin:0" },
-          "Eine gemeinsame Kiste für alle mit Konto. Alles hier landet bei 🐷 Unter aller Sau im Spiel. Jeder kann hinzufügen und löschen.",
-        ),
+        "p",
+        { class: "muted small", style: "margin:0" },
+        "Eine gemeinsame Kiste für alle mit Konto. Was hier drin ist, kommt ins Spiel. Jeder kann hinzufügen und löschen.",
       ),
       h(
         "div",
-        { class: "kiste-tabs" },
+        { class: "sau-kiste-tabs" },
         tabBtn("memes", `🖼️ Memes (${list.memes.length})`),
         tabBtn("q", `❓ Fragen (${qs.length})`),
         tabBtn("a", `💬 Antworten (${as.length})`),
@@ -305,10 +343,6 @@ export function renderKiste(root: HTMLElement): () => void {
   }
 
   render();
-  void sessionReady().then(load);
-  const off = onSession(() => render());
-  return () => {
-    off();
-    bar.dispose();
-  };
+  void load();
+  return close;
 }

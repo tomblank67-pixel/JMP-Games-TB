@@ -96,7 +96,7 @@ export function renderPrivacy(root: HTMLElement): () => void {
       section(
         "Meme-Kiste (für „Unter aller Sau“)",
         p(
-          "Wer angemeldet ist, kann Bilder und eigene Spielkarten in die gemeinsame Meme-Kiste legen. ",
+          "Wer angemeldet ist, kann im Spiel „Unter aller Sau“ (Knopf 📦) Bilder und eigene Spielkarten in die gemeinsame Meme-Kiste legen. ",
           "Diese Inhalte werden ",
           b("dauerhaft"),
           " gespeichert und sind für alle Nutzer der Seite sichtbar, zusammen mit dem Anzeigenamen der Person, ",

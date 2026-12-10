@@ -33,6 +33,10 @@ export const MEME_ROUND_NAMES = ["Aus", "Selten", "Oft", "Sehr oft"] as const;
 export const MEME_HAND_MAX = 4;
 /** Ungefähr jede wievielte Antwortkarte ein Joker ist */
 export const JOKER_EVERY = 22;
+/** Zusätzliche Bildunterschrift-Karten pro Spieler in einer Meme-Runde (nur für diese Runde) */
+export const CAPTION_EXTRA = 3;
+/** Anteil der Reaktionsfragen unter den Text-Fragen, wenn Meme-Karten auf der Hand sind */
+export const REACTION_SHARE = 0.3;
 
 export interface Settings {
   mode: Mode;
@@ -44,6 +48,8 @@ export interface Settings {
   /** Meme-Karten auf der Hand (0–4) */
   memeHand: number;
   jokers: boolean;
+  /** In Meme-Runden darf jeder statt einer Karte eine eigene Unterschrift tippen */
+  memeFree: boolean;
   /** Bedenkzeit in Sekunden (0 = keine) */
   pickTime: number;
   /** Quellen aus dem Pool */
@@ -59,6 +65,7 @@ export const DEFAULT_SETTINGS: Settings = {
   memeRounds: 2,
   memeHand: 2,
   jokers: true,
+  memeFree: true,
   pickTime: 0,
   useUploads: true,
   useImgflip: true,
@@ -79,8 +86,8 @@ export const POOL_MAX = { uploads: 1500, imgflip: 200, qs: 400, as: 1200 } as co
 
 /** Fragekarte: Text mit 0–2 Lücken oder ein Meme-Bild (Antwort = Bildunterschrift) */
 export type Question = { text: string; blanks: number } | { meme: string };
-/** Antwortkarte */
-export type Answer = { text: string } | { meme: string } | { joker: true };
+/** Antwortkarte (`cap` = Bildunterschrift, nur für die aktuelle Meme-Runde auf der Hand) */
+export type Answer = { text: string; cap?: boolean } | { meme: string } | { joker: true };
 /** Karte auf der Hand (mit fester ID, damit Züge eindeutig sind) */
 export type HandCard = Answer & { id: number };
 /** Gelegte Karte (Joker sind dann schon ausgefüllt) */
@@ -156,6 +163,7 @@ export function settingsPatchError(patch: unknown): string | null {
         if (!(PICK_TIMES as readonly number[]).includes(v as number)) return "Ungültige Bedenkzeit";
         break;
       case "jokers":
+      case "memeFree":
       case "useUploads":
       case "useImgflip":
       case "useCustom":

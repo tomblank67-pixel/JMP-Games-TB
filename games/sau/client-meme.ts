@@ -40,10 +40,11 @@ export const MEME_CSS = `
 .sau-acard { position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: var(--space-2);
   min-height: 112px; padding: var(--space-3); border-radius: var(--radius); background: white; color: black;
   border: 2px solid color-mix(in srgb, black 12%, white); box-shadow: var(--shadow); text-align: left;
-  font: inherit; font-weight: 750; font-size: .98rem; line-height: 1.25; overflow-wrap: anywhere; }
+  font: inherit; font-weight: 750; font-size: .98rem; line-height: 1.25; overflow-wrap: break-word; hyphens: auto; }
 .sau-acard small { font-size: .62rem; font-weight: 700; opacity: .45; letter-spacing: .05em; }
 .sau-acard.meme { padding: 0; overflow: hidden; background: black; min-height: 112px; justify-content: center; }
 .sau-acard.meme img { width: 100%; height: 100%; max-height: 180px; object-fit: cover; display: block; }
+.sau-acard.cap { background: color-mix(in srgb, var(--fun-3) 45%, white); border-color: var(--fun-3); }
 .sau-acard.joker { background: color-mix(in srgb, var(--fun-3) 30%, white); border-style: dashed; border-color: var(--fun-2); }
 `;
 
@@ -104,10 +105,11 @@ export function answerEl(card: Answer | Played, tag = "Unter aller Sau"): HTMLEl
   if ("joker" in card && !("text" in card)) {
     return h("div", { class: "sau-acard joker" }, h("span", null, "✍️ Joker – schreib selbst was Schlimmes"), h("small", null, tag));
   }
+  const cap = "cap" in card && !!card.cap;
   return h(
     "div",
-    { class: `sau-acard${"joker" in card && card.joker ? " joker" : ""}` },
+    { class: `sau-acard${"joker" in card && card.joker ? " joker" : ""}${cap ? " cap" : ""}` },
     h("span", null, card.text),
-    h("small", null, tag),
+    h("small", null, cap ? "🖼️ Bildunterschrift" : tag),
   );
 }

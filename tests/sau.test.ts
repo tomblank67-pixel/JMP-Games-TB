@@ -4,8 +4,8 @@
  *   npm test
  */
 import sau, { type Move, type State, type View } from "../games/sau/server";
-import { PACK_CARDS } from "../games/sau/cards";
-import { HAND_SIZE, PACK_IDS, fillSentence, readPool, readSettings, textQuestion } from "../games/sau/rules";
+import { CAPTIONS, PACK_CARDS, REACTIONS } from "../games/sau/cards";
+import { CAPTION_EXTRA, HAND_SIZE, PACK_IDS, fillSentence, readPool, readSettings, textQuestion } from "../games/sau/rules";
 import { blanksOf, cardError, cleanCardText, isMemeRef, memeImageError, memeUrl } from "../shared/kiste";
 import type { GameContext } from "../games/types";
 
@@ -362,6 +362,78 @@ test("Viele Runden mit Memes und Jokern laufen stabil (Stapel mischen neu)", () 
     for (const p of m.ctx.players) assert(m.state.hands[p.id].length >= HAND_SIZE - 2);
     m.ok("p1", { type: "next" });
   }
+});
+
+test("Meme-Runde: Bildunterschriften kommen dazu und verschwinden danach", () => {
+  const m = makeMatch(3, { seed: 21 });
+  m.ok("p1", { type: "pool", pool: POOL });
+  m.ok("p1", { type: "settings", patch: { memeRounds: 3, memeHand: 0 } });
+  m.ok("p1", { type: "start" });
+  let sawMeme = false;
+  for (let r = 0; r < 15; r++) {
+    const caps = (id: string) => m.state.hands[id].filter((c) => "cap" in c && c.cap).length;
+    if (m.state.question && "meme" in m.state.question) {
+      sawMeme = true;
+      eq(caps("p2"), CAPTION_EXTRA, "Bildunterschriften");
+      eq(m.state.hands.p2.length, HAND_SIZE + CAPTION_EXTRA);
+      const cap = m.state.hands.p2.find((c) => "cap" in c && c.cap)!;
+      m.ok("p2", { type: "play", ids: [cap.id] });
+    } else {
+      eq(caps("p2"), 0, "keine Bildunterschriften in Text-Runden");
+    }
+    m.playAll();
+    m.revealAll();
+    if (m.state.phase === "vote") m.ok("p1", { type: "force" });
+    m.state.final = false;
+    m.ok("p1", { type: "next" });
+  }
+  assert(sawMeme, "keine Meme-Runde erlebt");
+});
+
+test("Freitext nur in Meme-Runden und nur wenn erlaubt", () => {
+  const m = makeMatch(3);
+  m.ok("p1", { type: "pool", pool: POOL });
+  m.ok("p1", { type: "start" });
+  m.state.question = textQuestion("Was ist schlimmer als ___?");
+  assert(m.move("p2", { type: "play", ids: [], free: "Hallo" }) !== null, "Text-Runde");
+  m.state.question = { meme: "i:1bij.jpg" };
+  assert(m.move("p2", { type: "play", ids: [], free: "   " }) !== null, "leer");
+  assert(m.move("p2", { type: "play", ids: [m.state.hands.p2[0].id], free: "x" }) !== null, "beides");
+  m.state.settings.memeFree = false;
+  assert(m.move("p2", { type: "play", ids: [], free: "Hallo" }) !== null, "ausgeschaltet");
+  m.state.settings.memeFree = true;
+  m.ok("p2", { type: "play", ids: [], free: "  Ich,\n wenn  " });
+  eq(m.state.subs.p2, [{ text: "Ich, wenn", joker: true }]);
+});
+
+test("Reaktionsfragen kommen mit Meme-Karten, ohne Insider keine Namen-Platzhalter", () => {
+  const m = makeMatch(3, { seed: 4 });
+  m.ok("p1", { type: "pool", pool: POOL });
+  m.ok("p1", { type: "settings", patch: { memeRounds: 0, memeHand: 2, packs: ["basis"] } });
+  m.ok("p1", { type: "start" });
+  let reactions = 0;
+  for (let r = 0; r < 30; r++) {
+    const q = m.state.question!;
+    assert("text" in q, "Text-Frage");
+    if (REACTIONS.some((x) => x === q.text)) {
+      reactions++;
+      eq(q.blanks, 0);
+      const meme = m.state.hands.p2.find((c) => "meme" in c)!;
+      m.ok("p2", { type: "play", ids: [meme.id] });
+    }
+    m.playAll();
+    m.revealAll();
+    if (m.state.phase === "vote") m.ok("p1", { type: "force" });
+    m.state.final = false;
+    m.ok("p1", { type: "next" });
+  }
+  assert(reactions > 0, "keine Reaktionsfrage");
+});
+
+test("Bildunterschriften und Reaktionen sind sauber", () => {
+  assert(CAPTIONS.length >= 150 && REACTIONS.length >= 30);
+  for (const c of CAPTIONS) assert(cardError("a", cleanCardText(c)) === null && c.length <= 140, c);
+  for (const r of REACTIONS) assert(blanksOf(r) === 0, r);
 });
 
 // ------------------------------------------------------------------ Lauf

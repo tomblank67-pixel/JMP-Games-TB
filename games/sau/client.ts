@@ -185,6 +185,8 @@ export default defineClient<View, Move>((root, api) => {
   let sendBtn: HTMLButtonElement | null = null;
   let timerEl: HTMLElement | null = null;
   let spokenKey = "";
+  /** eigene Bildunterschrift (Meme-Runde, Freitext) */
+  let freeText = "";
   let lastRound = -1;
   let poolRequested = false;
   let poolBusy = false;
@@ -438,6 +440,12 @@ export default defineClient<View, Move>((root, api) => {
           h("div", { class: "lbl" }, h("b", null, "🃏 Joker-Karten"), h("small", null, "selbst was draufschreiben")),
           TOGGLE(s.jokers, (jokers) => setSetting({ jokers })),
         ),
+        h(
+          "div",
+          { class: "sau-row" },
+          h("div", { class: "lbl" }, h("b", null, "🖼️ Eigene Unterschrift in Meme-Runden"), h("small", null, "statt einer Karte selbst tippen")),
+          TOGGLE(s.memeFree, (memeFree) => setSetting({ memeFree })),
+        ),
         h("div", { class: "label" }, "Bedenkzeit"),
         h(
           "div",
@@ -500,6 +508,11 @@ export default defineClient<View, Move>((root, api) => {
         const c = view.hand.find((x) => x.id === id);
         return !c || !("joker" in c) || (jokerText[id] ?? "").trim().length > 0;
       });
+      if (freeText.trim()) {
+        sendBtn.disabled = false;
+        sendBtn.textContent = "🐷 Eigene Unterschrift legen";
+        return;
+      }
       sendBtn.disabled = sel.length !== n || !jokersOk;
       sendBtn.textContent = sel.length === n ? "🐷 Karte legen" : n === 1 ? "Wähl eine Karte" : `Wähl ${n} Karten (${sel.length}/${n})`;
     }
@@ -559,9 +572,25 @@ export default defineClient<View, Move>((root, api) => {
     const preview = h("div");
     const jokerBox = h("div", { class: "stack" });
     const handEl = h("div", { class: "sau-hand" });
+    const previewCards = (): Played[] | null =>
+      freeText.trim() ? [{ text: freeText.trim(), joker: true }] : sel.length ? selectedPlayed(view.hand) : null;
+    const freeIn =
+      "meme" in q && view.settings.memeFree
+        ? h("input", {
+            class: "input sau-joker-in",
+            maxlength: JOKER_MAX_LEN,
+            placeholder: "✍️ … oder eigene Unterschrift tippen",
+            value: freeText,
+            oninput: (e: Event) => {
+              freeText = (e.target as HTMLInputElement).value;
+              if (freeText.trim() && sel.length) sel = [];
+              redraw();
+            },
+          })
+        : null;
 
     const redraw = () => {
-      replace(preview, questionEl(q, sel.length ? selectedPlayed(view.hand) : null));
+      replace(preview, questionEl(q, previewCards()));
       for (const btn of handEl.querySelectorAll<HTMLButtonElement>(".sau-pick")) {
         const id = Number(btn.dataset.id);
         const idx = sel.indexOf(id);
@@ -583,7 +612,7 @@ export default defineClient<View, Move>((root, api) => {
               value: jokerText[id] ?? "",
               oninput: (e: Event) => {
                 jokerText[id] = (e.target as HTMLInputElement).value;
-                replace(preview, questionEl(q, selectedPlayed(view.hand)));
+                replace(preview, questionEl(q, previewCards()));
                 updatePickStatus();
               },
             }),
@@ -605,6 +634,10 @@ export default defineClient<View, Move>((root, api) => {
           disabled: !allowed,
           "aria-pressed": "false",
           onclick: () => {
+            if (freeIn && freeText) {
+              freeText = "";
+              freeIn.value = "";
+            }
             const i = sel.indexOf(card.id);
             if (i >= 0) sel.splice(i, 1);
             else {
@@ -624,6 +657,11 @@ export default defineClient<View, Move>((root, api) => {
       {
         class: "btn btn-primary btn-lg",
         onclick: () => {
+          if (voiceOn()) unlockVoice();
+          if (freeText.trim()) {
+            api.sendMove({ type: "play", ids: [], free: freeText.trim() });
+            return;
+          }
           const texts = sel.map((id) => {
             const c = view.hand.find((x) => x.id === id);
             return c && "joker" in c ? (jokerText[id] ?? "").trim() : null;
@@ -637,7 +675,7 @@ export default defineClient<View, Move>((root, api) => {
 
     const hint =
       "meme" in q
-        ? "Deine Karte wird zur Bildunterschrift."
+        ? "Deine Karte wird zur Bildunterschrift. Die gelben Karten gibt's nur in dieser Runde."
         : n > 1
           ? `Wähl ${n} Karten – in der Reihenfolge der Lücken.`
           : memeAllowed(q) && view.hand.some((c) => "meme" in c)
@@ -648,6 +686,7 @@ export default defineClient<View, Move>((root, api) => {
       main,
       preview,
       h("p", { class: "muted small sau-hint" }, hint),
+      freeIn,
       jokerBox,
       handEl,
       waitEl,
@@ -931,6 +970,7 @@ export default defineClient<View, Move>((root, api) => {
     if (view.round !== lastRound) {
       lastRound = view.round;
       sel = [];
+      freeText = "";
       for (const k of Object.keys(jokerText)) delete jokerText[Number(k)];
     }
 

@@ -14,8 +14,9 @@
  * wer wofür gestimmt hat, die Stapel.
  */
 import { defineGame, type GameContext } from "../types";
-import { PACK_CARDS } from "./cards";
+import { CAPTIONS, PACK_CARDS, REACTIONS } from "./cards";
 import {
+  CAPTION_EXTRA,
   DEFAULT_SETTINGS,
   EMPTY_POOL,
   HAND_SIZE,
@@ -23,6 +24,7 @@ import {
   JOKER_MAX_LEN,
   MEME_ROUND_SHARE,
   NAME_TOKEN,
+  REACTION_SHARE,
   VOTE_MS,
   memeAllowed,
   needed,
@@ -63,6 +65,9 @@ export interface State {
   qDeck: string[];
   aDeck: string[];
   mDeck: string[];
+  /** Bildunterschriften (Meme-Runden) und Reaktionsfragen */
+  capDeck: string[];
+  rDeck: string[];
   /** gelegte Karten dieser Runde: Spieler → Karten */
   subs: Record<string, Played[]>;
   /** Reihenfolge beim Aufdecken (Spieler-IDs, gemischt) */
@@ -83,7 +88,7 @@ export type Move =
   | { type: "settings"; patch: Partial<Settings> }
   | { type: "pool"; pool: Pool }
   | { type: "start" }
-  | { type: "play"; ids: number[]; texts?: (string | null)[] }
+  | { type: "play"; ids: number[]; texts?: (string | null)[]; free?: string }
   | { type: "swap" }
   | { type: "next" }
   | { type: "vote"; index: number }
@@ -188,22 +193,44 @@ function drawQuestion(s: State, ctx: GameContext): Question {
     const meme = drawMeme(s, ctx);
     if (meme) return { meme };
   }
+  if (memes.length > 0 && s.settings.memeHand > 0 && ctx.random() < REACTION_SHARE) {
+    if (!s.rDeck?.length) {
+      const insider = s.settings.packs.includes("insider");
+      s.rDeck = shuffle(REACTIONS.filter((r) => insider || !r.includes(NAME_TOKEN)), ctx.random);
+    }
+    const raw = s.rDeck.pop();
+    if (raw) return textQuestion(raw.includes(NAME_TOKEN) ? withName(raw, randomOtherName(ctx, null)) : raw);
+  }
   if (s.qDeck.length === 0) s.qDeck = shuffle(sources(s).qs, ctx.random);
   const raw = s.qDeck.pop() ?? "___";
   return textQuestion(raw.includes(NAME_TOKEN) ? withName(raw, randomOtherName(ctx, null)) : raw);
 }
 
+const isCap = (c: HandCard) => "cap" in c && !!c.cap;
+
 function refillHand(s: State, ctx: GameContext, id: string): void {
   const hand = (s.hands[id] ??= []);
+  const normal = () => hand.filter((c) => !isCap(c)).length;
   const memeTarget = sources(s).memes.length ? s.settings.memeHand : 0;
   let memes = hand.filter((c) => "meme" in c).length;
-  while (memes < memeTarget && hand.length < HAND_SIZE) {
+  while (memes < memeTarget && normal() < HAND_SIZE) {
     const meme = drawMeme(s, ctx);
     if (!meme) break;
     hand.push({ id: s.nextId++, meme });
     memes++;
   }
-  while (hand.length < HAND_SIZE) hand.push({ id: s.nextId++, ...drawText(s, ctx, id) });
+  while (normal() < HAND_SIZE) hand.push({ id: s.nextId++, ...drawText(s, ctx, id) });
+}
+
+/** Meme-Runde: ein paar Bildunterschriften dazu (vorne auf der Hand) */
+function dealCaptions(s: State, ctx: GameContext, id: string): void {
+  if (!s.question || !("meme" in s.question)) return;
+  const caps: HandCard[] = [];
+  for (let i = 0; i < CAPTION_EXTRA; i++) {
+    if (!s.capDeck?.length) s.capDeck = shuffle(CAPTIONS, ctx.random);
+    caps.push({ id: s.nextId++, text: s.capDeck.pop()!, cap: true });
+  }
+  s.hands[id] = [...caps, ...(s.hands[id] ?? [])];
 }
 
 function startRound(s: State, ctx: GameContext): void {
@@ -217,7 +244,12 @@ function startRound(s: State, ctx: GameContext): void {
   s.winners = [];
   s.voteEnds = null;
   s.pickEnds = s.settings.pickTime > 0 ? ctx.now() + s.settings.pickTime * 1000 : null;
-  for (const p of ctx.players) refillHand(s, ctx, p.id);
+  for (const p of ctx.players) {
+    // Bildunterschriften gelten nur für ihre Meme-Runde
+    s.hands[p.id] = (s.hands[p.id] ?? []).filter((c) => !isCap(c));
+    refillHand(s, ctx, p.id);
+    if (p.id !== s.judge) dealCaptions(s, ctx, p.id);
+  }
   s.phase = "pick";
 }
 
@@ -299,6 +331,8 @@ export default defineGame<State, Move, View>({
       qDeck: [],
       aDeck: [],
       mDeck: [],
+      capDeck: [],
+      rDeck: [],
       subs: {},
       order: [],
       shown: 0,
@@ -341,6 +375,11 @@ export default defineGame<State, Move, View>({
         if (s.judge === pid) return "Du bist diese Runde der Richter";
         if (s.subs[pid]) return "Du hast schon gelegt";
         const ids = m.ids;
+        if (m.free !== undefined) {
+          if (!("meme" in s.question) || !s.settings.memeFree) return "Eigenen Text gibt's nur in Meme-Runden";
+          if (!Array.isArray(ids) || ids.length !== 0) return "Entweder Karte oder eigener Text";
+          return cleanCardText(m.free, JOKER_MAX_LEN).length > 0 ? null : "Schreib eine Bildunterschrift";
+        }
         const n = needed(s.question);
         if (!Array.isArray(ids) || ids.length !== n || !ids.every(isInt) || new Set(ids).size !== n) {
           return n === 1 ? "Wähl genau eine Karte" : `Wähl genau ${n} Karten`;
@@ -410,6 +449,11 @@ export default defineGame<State, Move, View>({
         break;
       case "play": {
         const hand = s.hands[pid];
+        if (move.free !== undefined) {
+          s.subs[pid] = [{ text: cleanCardText(move.free, JOKER_MAX_LEN), joker: true }];
+          if (pickers(s, ctx).every((id) => s.subs[id])) endPick(s, ctx);
+          break;
+        }
         const played: Played[] = move.ids.map((id, i) => {
           const card = hand.find((c) => c.id === id)!;
           if ("meme" in card) return { meme: card.meme };
@@ -426,6 +470,7 @@ export default defineGame<State, Move, View>({
         s.scores[pid] = (s.scores[pid] ?? 0) - 1;
         s.hands[pid] = [];
         refillHand(s, ctx, pid);
+        dealCaptions(s, ctx, pid);
         break;
       case "next":
         if (s.phase === "reveal") {

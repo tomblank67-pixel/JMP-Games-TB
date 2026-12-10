@@ -229,6 +229,9 @@ games/
   sau/                  „Unter aller Sau“ (Lückensätze + Memes, 3–16, ab 18; Abstimmung (Standard) oder Richter)
                         Phase "prep": Host-Einstellungen + Pool laden; Phasen pick → reveal → vote → result → done
                         cards.ts = Kartenkatalog nach Paketen (Basis, Versaut, Schwarz, Ekelig, Deutsch, Insider mit {name}),
+                        dazu CAPTIONS (Bildunterschriften: in Meme-Runden bekommt jeder CAPTION_EXTRA davon nur für die
+                        Runde, Flag `cap`) und REACTIONS (Fragen ohne Lücke, auf die ein Meme passt; Anteil REACTION_SHARE,
+                        wenn Meme-Karten auf der Hand sind); Freitext in Meme-Runden (Setting memeFree, Move play mit `free`),
                         rules.ts = Einstellungen, Pool-Prüfung, Satz füllen; client-meme.ts = Karten/Meme-Darstellung
                         (Schwarz/Weiß bzw. Meme-Schrift = Bildinhalt → Farbwörter black/white), client-voice.ts = Vorlesen
                         (speechSynthesis, pro Gerät `jmp.sau.voice`, Standard nur Host); Kachelbild: public/sau/thumb.svg

@@ -82,7 +82,7 @@ export function renderPrivacy(root: HTMLElement): () => void {
             "bis ein Freund bestätigt oder die Anfrage verfällt",
           "Spiel-Sammlungen, die du selbst erspielst (z. B. dein Inventar mit seltenen Drops in „Kistenrausch“)",
           "dein Münzstand in „Kistenrausch“ (heute ausgegebene Tagesmünzen und Münzen aus Verkäufen)",
-          "in „Querbeet“: deine Münzen, gekaufte Lackierungen/Neon-Licht und dein Tagesbestwert auf der Tagesstrecke " +
+          "in „Querbeet“: dein Tagesbestwert auf der Tagesstrecke " +
             "(sehen deine Freunde und Mitglieder deiner Gruppen in der Tagesrangliste; ältere Tage werden nach 14 Tagen gelöscht)",
         ),
         p(

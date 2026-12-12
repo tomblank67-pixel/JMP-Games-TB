@@ -3,7 +3,7 @@
  *
  * Zwei Ebenen:
  *   Seite   – Vorbereitung/Ergebnis: Modus + Runden (Host), Rundenergebnis, Garage (Fahrzeug,
- *             Lackierung, Neon – Münzen liegen im Konto), Tagesrangliste (Freunde & Gruppen).
+ *             Lackierung, Neon – alles frei wählbar), Tagesrangliste (Freunde & Gruppen).
  *   Rennen  – bildschirmfüllende Fahrt (client-engine.ts) mit Geistern der Mitspieler.
  *             Nach dem Crash: Ergebnis-Karte, Live-Stand der anderen, Trainingsfahrt.
  *             Im Rundenergebnis bleibt die Fahrt im Hintergrund; allein tippt man einfach
@@ -22,15 +22,10 @@ import { createEngine } from "./client-engine";
 import {
   BASE_PAINT,
   CAR_IDS,
-  NEON_PRICE,
-  coinsFor,
   fmt,
   isCarId,
-  ownsPaint,
   paintChoices,
-  readGarage,
   type CarId,
-  type Garage,
 } from "./rules";
 import { PROGRESS_EVERY_MS, ROUND_OPTIONS, type Mode, type Move, type View } from "./server";
 
@@ -135,15 +130,10 @@ const CSS = `
 .querbeet-car img { width: 40px; height: 72px; display: block; }
 .querbeet-car small { font-weight: 500; color: var(--muted); font-size: 0.72rem; }
 .querbeet-car[aria-pressed="true"] { border-color: var(--accent); background: var(--surface); }
-.querbeet-paints { display: flex; flex-wrap: wrap; gap: var(--space-5) var(--space-3); justify-content: center; padding: var(--space-1) 0 var(--space-4); }
+.querbeet-paints { display: flex; flex-wrap: wrap; gap: var(--space-3); justify-content: center; padding: var(--space-1) 0; }
 .querbeet-paint { width: 44px; height: 44px; border-radius: 50%; border: 3px solid var(--surface); box-shadow: 0 0 0 2px var(--border); position: relative; cursor: pointer; padding: 0; touch-action: manipulation; }
 .querbeet-paint[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--accent); }
-.querbeet-paint.lock::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--surface) 60%, transparent) 0 4px, transparent 4px 8px); }
-.querbeet-paint small { position: absolute; left: 50%; top: 44px; transform: translateX(-50%); font-weight: 700; font-size: 0.7rem; color: var(--muted); }
-.querbeet-coins { display: inline-flex; align-items: center; gap: 5px; font-weight: 800; color: var(--text); }
-.querbeet-coin { display: inline-block; width: 14px; height: 14px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, color-mix(in srgb, var(--fun-3) 30%, white), var(--fun-3) 50%, color-mix(in srgb, var(--fun-3) 70%, black)); vertical-align: -2px; flex: none; }
 .querbeet-neon[aria-pressed="true"] { background: color-mix(in srgb, var(--fun-5) 25%, var(--surface)); border-color: var(--fun-5); }
-.querbeet-msg { min-height: 1.4em; text-align: center; }
 .querbeet-toggle { display: flex; align-items: center; gap: var(--space-2); min-height: var(--tap); font-weight: 600; }
 .querbeet-toggle input { width: 22px; height: 22px; accent-color: var(--accent); }
 
@@ -179,7 +169,7 @@ const CSS = `
 .querbeet-count { position: absolute; left: 50%; top: 32%; transform: translate(-50%, -50%); font-size: 110px; font-weight: 800; line-height: 1; pointer-events: none; opacity: 0; }
 .querbeet-count.on { opacity: 1; animation: querbeet-tick 1s ease-out infinite; }
 .querbeet-pads { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-between; padding: 0 calc(env(safe-area-inset-right) + 14px) calc(env(safe-area-inset-bottom) + 14px) calc(env(safe-area-inset-left) + 14px); pointer-events: none; }
-.querbeet-pad { width: 76px; height: 76px; border-radius: 50%; background: rgb(0 0 0 / 0.22); border: 2px solid rgb(255 255 255 / 0.7); display: grid; place-items: center; transition: transform 0.08s, background 0.08s; }
+.querbeet-pad { width: 104px; height: 104px; border-radius: 50%; background: rgb(0 0 0 / 0.22); border: 2px solid rgb(255 255 255 / 0.7); display: grid; place-items: center; transition: transform 0.08s, background 0.08s; }
 .querbeet-pad.on { background: rgb(0 0 0 / 0.45); transform: scale(0.92); }
 .querbeet-standings { position: absolute; left: calc(env(safe-area-inset-left) + 12px); top: calc(env(safe-area-inset-top) + 74px); display: grid; gap: 4px; pointer-events: none; font-size: 13px; max-width: 46vw; }
 .querbeet-standings div { background: rgb(0 0 0 / 0.4); border-radius: 10px; padding: 2px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
@@ -189,7 +179,6 @@ const CSS = `
 .querbeet-layer:empty { display: none; }
 .querbeet-over { pointer-events: auto; width: min(420px, 100%); max-height: 100%; overflow: auto; text-align: center; color: var(--text); }
 .querbeet-big { font-size: 52px; font-weight: 800; line-height: 1; margin: var(--space-2) 0 2px; font-variant-numeric: tabular-nums; }
-.querbeet-earn { font-weight: 800; display: flex; align-items: center; justify-content: center; gap: 6px; }
 @keyframes querbeet-pop { 0% { opacity: 0; transform: translate(-50%, 10px) scale(0.8); } 18% { opacity: 1; transform: translate(-50%, 0) scale(1.1); } 100% { opacity: 0; transform: translate(-50%, -44px) scale(1); } }
 @keyframes querbeet-bump { 0% { transform: scale(1.7); } 60% { transform: scale(0.92); } 100% { transform: scale(1); } }
 @keyframes querbeet-fire { from { transform: scale(1); } to { transform: scale(1.12); } }
@@ -241,11 +230,8 @@ export default defineClient<View, Move>((root, api) => {
   /** Live-Punkte der anderen (aus dem Relay) */
   const live = new Map<string, { s: number; c: boolean; at: number }>();
 
-  let garage: Garage | null = null;
-  let garageState: "loading" | "guest" | "ok" = "loading";
+  let accountState: "loading" | "guest" | "ok" = "loading";
   let daily: Daily[] = [];
-  let pending: string | null = null;
-  let shopMsg = "";
 
   // ---------------------------------------------------------------- DOM
 
@@ -272,89 +258,27 @@ export default defineClient<View, Move>((root, api) => {
   const isHost = () => !!view && view.hostId === you;
   const serverNow = () => Date.now() + offset;
   const myRunner = () => (view ? view.runners[you] : undefined);
+  /** Alle Lackierungen und Neon sind frei wählbar (nichts zum Freischalten) */
   const paintOf = (car: CarId) => {
     const p = prefs.paint[car];
-    return p && ownsPaint(garage, car, p) ? p : BASE_PAINT[car];
+    return p && paintChoices(car).includes(p) ? p : BASE_PAINT[car];
   };
-  const neonOf = (car: CarId) => !!prefs.neon[car] && !!garage?.neon.includes(car);
-  const coinEl = (n: number) => h("span", { class: "querbeet-coins" }, h("i", { class: "querbeet-coin" }), fmt(n));
+  const neonOf = (car: CarId) => !!prefs.neon[car];
 
-  // ---------------------------------------------------------------- Konto: Garage + Tagesrangliste
+  // ---------------------------------------------------------------- Konto: Tagesrangliste
 
-  async function loadGarage(): Promise<void> {
+  async function loadDaily(): Promise<void> {
     if (!getSession().user) {
-      garageState = "guest";
-      garage = null;
+      accountState = "guest";
       render();
       return;
     }
     try {
-      const res = await request<Garage & { day: string; daily: Daily[] }>("/api/me/querbeet");
-      garage = readGarage(res.coins, res);
+      const res = await request<{ day: string; daily: Daily[] }>("/api/me/querbeet");
       daily = Array.isArray(res.daily) ? res.daily : [];
-      garageState = "ok";
+      accountState = "ok";
     } catch {
-      garageState = "guest";
-      garage = null;
-    }
-    render();
-  }
-
-  async function buy(car: CarId, item: string): Promise<void> {
-    try {
-      const res = await post<Garage & { daily: Daily[] }>("/api/me/querbeet/buy", { car, item });
-      garage = readGarage(res.coins, res);
-      daily = Array.isArray(res.daily) ? res.daily : daily;
-      if (item === "neon") prefs.neon[car] = true;
-      else prefs.paint[car] = item;
-      savePrefs();
-      shopMsg = item === "neon" ? "Gekauft! Leuchtet nachts am schönsten." : "Gekauft!";
-      engine.unlockAudio();
-      engine.sfx("bonus");
-    } catch (e) {
-      shopMsg = e instanceof Error ? e.message : "Kauf hat nicht geklappt";
-    }
-    pending = null;
-    render();
-  }
-
-  function onPaint(car: CarId, color: string, price: number): void {
-    if (ownsPaint(garage, car, color)) {
-      prefs.paint[car] = color;
-      pending = null;
-      shopMsg = "";
-      savePrefs();
-    } else if (!garage) {
-      shopMsg = "Mit Konto sammelst du Münzen für neue Lackierungen.";
-    } else if (garage.coins < price) {
-      shopMsg = `Dir fehlen noch ${fmt(price - garage.coins)} Münzen – Sterne einsammeln!`;
-      pending = null;
-    } else if (pending !== color) {
-      pending = color;
-      shopMsg = `Nochmal tippen zum Kaufen (${fmt(price)} Münzen).`;
-    } else {
-      void buy(car, color);
-      return;
-    }
-    render();
-  }
-
-  function onNeon(car: CarId): void {
-    if (garage?.neon.includes(car)) {
-      prefs.neon[car] = !prefs.neon[car];
-      savePrefs();
-      shopMsg = "";
-    } else if (!garage) {
-      shopMsg = "Mit Konto sammelst du Münzen für Neon-Licht.";
-    } else if (garage.coins < NEON_PRICE) {
-      shopMsg = `Dir fehlen noch ${fmt(NEON_PRICE - garage.coins)} Münzen.`;
-      pending = null;
-    } else if (pending !== "neon") {
-      pending = "neon";
-      shopMsg = `Nochmal tippen zum Kaufen (${fmt(NEON_PRICE)} Münzen).`;
-    } else {
-      void buy(car, "neon");
-      return;
+      accountState = "guest";
     }
     render();
   }
@@ -377,7 +301,7 @@ export default defineClient<View, Move>((root, api) => {
   function onRunOver(r: RunResult): void {
     myResult = r;
     if (!r.training && view && view.phase === "race" && myRunner()?.alive) {
-      api.sendMove({ type: "crash", round: view.round, dist: r.dist, score: r.score, coins: r.coins, why: r.why || undefined });
+      api.sendMove({ type: "crash", round: view.round, dist: r.dist, score: r.score, why: r.why || undefined });
       crashRelayUntil = Date.now() + 1500;
     }
     renderLayer();
@@ -473,16 +397,6 @@ export default defineClient<View, Move>((root, api) => {
       .sort((a, b) => b.score - a.score);
   }
 
-  function earnLine(r: RunResult): HTMLElement {
-    const coins = coinsFor(r.dist, r.coins);
-    return h(
-      "p",
-      { class: "querbeet-earn" },
-      h("i", { class: "querbeet-coin" }),
-      garage ? `+${fmt(coins)} Münzen` : `Mit Konto hättest du jetzt +${fmt(coins)} Münzen`,
-    );
-  }
-
   function renderLayer(): void {
     const v = view;
     if (!v) return replace(layer);
@@ -505,7 +419,6 @@ export default defineClient<View, Move>((root, api) => {
           h("div", { class: "h2" }, r.training ? "Training vorbei" : "Crash!"),
           h("div", { class: "querbeet-big" }, fmt(r.score)),
           h("p", { class: "muted small" }, `${fmt(r.dist)} m + ${fmt(r.score - r.dist)} Bonus${r.why ? ` · ${r.why}` : ""}`),
-          r.training ? null : earnLine(r),
           waiting.length ? h("p", null, `Noch unterwegs: ${waiting.join(", ")}`) : null,
           h("button", { class: "btn btn-primary btn-lg", onclick: () => startEngine(v, true) }, r.training ? "Nochmal trainieren" : "Trainingsfahrt"),
           h("p", { class: "muted small" }, "Training zählt nicht – nur zum Üben, bis alle durch sind."),
@@ -528,7 +441,6 @@ export default defineClient<View, Move>((root, api) => {
             ? [
                 h("div", { class: "querbeet-big" }, fmt(mine.score)),
                 h("p", { class: "muted small" }, `${fmt(mine.dist)} m + ${fmt(mine.score - mine.dist)} Bonus${mine.why ? ` · ${mine.why}` : ""} · Rekord ${fmt(v.best[you] ?? 0)}`),
-                myResult && !myResult.training ? earnLine(myResult) : null,
               ]
             : resultRows(v.last),
           host
@@ -618,7 +530,6 @@ export default defineClient<View, Move>((root, api) => {
   function renderGarage(): HTMLElement {
     const car = prefs.car;
     const cur = paintOf(car);
-    const hasNeon = !!garage?.neon.includes(car);
     return h(
       "div",
       { class: "card stack" },
@@ -626,7 +537,6 @@ export default defineClient<View, Move>((root, api) => {
         "div",
         { class: "querbeet-head" },
         h("div", { class: "h2" }, "Garage"),
-        garage ? coinEl(garage.coins) : garageState === "loading" ? h("span", { class: "muted small" }, "lädt …") : null,
       ),
       h(
         "div",
@@ -640,8 +550,6 @@ export default defineClient<View, Move>((root, api) => {
               "aria-pressed": String(id === car),
               onclick: () => {
                 prefs.car = id;
-                pending = null;
-                shopMsg = "";
                 savePrefs();
                 render();
               },
@@ -656,28 +564,33 @@ export default defineClient<View, Move>((root, api) => {
       h(
         "div",
         { class: "querbeet-paints" },
-        paintChoices(car).map(([col, price]) => {
-          const ok = ownsPaint(garage, car, col);
-          return h(
-            "button",
-            {
-              class: "querbeet-paint" + (ok ? "" : " lock"),
-              style: `background:${col}`,
-              "aria-pressed": String(col === cur),
-              "aria-label": ok ? "Lackierung wählen" : `Lackierung für ${price} Münzen`,
-              onclick: () => onPaint(car, col, price),
+        paintChoices(car).map((col) =>
+          h("button", {
+            class: "querbeet-paint",
+            style: `background:${col}`,
+            "aria-pressed": String(col === cur),
+            "aria-label": "Lackierung wählen",
+            onclick: () => {
+              prefs.paint[car] = col;
+              savePrefs();
+              render();
             },
-            ok ? null : h("small", null, String(price)),
-          );
-        }),
+          }),
+        ),
       ),
       h(
         "button",
-        { class: "btn querbeet-neon", "aria-pressed": String(hasNeon && !!prefs.neon[car]), onclick: () => onNeon(car) },
-        hasNeon ? (prefs.neon[car] ? "💡 Neon-Licht: an" : "💡 Neon-Licht: aus") : `💡 Neon-Licht kaufen · ${NEON_PRICE}`,
+        {
+          class: "btn querbeet-neon",
+          "aria-pressed": String(!!prefs.neon[car]),
+          onclick: () => {
+            prefs.neon[car] = !prefs.neon[car];
+            savePrefs();
+            render();
+          },
+        },
+        prefs.neon[car] ? "💡 Neon-Licht: an" : "💡 Neon-Licht: aus",
       ),
-      h("p", { class: "querbeet-msg muted small", "aria-live": "polite" }, shopMsg),
-      garageState === "guest" ? h("p", { class: "muted small" }, "Melde dich an, dann landen deine Münzen im Konto – für Lackierungen und Neon-Licht.") : null,
       h(
         "label",
         { class: "querbeet-toggle" },
@@ -696,7 +609,7 @@ export default defineClient<View, Move>((root, api) => {
   }
 
   function renderDaily(v: View): HTMLElement | null {
-    if (v.mode !== "tag" || garageState !== "ok") return null;
+    if (v.mode !== "tag" || accountState !== "ok") return null;
     return h(
       "div",
       { class: "card stack" },
@@ -741,10 +654,10 @@ export default defineClient<View, Move>((root, api) => {
     const id = s.user?.id ?? null;
     if (id !== sessionUser) {
       sessionUser = id;
-      void loadGarage();
+      void loadDaily();
     }
   });
-  void loadGarage();
+  void loadDaily();
   const standingsTimer = window.setInterval(renderStandings, 500);
 
   return {
@@ -780,8 +693,8 @@ export default defineClient<View, Move>((root, api) => {
         engine.stop();
         menuOpen = true;
       }
-      // Münzen/Rangliste nach einer Runde neu laden (das Konto speichert im Hintergrund)
-      if (prev && prev.phase === "race" && v.phase !== "race") window.setTimeout(() => void loadGarage(), 1500);
+      // Tagesrangliste nach einer Runde neu laden (das Konto speichert im Hintergrund)
+      if (prev && prev.phase === "race" && v.phase !== "race") window.setTimeout(() => void loadDaily(), 1500);
       render();
     },
     relay(from, data) {

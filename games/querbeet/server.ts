@@ -6,17 +6,17 @@
  * (client-engine.ts). Die anderen sieht man als Geister – deren Position läuft nur per
  * Relay (flüchtig, ungeprüft). Was zählt, meldet jeder Browser als Zug:
  *   progress – alle paar Sekunden Strecke + Punkte (Zwischenstand, Lebenszeichen)
- *   crash    – Fahrt vorbei: Strecke, Punkte, eingesammelte Münzen
+ *   crash    – Fahrt vorbei: Strecke, Punkte
  * Der Server begrenzt alles aufs physikalisch Mögliche (rules.ts → clampRun) und wertet.
  * Wer sich zu lange nicht meldet (Tab zu, Netz weg), wird mit dem letzten Stand gewertet.
  *
  * Ablauf: prep (Host wählt Modus/Runden) → race → board (Rundenergebnis) → race … → done
  * Modi: frei = jede Runde eine neue Strecke · tag = Tagesstrecke (für alle gleich, Rangliste im Konto)
- * Konto (takeSaves → Directory): Münzen für die Garage, Bestwert der Tagesstrecke.
+ * Konto (takeSaves → Directory): Bestwert der Tagesstrecke.
  */
 import { berlinDay } from "../kisten/daily";
 import { defineGame, type GameContext } from "../types";
-import { clampRun, coinsFor, daySeed, fmt } from "./rules";
+import { clampRun, daySeed, fmt } from "./rules";
 
 export type Mode = "frei" | "tag";
 export type Phase = "prep" | "race" | "board" | "done";
@@ -68,14 +68,14 @@ export interface State {
   /** Ergebnis der letzten Runde, bester zuerst */
   last: RoundResult[];
   /** fürs Konto, bis takeSaves sie abholt */
-  saves: { playerId: string; data: { coins: number; score: number; day?: string } }[];
+  saves: { playerId: string; data: { score: number; day: string } }[];
 }
 
 export type Move =
   | { type: "config"; mode?: Mode; rounds?: number }
   | { type: "start" }
   | { type: "progress"; round: number; dist: number; score: number }
-  | { type: "crash"; round: number; dist: number; score: number; coins: number; why?: string }
+  | { type: "crash"; round: number; dist: number; score: number; why?: string }
   | { type: "quit" }
   | { type: "end" };
 
@@ -112,7 +112,7 @@ function readCarry(raw: unknown): { mode: Mode; rounds: number } | null {
 }
 
 /** Fahrt eines Spielers beenden und werten */
-function finishRun(s: State, id: string, dist: number, score: number, bonusCoins: number, why: string): void {
+function finishRun(s: State, id: string, dist: number, score: number, why: string): void {
   const r = s.runners[id];
   if (!r || !r.alive) return;
   r.alive = false;
@@ -121,8 +121,8 @@ function finishRun(s: State, id: string, dist: number, score: number, bonusCoins
   r.why = why;
   s.totals[id] = (s.totals[id] ?? 0) + score;
   s.best[id] = Math.max(s.best[id] ?? 0, score);
-  const coins = coinsFor(dist, bonusCoins);
-  if (coins > 0 || score > 0) s.saves.push({ playerId: id, data: s.mode === "tag" ? { coins, score, day: s.day } : { coins, score } });
+  // ins Konto geht nur der Bestwert der Tagesstrecke (Lackierungen sind frei, Münzen gibt es nicht mehr)
+  if (s.mode === "tag" && score > 0) s.saves.push({ playerId: id, data: { score, day: s.day } });
 }
 
 /** Alle durch? → Rundenergebnis, ggf. Spielende */
@@ -191,7 +191,6 @@ export default defineGame<State, Move, View>({
         if (state.phase !== "race") return "Gerade läuft keine Fahrt";
         if (!isInt(m.round, 0, 1e6) || m.round !== state.round) return "Alte Runde";
         if (!isInt(m.dist, 0, 1e8) || !isInt(m.score, -1e6, 1e9)) return "Ungültiger Stand";
-        if (m.type === "crash" && !isInt(m.coins, 0, 1e6)) return "Ungültiger Stand";
         if (m.type === "crash" && m.why !== undefined && (typeof m.why !== "string" || m.why.length > 40)) return "Ungültiger Stand";
         const r = state.runners[playerId];
         return r?.alive ? null : "Deine Fahrt ist schon vorbei";
@@ -230,21 +229,21 @@ export default defineGame<State, Move, View>({
       }
       case "progress": {
         const r = s.runners[playerId]!;
-        const c = clampRun(now - s.startAt, move.dist, move.score, 0);
+        const c = clampRun(now - s.startAt, move.dist, move.score);
         r.dist = Math.max(r.dist, c.dist);
         r.score = Math.max(r.score, c.score);
         r.at = now;
         break;
       }
       case "crash": {
-        const c = clampRun(now - s.startAt, move.dist, move.score, move.coins);
-        finishRun(s, playerId, c.dist, c.score, c.coins, (move.why ?? "").slice(0, 40));
+        const c = clampRun(now - s.startAt, move.dist, move.score);
+        finishRun(s, playerId, c.dist, c.score, (move.why ?? "").slice(0, 40));
         checkRoundEnd(s);
         break;
       }
       case "quit": {
         const r = s.runners[playerId]!;
-        finishRun(s, playerId, r.dist, r.score, 0, "aufgegeben");
+        finishRun(s, playerId, r.dist, r.score, "aufgegeben");
         checkRoundEnd(s);
         break;
       }
@@ -298,7 +297,7 @@ export default defineGame<State, Move, View>({
     const now = ctx.now();
     for (const [id, r] of Object.entries(state.runners)) {
       if (!r.alive || now < staleAt(r, state.startAt)) continue;
-      finishRun(state, id, r.dist, r.score, 0, r.at === state.startAt ? "nicht gestartet" : "Verbindung weg");
+      finishRun(state, id, r.dist, r.score, r.at === state.startAt ? "nicht gestartet" : "Verbindung weg");
     }
     checkRoundEnd(state);
     return state;

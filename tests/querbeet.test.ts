@@ -4,18 +4,7 @@
  *   npm test
  */
 import querbeet, { NO_SHOW_MS, START_DELAY_MS, STALE_MS, type Move, type State, type View } from "../games/querbeet/server";
-import {
-  BASE_PAINT,
-  NEON_PRICE,
-  applyBuy,
-  buyError,
-  clampRun,
-  coinsFor,
-  daySeed,
-  emptyGarage,
-  ownsPaint,
-  readGarage,
-} from "../games/querbeet/rules";
+import { BASE_PAINT, PAINTS, clampRun, daySeed, paintChoices } from "../games/querbeet/rules";
 import type { GameContext } from "../games/types";
 
 // ------------------------------------------------------------------ Mini-Testrunner
@@ -112,11 +101,11 @@ test("Crash wertet, Runde endet erst, wenn alle durch sind", () => {
   m.ok("p1", { type: "start" });
   m.advance(START_DELAY_MS);
   m.ride(["p1", "p2"], 20_000);
-  m.ok("p1", { type: "crash", round: 1, dist: 500, score: 1500, coins: 4 });
+  m.ok("p1", { type: "crash", round: 1, dist: 500, score: 1500 });
   eq(m.state.phase, "race");
-  assert(m.move("p1", { type: "crash", round: 1, dist: 600, score: 1600, coins: 0 }) !== null, "zweimal crashen geht nicht");
+  assert(m.move("p1", { type: "crash", round: 1, dist: 600, score: 1600 }) !== null, "zweimal crashen geht nicht");
   m.ok("p2", { type: "progress", round: 1, dist: 300, score: 800 });
-  m.ok("p2", { type: "crash", round: 1, dist: 700, score: 2100, coins: 2 });
+  m.ok("p2", { type: "crash", round: 1, dist: 700, score: 2100 });
   eq(m.state.phase, "board");
   eq(m.state.last.map((r) => r.id), ["p2", "p1"]);
   eq(m.state.totals, { p1: 1500, p2: 2100 });
@@ -127,25 +116,20 @@ test("Unmögliche Werte werden begrenzt (Schummeln bringt nichts)", () => {
   m.ok("p1", { type: "start" });
   m.advance(START_DELAY_MS);
   m.ride(["p1"], 10_000); // 10 s gefahren
-  m.ok("p1", { type: "crash", round: 1, dist: 999_999, score: 99_999_999, coins: 9999 });
+  m.ok("p1", { type: "crash", round: 1, dist: 999_999, score: 99_999_999 });
   const r = m.state.runners.p1!;
   assert(r.dist <= 10 * 62 + 40, `Strecke begrenzt (${r.dist})`);
   assert(r.score <= r.dist + 10 * 4000 + 1000, `Punkte begrenzt (${r.score})`);
-  const saves = m.saves();
-  eq(saves.length, 1);
-  const coins = (saves[0]!.data as { coins: number }).coins;
-  assert(coins <= 20 + Math.floor(r.dist / 100), `Münzen begrenzt (${coins})`);
-  eq(m.saves().length, 0, "takeSaves leert die Liste");
-  eq(clampRun(-5000, 100, 100, 50), { dist: 40, score: 100, coins: 10 }, "vor dem Start fast nichts");
+  eq(clampRun(-5000, 100, 100), { dist: 40, score: 100 }, "vor dem Start fast nichts");
 });
 
 test("Falsche Runde, Form und Rechte werden abgelehnt", () => {
   const m = makeMatch(2);
-  assert(m.move("p1", { type: "crash", round: 1, dist: 1, score: 1, coins: 0 }) !== null, "keine Fahrt");
+  assert(m.move("p1", { type: "crash", round: 1, dist: 1, score: 1 }) !== null, "keine Fahrt");
   m.ok("p1", { type: "start" });
-  assert(m.move("p1", { type: "crash", round: 0, dist: 1, score: 1, coins: 0 }) !== null, "alte Runde");
-  assert(m.move("p1", { type: "crash", round: 1, dist: "x", score: 1, coins: 0 }) !== null, "Form");
-  assert(m.move("p1", { type: "crash", round: 1, dist: 1, score: 1, coins: -1 }) !== null, "negative Münzen");
+  assert(m.move("p1", { type: "crash", round: 0, dist: 1, score: 1 }) !== null, "alte Runde");
+  assert(m.move("p1", { type: "crash", round: 1, dist: "x", score: 1 }) !== null, "Form");
+  assert(m.move("p1", { type: "crash", round: 1, dist: -1, score: 1 }) !== null, "negative Strecke");
   assert(m.move("p2", { type: "config", mode: "tag" }) !== null, "Config nur Host");
   assert(m.move("p1", { type: "config", mode: "tag" }) !== null, "Config nicht während der Fahrt");
   assert(m.move("p1", { type: "end" }) !== null, "Beenden nicht während der Fahrt");
@@ -186,8 +170,8 @@ test("Runden: nach der letzten Runde ist Schluss, Sieger = meiste Punkte gesamt"
   m.ok("p1", { type: "start" });
   m.advance(START_DELAY_MS);
   m.ride(["p1", "p2"], 30_000);
-  m.ok("p1", { type: "crash", round: 1, dist: 800, score: 3000, coins: 0 });
-  m.ok("p2", { type: "crash", round: 1, dist: 900, score: 2500, coins: 0 });
+  m.ok("p1", { type: "crash", round: 1, dist: 800, score: 3000 });
+  m.ok("p2", { type: "crash", round: 1, dist: 900, score: 2500 });
   eq(m.state.phase, "done");
   const res = querbeet.getResult(m.state, m.ctx);
   eq(res?.winners, ["p1"]);
@@ -200,7 +184,7 @@ test("Endlos: Host beendet im Rundenergebnis; Einstellungen wandern mit", () => 
   for (let i = 1; i <= 3; i++) {
     m.ok("p1", { type: "start" });
     m.advance(START_DELAY_MS + 5000);
-    m.ok("p1", { type: "crash", round: i, dist: 100 * i, score: 200 * i, coins: 0 });
+    m.ok("p1", { type: "crash", round: i, dist: 100 * i, score: 200 * i });
     eq(m.state.phase, "board");
   }
   assert(m.move("p1", { type: "config", rounds: 1 }) !== null, "weniger Runden als schon gefahren");
@@ -212,21 +196,21 @@ test("Endlos: Host beendet im Rundenergebnis; Einstellungen wandern mit", () => 
   eq([next.state.mode, next.state.rounds], ["tag", 0]);
 });
 
-test("Konto-Einträge: Münzen immer, Tagesbestwert nur auf der Tagesstrecke", () => {
+test("Konto-Einträge: nur der Tagesbestwert auf der Tagesstrecke", () => {
   const m = makeMatch(1);
   m.ok("p1", { type: "start" });
   m.advance(START_DELAY_MS);
   m.ride(["p1"], 20_000);
-  m.ok("p1", { type: "crash", round: 1, dist: 750, score: 2000, coins: 6 });
-  const [a] = m.saves();
-  eq(a?.data, { coins: coinsFor(750, 6), score: 2000 });
+  m.ok("p1", { type: "crash", round: 1, dist: 750, score: 2000 });
+  eq(m.saves().length, 0, "freie Fahrt speichert nichts");
   m.ok("p1", { type: "config", mode: "tag" });
   m.ok("p1", { type: "start" });
   m.advance(START_DELAY_MS);
   m.ride(["p1"], 20_000);
-  m.ok("p1", { type: "crash", round: 2, dist: 300, score: 900, coins: 0 });
+  m.ok("p1", { type: "crash", round: 2, dist: 300, score: 900 });
   const [b] = m.saves();
-  eq(b?.data, { coins: 3, score: 900, day: m.state.day });
+  eq(b?.data, { score: 900, day: m.state.day });
+  eq(m.saves().length, 0, "takeSaves leert die Liste");
 });
 
 test("Sicht: nur Erlaubtes, Serverzeit für den Countdown", () => {
@@ -238,23 +222,13 @@ test("Sicht: nur Erlaubtes, Serverzeit für den Countdown", () => {
   eq(v.hostId, "p1");
 });
 
-test("Garage: kaufen, Preise, Grundfarbe gratis, kaputte Daten", () => {
-  let g = { ...emptyGarage(), coins: 500 };
-  assert(ownsPaint(g, "kombi", BASE_PAINT.kombi), "Grundfarbe gehört allen");
-  eq(buyError(g, "kombi", BASE_PAINT.kombi), "Hast du schon");
-  eq(buyError(g, "panzer", "#e8443a"), "Unbekanntes Fahrzeug");
-  eq(buyError(g, "kombi", "#123456"), "Unbekannte Lackierung");
-  eq(buyError(g, "kombi", "#e8443a"), null);
-  g = applyBuy(g, "kombi", "#e8443a");
-  eq(g.coins, 440);
-  assert(ownsPaint(g, "kombi", "#e8443a"), "gekauft");
-  assert(!ownsPaint(g, "muscle", "#e8443a"), "gilt nur für dieses Fahrzeug");
-  eq(buyError({ ...g, coins: 100 }, "kombi", "neon"), `Dir fehlen noch ${NEON_PRICE - 100} Münzen`);
-  g = applyBuy({ ...g, coins: 1000 }, "kombi", "neon");
-  eq(g.neon, ["kombi"]);
-  const back = readGarage(g.coins, JSON.parse(JSON.stringify({ own: g.own, neon: g.neon })));
-  eq(back, g);
-  eq(readGarage(-5, { own: { kombi: ["#zzz", 4], foo: ["#e8443a"] }, neon: ["kart", "x"] }), { coins: 0, own: { kombi: [] }, neon: ["kart"] });
+test("Garage: alle Lackierungen frei, Grundfarbe zuerst, keine doppelt", () => {
+  for (const car of ["kombi", "kart", "muscle", "bus"] as const) {
+    const list = paintChoices(car);
+    eq(list[0], BASE_PAINT[car]);
+    eq(new Set(list).size, list.length, "keine doppelt");
+    assert(PAINTS.every((c) => list.includes(c)), "alle dabei");
+  }
 });
 
 // ------------------------------------------------------------------ Lauf

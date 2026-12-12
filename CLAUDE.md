@@ -130,9 +130,9 @@ Browser (Vanilla TS)                  Cloudflare Worker (src/index.ts)
   `StoredPlayer.userId` wie bei den Siegen und ruft `Directory.saveGameItems` (im Hintergrund). Lesen/Löschen: `GET /api/me/items?game=<id>`,
   `POST /api/me/items/delete {id}`. Gäste: Einträge werden verworfen. Beispiel: Inventar in `games/kisten`.
   Kistenrausch-Münzen: Tabelle `daily_wallets` (Schema v7: Tageszähler pro Konto + Spiel; v8: Spalte `bank`).
-  Querbeet: Tabellen `garages` (Münzen + Lackierungen) und `daily_scores` (Tagesbestwerte) – Schema v11, siehe games/querbeet.
+  Querbeet: Tabelle `daily_scores` (Tagesbestwerte, Schema v11); `garages` (v11, früher Münzen) ist seit v12 leer und ungenutzt.
 - **Konto löschen:** `POST /api/me/delete {confirm:"SCHADE"}` (Wort statt Passwort, `DELETE_CONFIRM_WORD`) → löscht Nutzer, Sessions, Freunde,
-  Anfragen, Siege, Passwort-Anfragen, Spiel-Sammlungen, Tageskisten-Zähler, Querbeet-Garage + Tagesbestwerte, Mitgliedschaften (leere Gruppen weg, sonst übernimmt das älteste Mitglied),
+  Anfragen, Siege, Passwort-Anfragen, Spiel-Sammlungen, Tageskisten-Zähler, Querbeet-Tagesbestwerte, Mitgliedschaften (leere Gruppen weg, sonst übernimmt das älteste Mitglied),
   schließt die Hubs des Kontos und benachrichtigt die Kontakte.
 - **Meme-Kiste:** EINE gemeinsame Sammlung (Tabellen `kiste_memes`, `kiste_cards`, Schema v10) für
   „Unter aller Sau“ – geöffnet wird sie NUR im Spiel (Knopf 📦, `games/sau/client-kiste.ts`; keine eigene Seite, kein
@@ -315,11 +315,15 @@ games/
                         Züge: progress (alle 3 s, Lebenszeichen + Live-Stand), crash (Ende der Fahrt), quit (= kickMove);
                         Server begrenzt alles aufs Mögliche (rules.ts clampRun), wer verstummt, wird nach STALE_MS mit dem
                         letzten Stand gewertet. Ablauf prep → race → board → … → done; allein: Tippen = sofort nächste Fahrt.
-                        Konto: takeSaves {coins, score, day?} → Directory.saveQuerbeet → Tabellen `garages` (Münzen + gekaufte
-                        Lackierungen/Neon) und `daily_scores` (Tagesbestwert, 14 Tage), Schema v11; `GET /api/me/querbeet`
-                        (Garage + Tagesrangliste: ich, Freunde, Gruppen), `POST /api/me/querbeet/buy {car, item}`.
+                        Lackierungen + Neon sind frei wählbar (keine Münzen, kein Laden). Konto: nur auf der Tagesstrecke
+                        takeSaves {score, day} → Directory.saveQuerbeet → Tabelle `daily_scores` (Tagesbestwert, 14 Tage);
+                        `GET /api/me/querbeet` = Tagesrangliste (ich, Freunde, Gruppen).
                         client-engine.ts = Fahr-Engine aus dem Prototyp (Canvas, Straße/Deko/Verkehr/Tag-Nacht/Ton, // @ts-nocheck,
                         Strecke hängt NUR vom seed ab: extendRoad erzeugt Straße + Deko im festen Wechsel; Farben = Bildinhalt);
+                        Landschaft (Felder mit Saatreihen, Alleen, Waldrand, Dorfzeilen mit Gärten, Ortsschilder, Strandkörbe …):
+                        landSegs/landAt teilen jede Straßenseite in Stücke; Zufall dafür NUR aus hr() (Hash von seed + Punkt),
+                        nie aus rnd() → Kurven/Hindernisse/Sterne bleiben bei Landschafts-Änderungen exakt gleich;
+                        Bäume werden gebündelt gezeichnet (drawTrees, ein Pfad pro Farbe), Felder als zwischengespeicherte Path2D;
                         client.ts = Seite (Modus/Runden, Garage, Rangliste) + bildschirmfüllendes Rennen (fixed Overlay);
                         Auswahl Fahrzeug/Lackierung/Ton in localStorage `jmp.querbeet`; Kachelbild: public/querbeet/thumb.svg
 client/                 Frontend (Vanilla TypeScript, wird mit esbuild gebündelt)

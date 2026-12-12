@@ -41,6 +41,7 @@ import { createRoom, roomStub } from "./rooms";
 import { INVENTORY_MAX, caseById, isSavedDrop, rollDrop, rollOfRarity, savedValue, sellValue, type Drop, type SavedDrop } from "../games/kisten/items";
 import { DAILY_BUDGET, DAILY_MIN_GAP_MS, berlinDay, nextReset, spend, type DailyInfo } from "../games/kisten/daily";
 import { WHEEL_CONSOLATION_CASE, WHEEL_MAX_ITEMS, WHEEL_MIN_ITEMS, WHEEL_MIN_STAKE, WHEEL_PRIZE_CASE, wheelOutcome } from "../games/kisten/wheel";
+import { applyBuy, buyError, isDay, readGarage, type CarId, type Garage } from "../games/querbeet/rules";
 
 /** Name der einzigen Directory-Instanz */
 export const DIRECTORY_NAME = "global";
@@ -267,7 +268,26 @@ export class Directory extends DurableObject<Env> {
         this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema', '9')");
       });
     }
-    // Spätere Änderungen: `if (version < 10) { … ; schema = 10 }` – nie alte Blöcke ändern.
+    if (version < 10) {
+      // Querbeet: Münzen + gekaufte Lackierungen (garages) und Bestwerte der Tagesstrecke (daily_scores)
+      this.ctx.storage.transactionSync(() => {
+        this.sql.exec(`CREATE TABLE IF NOT EXISTS garages (
+          user_id TEXT NOT NULL,
+          game_id TEXT NOT NULL,
+          coins INTEGER NOT NULL DEFAULT 0,
+          data TEXT NOT NULL DEFAULT '{}',
+          PRIMARY KEY (user_id, game_id))`);
+        this.sql.exec(`CREATE TABLE IF NOT EXISTS daily_scores (
+          game_id TEXT NOT NULL,
+          day TEXT NOT NULL,
+          user_id TEXT NOT NULL,
+          score INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL,
+          PRIMARY KEY (game_id, day, user_id))`);
+        this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema', '10')");
+      });
+    }
+    // Spätere Änderungen: `if (version < 11) { … ; schema = 11 }` – nie alte Blöcke ändern.
   }
 
   // ================================================================ Spielstatistik (RPC)
@@ -299,6 +319,7 @@ export class Directory extends DurableObject<Env> {
     if (!getGame(gameId)?.takeSaves || !Array.isArray(items)) return;
     this.ctx.storage.transactionSync(() => {
       if (gameId === "kisten") return this.saveKistenPrizes(items);
+      if (gameId === "querbeet") return this.saveQuerbeet(items);
       this.insertGameItems(gameId, items);
     });
   }
@@ -336,6 +357,95 @@ export class Directory extends DurableObject<Env> {
       );
     }
     return ids;
+  }
+
+  // ================================================================ Querbeet: Garage + Tagesstrecke
+  // Münzen kommen aus dem Raum (takeSaves → {coins, score, day?}); gekauft wird hier übers Konto.
+
+  private querbeetGarage(userId: string): Garage {
+    const row = this.sql.exec("SELECT coins, data FROM garages WHERE user_id = ? AND game_id = 'querbeet'", userId).toArray()[0];
+    let data: unknown = null;
+    try {
+      data = row ? JSON.parse(String(row.data)) : null;
+    } catch {
+      /* kaputt → leere Garage */
+    }
+    return readGarage(Number(row?.coins ?? 0), data);
+  }
+
+  private querbeetGarageWrite(userId: string, g: Garage): void {
+    this.sql.exec(
+      `INSERT INTO garages (user_id, game_id, coins, data) VALUES (?, 'querbeet', ?, ?)
+       ON CONFLICT(user_id, game_id) DO UPDATE SET coins = excluded.coins, data = excluded.data`,
+      userId,
+      g.coins,
+      JSON.stringify({ own: g.own, neon: g.neon }),
+    );
+  }
+
+  /** Ergebnisse aus dem Raum: Münzen gutschreiben, Bestwert der Tagesstrecke merken */
+  private saveQuerbeet(items: { userId: string; data: string }[]): void {
+    const now = Date.now();
+    for (const it of items.slice(0, 200)) {
+      if (typeof it?.userId !== "string" || typeof it.data !== "string" || it.data.length > 2048) continue;
+      if (!this.sql.exec("SELECT 1 FROM users WHERE id = ?", it.userId).toArray().length) continue;
+      let d: { coins?: unknown; score?: unknown; day?: unknown } = {};
+      try {
+        d = JSON.parse(it.data) as typeof d;
+      } catch {
+        continue;
+      }
+      const coins = typeof d.coins === "number" && Number.isFinite(d.coins) ? Math.max(0, Math.min(100_000, Math.floor(d.coins))) : 0;
+      if (coins > 0) {
+        this.sql.exec(
+          `INSERT INTO garages (user_id, game_id, coins, data) VALUES (?, 'querbeet', ?, '{}')
+           ON CONFLICT(user_id, game_id) DO UPDATE SET coins = coins + excluded.coins`,
+          it.userId,
+          coins,
+        );
+      }
+      const score = typeof d.score === "number" && Number.isFinite(d.score) ? Math.max(0, Math.floor(d.score)) : 0;
+      if (isDay(d.day) && score > 0) {
+        this.sql.exec(
+          `INSERT INTO daily_scores (game_id, day, user_id, score, updated_at) VALUES ('querbeet', ?, ?, ?, ?)
+           ON CONFLICT(game_id, day, user_id) DO UPDATE SET score = MAX(score, excluded.score), updated_at = excluded.updated_at`,
+          d.day,
+          it.userId,
+          score,
+          now,
+        );
+      }
+    }
+    // Alte Tage braucht niemand mehr
+    this.sql.exec("DELETE FROM daily_scores WHERE day < ?", berlinDay(now - 14 * 24 * 3600 * 1000));
+  }
+
+  /** Garage + heutige Tagesrangliste (ich, Freunde, Mitglieder meiner Gruppen) */
+  private querbeetInfo(userId: string): Response {
+    const day = berlinDay(Date.now());
+    const circle = [userId, ...this.contactsOf(userId)];
+    const rows = this.sql
+      .exec(
+        `SELECT u.*, d.score FROM daily_scores d JOIN users u ON u.id = d.user_id
+          WHERE d.game_id = 'querbeet' AND d.day = ? AND d.user_id IN (${circle.map(() => "?").join(",")})
+          ORDER BY d.score DESC LIMIT 50`,
+        day,
+        ...circle,
+      )
+      .toArray();
+    const daily = rows.map((r) => ({ ...toUser(r as UserRow), score: Number(r.score), me: r.id === userId }));
+    return json({ ...this.querbeetGarage(userId), day, daily });
+  }
+
+  /** POST /api/me/querbeet/buy {car, item} – Lackierung (#rrggbb) oder "neon" kaufen */
+  private querbeetBuy(me: UserInfo, body: Record<string, unknown>): Response {
+    this.ctx.storage.transactionSync(() => {
+      const g = this.querbeetGarage(me.id);
+      const err = buyError(g, body.car, body.item);
+      if (err) throw new HttpError(400, err);
+      this.querbeetGarageWrite(me.id, applyBuy(g, body.car as CarId, body.item as string));
+    });
+    return this.querbeetInfo(me.id);
   }
 
   // ================================================================ Kistenrausch: Münzen + Inventar
@@ -645,6 +755,8 @@ export class Directory extends DurableObject<Env> {
       if (method === "POST" && path === "/api/me/kisten/open") return this.kistenOpen(me, body);
       if (method === "POST" && path === "/api/me/kisten/sell") return this.kistenSell(me, body);
       if (method === "POST" && path === "/api/me/kisten/wheel") return this.kistenWheel(me, body);
+      if (method === "GET" && path === "/api/me/querbeet") return this.querbeetInfo(me.id);
+      if (method === "POST" && path === "/api/me/querbeet/buy") return this.querbeetBuy(me, body);
       if (method === "GET" && path === "/api/me/items") return this.gameItems(me, url.searchParams.get("game"));
       if (method === "POST" && path === "/api/me/items/delete") return this.gameItemDelete(me, body);
       if (method === "POST" && path === "/api/me/delete") return await this.deleteAccount(me, body);
@@ -772,6 +884,8 @@ export class Directory extends DurableObject<Env> {
       this.sql.exec("DELETE FROM game_stats WHERE user_id = ?", me.id);
       this.sql.exec("DELETE FROM game_items WHERE user_id = ?", me.id);
       this.sql.exec("DELETE FROM daily_wallets WHERE user_id = ?", me.id);
+      this.sql.exec("DELETE FROM garages WHERE user_id = ?", me.id);
+      this.sql.exec("DELETE FROM daily_scores WHERE user_id = ?", me.id);
       this.sql.exec("DELETE FROM password_resets WHERE user_id = ?", me.id);
       this.sql.exec("DELETE FROM playing WHERE user_id = ?", me.id);
       this.sql.exec("DELETE FROM users WHERE id = ?", me.id);

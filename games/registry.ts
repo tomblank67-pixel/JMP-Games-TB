@@ -27,6 +27,7 @@ import tomtelefono from "./tomtelefono/server";
 import waswolf from "./waswolf/server";
 import stadtland from "./stadtland/server";
 import kisten from "./kisten/server";
+import querbeet from "./querbeet/server";
 
 export const GAMES: AnyGame[] = [
   vorlage,
@@ -47,6 +48,7 @@ export const GAMES: AnyGame[] = [
   waswolf,
   stadtland,
   kisten,
+  querbeet,
   // weitere Spiele hier eintragen
 ];
 

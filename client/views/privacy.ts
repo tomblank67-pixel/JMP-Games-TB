@@ -54,7 +54,7 @@ export function renderPrivacy(root: HTMLElement): () => void {
           "dein Spielername",
           "ein zufälliges, geheimes Spieler-Token – damit du nach einem Neuladen wieder auf deinem Platz sitzt",
           "eine zufällige Besucher-ID – damit die Online-Anzeige mehrere Tabs nur einmal zählt",
-          "Einstellungen wie Tag-/Nachtmodus und Sortierung",
+          "Einstellungen wie Tag-/Nachtmodus, Sortierung und Spiel-Einstellungen (z. B. Fahrzeug und Ton in „Querbeet“)",
           "während „Passwort vergessen“ läuft: Code und ein geheimer Schlüssel der Anfrage (danach gelöscht)",
           "eine kleine „Keine Verbindung“-Seite im Browser-Cache, damit ohne Internet keine leere Seite erscheint",
         ),
@@ -82,6 +82,8 @@ export function renderPrivacy(root: HTMLElement): () => void {
             "bis ein Freund bestätigt oder die Anfrage verfällt",
           "Spiel-Sammlungen, die du selbst erspielst (z. B. dein Inventar mit seltenen Drops in „Kistenrausch“)",
           "dein Münzstand in „Kistenrausch“ (heute ausgegebene Tagesmünzen und Münzen aus Verkäufen)",
+          "in „Querbeet“: deine Münzen, gekaufte Lackierungen/Neon-Licht und dein Tagesbestwert auf der Tagesstrecke " +
+            "(sehen deine Freunde und Mitglieder deiner Gruppen in der Tagesrangliste; ältere Tage werden nach 14 Tagen gelöscht)",
         ),
         p(
           "Ob du gerade online bist und welches Spiel du gerade spielst (ohne Raumcode), sehen nur deine Freunde und Mitglieder deiner Gruppen; deine Siege nur Mitglieder deiner Gruppen. Fragt jemand, ob er mitspielen darf, sieht der Host des Raums dessen Namen und Profilbild. ",

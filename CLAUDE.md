@@ -130,8 +130,9 @@ Browser (Vanilla TS)                  Cloudflare Worker (src/index.ts)
   `StoredPlayer.userId` wie bei den Siegen und ruft `Directory.saveGameItems` (im Hintergrund). Lesen/Löschen: `GET /api/me/items?game=<id>`,
   `POST /api/me/items/delete {id}`. Gäste: Einträge werden verworfen. Beispiel: Inventar in `games/kisten`.
   Kistenrausch-Münzen: Tabelle `daily_wallets` (Schema v7: Tageszähler pro Konto + Spiel; v8: Spalte `bank`).
+  Querbeet: Tabellen `garages` (Münzen + Lackierungen) und `daily_scores` (Tagesbestwerte) – Schema v10, siehe games/querbeet.
 - **Konto löschen:** `POST /api/me/delete {confirm:"SCHADE"}` (Wort statt Passwort, `DELETE_CONFIRM_WORD`) → löscht Nutzer, Sessions, Freunde,
-  Anfragen, Siege, Passwort-Anfragen, Spiel-Sammlungen, Tageskisten-Zähler, Mitgliedschaften (leere Gruppen weg, sonst übernimmt das älteste Mitglied),
+  Anfragen, Siege, Passwort-Anfragen, Spiel-Sammlungen, Tageskisten-Zähler, Querbeet-Garage + Tagesbestwerte, Mitgliedschaften (leere Gruppen weg, sonst übernimmt das älteste Mitglied),
   schließt die Hubs des Kontos und benachrichtigt die Kontakte.
 - **Markennamen:** Spiele nach bekannten Vorbildern bekommen eigene Namen (z. B. „Ärger-Dich“,
   „Wandläufer“) – Spielprinzipien sind frei, Markennamen nicht.
@@ -284,6 +285,19 @@ games/
                         sind Bildinhalt → feste Hex-Werte); client-reel.ts = Walze (rAF, Ease-out, Tick-Sound);
                         client-sound.ts = Klänge + Vibration; Inventar lesen = /api/me/items?game=kisten;
                         Werte laufender Walzen werden im Client ausgeblendet (kein Spoiler); Kachelbild: public/kisten/thumb.svg
+  querbeet/             „Querbeet“ (Drift-Rennen auf endloser Landstraße, 1–8, alle gleichzeitig auf DERSELBEN Strecke):
+                        Server würfelt pro Runde `seed` (Modus „tag“ = Tagesstrecke: daySeed(Tag in Berlin), für alle gleich);
+                        jeder Browser fährt seine eigene Physik, Mitspieler erscheinen als Geister (Relay ~8/s, ungeprüft).
+                        Züge: progress (alle 3 s, Lebenszeichen + Live-Stand), crash (Ende der Fahrt), quit (= kickMove);
+                        Server begrenzt alles aufs Mögliche (rules.ts clampRun), wer verstummt, wird nach STALE_MS mit dem
+                        letzten Stand gewertet. Ablauf prep → race → board → … → done; allein: Tippen = sofort nächste Fahrt.
+                        Konto: takeSaves {coins, score, day?} → Directory.saveQuerbeet → Tabellen `garages` (Münzen + gekaufte
+                        Lackierungen/Neon) und `daily_scores` (Tagesbestwert, 14 Tage), Schema v10; `GET /api/me/querbeet`
+                        (Garage + Tagesrangliste: ich, Freunde, Gruppen), `POST /api/me/querbeet/buy {car, item}`.
+                        client-engine.ts = Fahr-Engine aus dem Prototyp (Canvas, Straße/Deko/Verkehr/Tag-Nacht/Ton, // @ts-nocheck,
+                        Strecke hängt NUR vom seed ab: extendRoad erzeugt Straße + Deko im festen Wechsel; Farben = Bildinhalt);
+                        client.ts = Seite (Modus/Runden, Garage, Rangliste) + bildschirmfüllendes Rennen (fixed Overlay);
+                        Auswahl Fahrzeug/Lackierung/Ton in localStorage `jmp.querbeet`; Kachelbild: public/querbeet/thumb.svg
 client/                 Frontend (Vanilla TypeScript, wird mit esbuild gebündelt)
   main.ts               Router: /, /spiel/<id>/<CODE>, /gruppe/<id>, /freunde, /konto
   session.ts            Login-Zustand, Hub-WebSocket, Einladungs-Popups (onSession abonnieren)

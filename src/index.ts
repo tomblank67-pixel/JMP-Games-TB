@@ -4,6 +4,7 @@
  * (inkl. SPA-Fallback auf index.html, z. B. für /spiel/<id>/<CODE>).
  */
 import { GAMES } from "../games/registry";
+import { imgflipRef, type ImgflipMeme } from "../shared/kiste";
 import { isValidCode, normalizeCode } from "../shared/protocol";
 import { DIRECTORY_NAME } from "./directory";
 import type { Env } from "./env";
@@ -20,7 +21,33 @@ function json(data: unknown, status = 200): Response {
 }
 
 /** Pfade, die das Directory (Accounts, Freunde, Gruppen) selbst beantwortet */
-const DIRECTORY_PATHS = /^\/(api\/(auth\/|me(\/(delete|reset-cancel|items(\/delete)?|kisten(\/(open|sell|wheel))?|querbeet(\/buy)?))?$|friends\/|groups(\/|$)|invite$)|ws\/hub$)/;
+const DIRECTORY_PATHS = /^\/(api\/(auth\/|me(\/(delete|reset-cancel|items(\/delete)?|kisten(\/(open|sell|wheel))?|querbeet(\/buy)?))?$|friends\/|groups(\/|$)|invite$|kiste($|\/(meme|card|delete)($|\/)))|ws\/hub$)/;
+
+/** Imgflip-Vorlagen: einmal pro Worker-Instanz holen und 6 h merken */
+const IMGFLIP_TTL_MS = 6 * 60 * 60 * 1000;
+let imgflipCache: { at: number; list: ImgflipMeme[] } | null = null;
+
+async function imgflipTemplates(): Promise<ImgflipMeme[]> {
+  if (imgflipCache && Date.now() - imgflipCache.at < IMGFLIP_TTL_MS) return imgflipCache.list;
+  try {
+    const res = await fetch("https://api.imgflip.com/get_memes", {
+      headers: { accept: "application/json" },
+      cf: { cacheTtl: 6 * 3600, cacheEverything: true },
+    });
+    if (!res.ok) throw new Error(`Imgflip ${res.status}`);
+    const data = (await res.json()) as { data?: { memes?: { url?: unknown; name?: unknown }[] } };
+    const list: ImgflipMeme[] = [];
+    for (const m of data.data?.memes ?? []) {
+      const ref = imgflipRef(m.url);
+      if (ref) list.push({ ref, name: typeof m.name === "string" ? m.name.slice(0, 80) : "" });
+    }
+    imgflipCache = { at: Date.now(), list };
+    return list;
+  } catch (e) {
+    console.error("imgflip", e);
+    return imgflipCache?.list ?? []; // lieber alte Liste als gar keine
+  }
+}
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -30,6 +57,17 @@ export default {
     // Accounts, Freunde, Gruppen, Einladungen, Hub-WebSocket → Directory
     if (DIRECTORY_PATHS.test(path)) {
       return env.DIRECTORY.get(env.DIRECTORY.idFromName(DIRECTORY_NAME)).fetch(request);
+    }
+
+    // GET /api/kiste/imgflip → bekannte Meme-Vorlagen von Imgflip (Bilder lädt der Browser dort)
+    if (path === "/api/kiste/imgflip" && request.method === "GET") {
+      const list = await imgflipTemplates();
+      return new Response(JSON.stringify(list), {
+        headers: {
+          "content-type": "application/json; charset=utf-8",
+          "cache-control": list.length ? "public, max-age=3600" : "no-store",
+        },
+      });
     }
 
     // GET /api/games/popular → { <spielId>: Anzahl gestarteter Partien } (Sortierung „Beliebt“)

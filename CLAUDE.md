@@ -130,10 +130,16 @@ Browser (Vanilla TS)                  Cloudflare Worker (src/index.ts)
   `StoredPlayer.userId` wie bei den Siegen und ruft `Directory.saveGameItems` (im Hintergrund). Lesen/Löschen: `GET /api/me/items?game=<id>`,
   `POST /api/me/items/delete {id}`. Gäste: Einträge werden verworfen. Beispiel: Inventar in `games/kisten`.
   Kistenrausch-Münzen: Tabelle `daily_wallets` (Schema v7: Tageszähler pro Konto + Spiel; v8: Spalte `bank`).
-  Querbeet: Tabellen `garages` (Münzen + Lackierungen) und `daily_scores` (Tagesbestwerte) – Schema v10, siehe games/querbeet.
+  Querbeet: Tabellen `garages` (Münzen + Lackierungen) und `daily_scores` (Tagesbestwerte) – Schema v11, siehe games/querbeet.
 - **Konto löschen:** `POST /api/me/delete {confirm:"SCHADE"}` (Wort statt Passwort, `DELETE_CONFIRM_WORD`) → löscht Nutzer, Sessions, Freunde,
   Anfragen, Siege, Passwort-Anfragen, Spiel-Sammlungen, Tageskisten-Zähler, Querbeet-Garage + Tagesbestwerte, Mitgliedschaften (leere Gruppen weg, sonst übernimmt das älteste Mitglied),
   schließt die Hubs des Kontos und benachrichtigt die Kontakte.
+- **Meme-Kiste:** EINE gemeinsame Sammlung (Tabellen `kiste_memes`, `kiste_cards`, Schema v10) für
+  „Unter aller Sau“ – geöffnet wird sie NUR im Spiel (Knopf 📦, `games/sau/client-kiste.ts`; keine eigene Seite, kein
+  Link beim Konto). `GET /api/kiste` (Liste ohne Bilddaten) und `GET /api/kiste/meme/<id>` (Bild, immutable
+  gecacht) für alle; `POST /api/kiste/meme|card|delete` nur mit Konto – löschen darf jedes Konto.
+  Bilder ≤ `MEME_MAX_CHARS` (geht per HTTP, nicht durch den WebSocket). Konto löschen → Beiträge bleiben
+  als „Gelöschtes Konto“. `GET /api/kiste/imgflip` (src/index.ts) holt die Imgflip-Vorlagenliste (6 h gemerkt).
 - **Markennamen:** Spiele nach bekannten Vorbildern bekommen eigene Namen (z. B. „Ärger-Dich“,
   „Wandläufer“) – Spielprinzipien sind frei, Markennamen nicht.
 - **Schema-Änderungen:** in `Directory.migrate()` einen neuen Block `if (version < N)`
@@ -177,6 +183,7 @@ src/                    Worker (Server)
 shared/
   protocol.ts           Nachrichten-Typen Client↔Server (Räume), Close-Codes, Raumcode-Regeln
   account.ts            Typen + Regeln für Konten/Freunde/Gruppen (HubState, HubMessage)
+  kiste.ts              Meme-Kiste: Typen, Limits, Bild-/Karten-Prüfung, MemeRef ↔ URL (Worker, Spiel, Frontend)
 games/
   types.ts              ★ SERVER-INTERFACE GameDefinition (jedes Spiel implementiert es)
   client-types.ts       ★ CLIENT-INTERFACE GameUIFactory (jede Spiel-UI implementiert es)
@@ -217,7 +224,8 @@ games/
                         board.ts = Felder, Preise, Karten, Figuren · rules.ts = Zustand + Regel-Helfer
                         bot.ts = KI (nur Server) · client-board.ts = Brett, Szene, Figuren, Würfel
                         client-panels.ts = Tisch, Aktionen, Dashboard, Karten, Handel
-                        Tisch-Aufbau im Spiel: Bots + Pass & Play (ein Gerät steuert mehrere Plätze);
+                        Tisch-Aufbau im Spiel: Bots + Pass & Play (ein Gerät steuert mehrere Plätze), Optionen u. a.
+                        „Nur bauen, wo du stehst“ (`buildOnSite`, `buildSite()` in rules.ts);
                         Bots ziehen über nextDeadline/onTimeout; Kachelbild: public/stadtbaron/thumb.svg
   wortspione/           „Wortspione“ (Wort-Assoziation, Team Rot gegen Blau, je ein Spionchef;
                         mit 2–3 Spielern Koop-Modus gegen einen Computer-Gegner)
@@ -285,6 +293,22 @@ games/
                         sind Bildinhalt → feste Hex-Werte); client-reel.ts = Walze (rAF, Ease-out, Tick-Sound);
                         client-sound.ts = Klänge + Vibration; Inventar lesen = /api/me/items?game=kisten;
                         Werte laufender Walzen werden im Client ausgeblendet (kein Spoiler); Kachelbild: public/kisten/thumb.svg
+  sau/                  „Unter aller Sau“ (Lückensätze + Memes, 3–16, ab 18; Abstimmung (Standard) oder Richter)
+                        Phase "prep": Host-Einstellungen + Pool laden; Phasen pick → reveal → vote → result → done
+                        cards.ts = Kartenkatalog nach Paketen (Basis, Versaut, Schwarz, Ekelig, Deutsch, Insider mit {name}),
+                        dazu CAPTIONS (Bildunterschriften: in Meme-Runden bekommt jeder CAPTION_EXTRA davon nur für die
+                        Runde, Flag `cap`) und REACTIONS (Fragen ohne Lücke, auf die ein Meme passt; Anteil REACTION_SHARE,
+                        wenn Meme-Karten auf der Hand sind); Freitext in Meme-Runden (Setting memeFree, Move play mit `free`),
+                        rules.ts = Einstellungen, Pool-Prüfung, Satz füllen; client-meme.ts = Karten/Meme-Darstellung
+                        (Schwarz/Weiß bzw. Meme-Schrift = Bildinhalt → Farbwörter black/white), client-voice.ts = Vorlesen
+                        (speechSynthesis, pro Gerät `jmp.sau.voice`, Standard nur Host); Kachelbild: public/sau/thumb.svg
+                        Memes stehen im Zustand nur als Verweis („MemeRef“, shared/kiste.ts): "k:<id>" = Kiste,
+                        "i:<datei>" = Imgflip (Browser lädt von i.imgflip.com). Der Host-Browser holt Kiste + Imgflip-Liste
+                        und schickt sie als Move "pool" (≤ 60 KB, zufällig gekürzt) – die Spiel-Logik bleibt rein.
+                        client-kiste.ts = Meme-Kiste als Vollbild-Ebene im Spiel (ansehen für alle, hochladen/löschen mit
+                        Konto); nach einer Änderung lädt der Host seinen Pool neu (Mitspieler schicken ihm Relay {t:"kiste"})
+                        client-theme.ts = Look „Neon-Kaschemme“ (immer dunkel per forceTheme, Fliesenwand, Neonschild;
+                        stellt in `.sau` die globalen Variablen um, damit .card/.btn/.chip mitziehen)
   querbeet/             „Querbeet“ (Drift-Rennen auf endloser Landstraße, 1–8, alle gleichzeitig auf DERSELBEN Strecke):
                         Server würfelt pro Runde `seed` (Modus „tag“ = Tagesstrecke: daySeed(Tag in Berlin), für alle gleich);
                         jeder Browser fährt seine eigene Physik, Mitspieler erscheinen als Geister (Relay ~8/s, ungeprüft).
@@ -292,7 +316,7 @@ games/
                         Server begrenzt alles aufs Mögliche (rules.ts clampRun), wer verstummt, wird nach STALE_MS mit dem
                         letzten Stand gewertet. Ablauf prep → race → board → … → done; allein: Tippen = sofort nächste Fahrt.
                         Konto: takeSaves {coins, score, day?} → Directory.saveQuerbeet → Tabellen `garages` (Münzen + gekaufte
-                        Lackierungen/Neon) und `daily_scores` (Tagesbestwert, 14 Tage), Schema v10; `GET /api/me/querbeet`
+                        Lackierungen/Neon) und `daily_scores` (Tagesbestwert, 14 Tage), Schema v11; `GET /api/me/querbeet`
                         (Garage + Tagesrangliste: ich, Freunde, Gruppen), `POST /api/me/querbeet/buy {car, item}`.
                         client-engine.ts = Fahr-Engine aus dem Prototyp (Canvas, Straße/Deko/Verkehr/Tag-Nacht/Ton, // @ts-nocheck,
                         Strecke hängt NUR vom seed ab: extendRoad erzeugt Straße + Deko im festen Wechsel; Farben = Bildinhalt);
@@ -364,6 +388,8 @@ lädt die UI per `import(\`../games/${id}/client.ts\`)`. Ein `client.ts` darf au
   Farben zwischenspeichern, hören auf `window`-Ereignis `"themechange"` und lesen neu
   (Beispiel: `games/krater/client.ts`). Die Auto-Regel steht zusätzlich als Inline-Skript
   in `public/index.html` (verhindert Aufblitzen) – bei Änderungen beide anpassen.
+  Spiele mit eigenem dunklen Look können per `forceTheme("night")` die ganze Seite für die
+  Partie dunkel schalten und MÜSSEN im `destroy()` `forceTheme(null)` rufen (Beispiel: `games/sau`).
 - Weiße/helle Werte in globalem CSS immer über Variablen (`--glass-border`, `--topbar-bg`,
   `--tint-base`, `--heading-glow`, `--dim`, `--sky-gradient`, `--hill-1…3`), damit
   der Nachtmodus sie umstellen kann.

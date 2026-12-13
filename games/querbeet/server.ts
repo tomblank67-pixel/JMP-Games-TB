@@ -147,6 +147,8 @@ export default defineGame<State, Move, View>({
       "Linke oder rechte Bildschirmhälfte halten = lenken, länger halten = driften.",
       "Das Auto gibt von selbst Gas und wird immer schneller.",
       "Drifts, Sterne, Sprünge und Überholen bringen Punkte – Crash = Fahrt vorbei.",
+      "❓-Kisten auf der Straße: Magnet, Schild, Turbo, doppelte Punkte … oder Pech.",
+      "An Gabelungen links oder rechts an der Insel vorbei – die enge Spur hat Sterne.",
       "Alle fahren gleichzeitig dieselbe Strecke, die anderen siehst du als Geister.",
     ],
     minPlayers: 1,

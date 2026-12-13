@@ -164,6 +164,8 @@ const CSS = `
 .querbeet-pop { position: absolute; left: 50%; top: 38%; transform: translate(-50%, 0); font-weight: 800; font-size: 30px; pointer-events: none; opacity: 0; white-space: nowrap; text-align: center; line-height: 1.1; }
 .querbeet-pop small { display: block; font-size: 18px; color: color-mix(in srgb, var(--fun-3) 70%, white); }
 .querbeet-pop.go { animation: querbeet-pop 1s ease-out; }
+.querbeet-fx { position: absolute; left: calc(env(safe-area-inset-left) + 12px); top: calc(env(safe-area-inset-top) + 72px); background: rgb(0 0 0 / 0.45); color: white; font-weight: 800; font-size: 17px; padding: 5px 12px; border-radius: 999px; pointer-events: none; opacity: 0; transition: opacity 0.2s; white-space: nowrap; }
+.querbeet-fx.on { opacity: 1; }
 .querbeet-biome { position: absolute; left: 50%; top: calc(env(safe-area-inset-top) + 196px); transform: translateX(-50%); background: rgb(0 0 0 / 0.45); font-weight: 800; font-size: 18px; padding: 8px 18px; border-radius: 999px; pointer-events: none; opacity: 0; transition: opacity 0.4s; white-space: nowrap; }
 .querbeet-biome.on { opacity: 1; }
 .querbeet-count { position: absolute; left: 50%; top: 32%; transform: translate(-50%, -50%); font-size: 110px; font-weight: 800; line-height: 1; pointer-events: none; opacity: 0; }

@@ -324,6 +324,10 @@ games/
                         landSegs/landAt teilen jede Straßenseite in Stücke; Zufall dafür NUR aus hr() (Hash von seed + Punkt),
                         nie aus rnd() → Kurven/Hindernisse/Sterne bleiben bei Landschafts-Änderungen exakt gleich;
                         Bäume werden gebündelt gezeichnet (drawTrees, ein Pfad pro Farbe), Felder als zwischengespeicherte Path2D;
+                        Streckenteile aus genPiece (rnd): Gabelung (forkPiece: Straße verbreitert sich, Verkehrsinsel = Hindernis
+                        "isle" als Kantenzüge, enge Spur mit Sternen; R.pic/R.pih = Inselmitte/-halbbreite je Punkt) und Tunnel
+                        (tunnelPiece: R.ptn, Berg mtOuter, Dunkelheit nur im Tunnel über renderNight, Lampen/Lüfter/Portale);
+                        Glücks-Kisten (luckyAt, Inhalt aus hr() → für alle gleich; Effekte in car.fx, z. B. Schild = shieldHit());
                         client.ts = Seite (Modus/Runden, Garage, Rangliste) + bildschirmfüllendes Rennen (fixed Overlay);
                         Auswahl Fahrzeug/Lackierung/Ton in localStorage `jmp.querbeet`; Kachelbild: public/querbeet/thumb.svg
 client/                 Frontend (Vanilla TypeScript, wird mit esbuild gebündelt)

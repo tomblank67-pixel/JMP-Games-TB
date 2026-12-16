@@ -3,7 +3,7 @@
  */
 import { h, modal } from "../../client/dom";
 import { itemUrl } from "./client-art";
-import { CONDITIONS, MODELS, RARITIES, TRUMP_LIMIT, TRUMP_RARITY, conditionOf, fullName, money, skinById, type SavedDrop } from "./items";
+import { CONDITIONS, MODELS, RARITIES, TRUMP_LIMIT, TRUMP_RARITY, TRUMP_STORY, conditionOf, fullName, money, skinById, type SavedDrop } from "./items";
 
 export const rc = (rarity: number) => `--rc:${RARITIES[rarity].css}`;
 export const coin = (cents: number) => `${money(cents)} 🪙`;
@@ -46,6 +46,8 @@ export function lootCard(d: SavedDrop): HTMLElement {
   return h(
     "div",
     { class: `kisten-card${skin.rarity === TRUMP_RARITY ? " kisten-card-trump" : ""}`, style: rc(skin.rarity) },
+    skin.rarity === TRUMP_RARITY && h("span", { class: "kisten-trump-ring" }),
+    skin.rarity === TRUMP_RARITY && h("span", { class: "kisten-trump-core" }),
     h("img", { src: itemUrl(skin, { seed: d.seed, wear: d.wear, shimmer: d.shimmer }), alt: "", decoding: "async", loading: "lazy" }),
   );
 }
@@ -72,7 +74,13 @@ export function showDrop(d: SavedDrop, extra?: (close: () => void) => (HTMLEleme
       h(
         "div",
         { class: "kisten-detail" },
-        h("div", { class: "kisten-reveal", style: rc(skin.rarity) }, bigArt(d), ...dropInfo(d), h("div", { class: "kisten-value" }, coin(d.value))),
+        h(
+          "div",
+          { class: `kisten-reveal${skin.rarity === TRUMP_RARITY ? " kisten-reveal-trump" : ""}`, style: rc(skin.rarity) },
+          skin.rarity === TRUMP_RARITY && h("div", { class: "kisten-trump-title" }, "◆ TRUMPF ◆", h("small", null, `Eine von nur ${TRUMP_LIMIT}`)),
+          bigArt(d),
+          ...dropInfo(d),
+          skin.rarity === TRUMP_RARITY && TRUMP_STORY[skin.id] && h("div", { class: "small", style: "opacity:.85" }, TRUMP_STORY[skin.id]), h("div", { class: "kisten-value" }, coin(d.value))),
       ),
       ...(extra ? extra(() => close()) : []),
       h("button", { class: "btn", onclick: () => close() }, "Schließen"),

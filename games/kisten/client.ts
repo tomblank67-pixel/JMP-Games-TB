@@ -15,6 +15,7 @@
  */
 import { defineClient } from "../client-types";
 import { confetti, h, injectStyle, modal, replace } from "../../client/dom";
+import { closeTrumpMoment, trumpMoment } from "./client-trump";
 import { post, request } from "../../client/api";
 import { getSession } from "../../client/session";
 import type { PublicPlayer } from "../../shared/protocol";
@@ -136,6 +137,15 @@ const CSS = `
 .kisten-card-trump { box-shadow: inset 0 -5px 0 var(--fun-3), inset 0 0 0 2px var(--fun-3), 0 0 18px color-mix(in srgb, var(--fun-3) 55%, transparent);
   background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--fun-3) 35%, black), black 78%); }
 .kisten-card-trump.kisten-mystery { background: conic-gradient(from 20deg, var(--fun-1), var(--fun-2), var(--fun-3), var(--fun-4), var(--fun-5), var(--fun-6), var(--fun-1)); }
+.kisten-trump-ring { position: absolute; left: 50%; top: 50%; width: 300%; aspect-ratio: 1; transform: translate(-50%, -50%); pointer-events: none;
+  background: conic-gradient(var(--fun-1), var(--fun-2), var(--fun-3), var(--fun-4), var(--fun-5), var(--fun-6), var(--fun-1));
+  animation: kisten-ring 3s linear infinite; }
+@keyframes kisten-ring { to { transform: translate(-50%, -50%) rotate(360deg); } }
+.kisten-trump-core { position: absolute; inset: 3px; border-radius: 10px; pointer-events: none;
+  background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--fun-3) 35%, black), black 78%); box-shadow: inset 0 -4px 0 var(--fun-3); }
+.kisten-loot .kisten-trump-core { inset: 3px; border-radius: 0; }
+.kisten-card-sm .kisten-trump-core { inset: 2px; border-radius: 5px; }
+.kisten-card-trump > img, .kisten-card-trump > .kisten-star { position: relative; z-index: 1; }
 .kisten-card-trump.kisten-mystery .kisten-star { color: white; text-shadow: 0 0 14px black, 0 2px 0 black; }
 .kisten-mystery { background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--fun-3) 80%, white), color-mix(in srgb, var(--fun-3) 45%, black) 80%); }
 .kisten-star { font-size: 3.2rem; font-weight: 900; color: color-mix(in srgb, var(--fun-3) 40%, black);
@@ -259,7 +269,7 @@ const CSS = `
 .kisten-detail { background: color-mix(in srgb, var(--fun-5) 8%, black); color: white; border-radius: var(--radius); padding: var(--space-3); overflow: hidden; }
 
 @media (prefers-reduced-motion: reduce) {
-  .kisten-rays, .kisten-holo::before, .kisten-bob img, .kisten-shake img, .kisten-win::after, .kisten-trump-title { animation: none !important; }
+  .kisten-rays, .kisten-holo::before, .kisten-bob img, .kisten-shake img, .kisten-win::after, .kisten-trump-title, .kisten-trump-ring { animation: none !important; }
   .kisten-win, .kisten-flash, .kisten-art > img { animation-duration: .01s !important; }
   .kisten-layer { transition-duration: .01s; }
 }
@@ -529,11 +539,13 @@ export default defineClient<View, Move>((root, api) => {
     setScreen("reveal");
     if (!late) {
       sfx.land();
-      setTimeout(() => sfx.reveal(skin.rarity), skin.rarity >= 4 ? 120 : 60);
       if (skin.rarity === TRUMP_RARITY) {
-        // ◆ Trumpf: dreimal Konfetti, schön verteilt
-        for (const [t, n] of [[700, 220], [1900, 180], [3100, 260]]) setTimeout(() => confetti(n), t);
-      } else if (skin.rarity >= 3) setTimeout(() => confetti(skin.rarity === 4 ? 160 : 90), skin.rarity === 4 ? 600 : 200);
+        // ◆ Trumpf: der große Auftritt (Herzschlag → Blitz → Lichtsäule, Ton + Konfetti macht er selbst)
+        trumpMoment(d, sfx);
+        return;
+      }
+      setTimeout(() => sfx.reveal(skin.rarity), skin.rarity >= 4 ? 120 : 60);
+      if (skin.rarity >= 3) setTimeout(() => confetti(skin.rarity === 4 ? 160 : 90), skin.rarity === 4 ? 600 : 200);
     }
   }
 
@@ -901,6 +913,11 @@ export default defineClient<View, Move>((root, api) => {
 
   function banner(pid: string, d: Drop): void {
     const skin = skinById(d.skin)!;
+    if (skin.rarity === TRUMP_RARITY) {
+      // Ein anderer am Tisch hat eine Trumpfwaffe: alle sehen den großen Auftritt mit
+      trumpMoment(d, sfx, nameOf(pid));
+      return;
+    }
     const el = h(
       "div",
       { class: "kisten-banner", style: rc(skin.rarity) },
@@ -1297,6 +1314,7 @@ export default defineClient<View, Move>((root, api) => {
     },
     destroy() {
       destroyed = true;
+      closeTrumpMoment();
       clearInterval(ticker);
       clearTimeout(busyTimer);
       clearTimeout(pullTimer);

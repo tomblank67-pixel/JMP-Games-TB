@@ -38,6 +38,7 @@ export function cardEl(skin: Skin, mystery: boolean, small = false): HTMLElement
     class: `kisten-card${small ? " kisten-card-sm" : ""}${mystery ? " kisten-mystery" : ""}${skin.rarity === TRUMP_RARITY ? " kisten-card-trump" : ""}`,
     style: `--rc:${RARITIES[skin.rarity].css}`,
   });
+  if (skin.rarity === TRUMP_RARITY && !mystery) el.append(h("span", { class: "kisten-trump-ring" }), h("span", { class: "kisten-trump-core" }));
   if (mystery) el.append(h("span", { class: "kisten-star" }, skin.rarity === TRUMP_RARITY ? "◆" : "★"));
   else el.append(h("img", { src: previewUrl(skin), alt: "", draggable: "false", decoding: "async" }));
   return el;

@@ -9,6 +9,7 @@
  * Farben hier sind Bildinhalt (wie Malfarben) → feste Hex-Werte sind gewollt.
  */
 import { MODELS, caseById, hashString, type CaseDef, type ModelId, type Pattern, type Skin } from "./items";
+import { TRUMP_FX } from "./client-trump-art";
 
 const W = 256;
 const H = 128;
@@ -801,6 +802,8 @@ export interface ArtOptions {
   seed: number;
   wear: number;
   shimmer?: boolean;
+  /** ◆ Trumpf-Effekte bewegen sich (aus bei „weniger Bewegung“) */
+  anim?: boolean;
 }
 
 /** Komplettes SVG eines Gegenstands */
@@ -811,6 +814,11 @@ export function itemSvg(skin: Skin, opt: ArtOptions): string {
   const skinPaths = parts.filter((p) => p.p === "skin").map((p) => p.d);
   const [pdefs, pbody] = pattern(skin.pattern, skin.colors, opt.seed, uid, SPAN[MODELS[skin.model].kind]);
   const isKnife = MODELS[skin.model].kind === "messer" || MODELS[skin.model].kind === "schwert";
+  const fx = TRUMP_FX[skin.id];
+  const anim = !!opt.anim;
+  const metal = fx?.metal ?? ["#c3cad3", PAINT.metal, "#3d434c"];
+  const dark = fx?.dark ?? ["#4a4f58", "#15171b"];
+  const grip = fx?.grip ?? [PAINT.grip, "#454a53"];
 
   // Abnutzung: Kratzer + abgeplatzte Farbe (zeigt das Metall darunter)
   let wear = "";
@@ -832,13 +840,14 @@ export function itemSvg(skin: Skin, opt: ArtOptions): string {
   const defs =
     `<clipPath id="${uid}clip">${skinPaths.map((d) => `<path d="${d}"/>`).join("")}</clipPath>` +
     `<linearGradient id="${uid}sh" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".38"/><stop offset=".3" stop-color="#fff" stop-opacity=".04"/><stop offset=".7" stop-color="#000" stop-opacity=".1"/><stop offset="1" stop-color="#000" stop-opacity=".4"/></linearGradient>` +
-    `<linearGradient id="${uid}m" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c3cad3"/><stop offset=".45" stop-color="${PAINT.metal}"/><stop offset="1" stop-color="#3d434c"/></linearGradient>` +
-    `<linearGradient id="${uid}d" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a4f58"/><stop offset="1" stop-color="#15171b"/></linearGradient>` +
-    `<pattern id="${uid}g" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="4" height="4" fill="${PAINT.grip}"/><circle cx="2" cy="2" r=".8" fill="#454a53"/></pattern>` +
+    `<linearGradient id="${uid}m" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${metal[0]}"/><stop offset=".45" stop-color="${metal[1]}"/><stop offset="1" stop-color="${metal[2]}"/></linearGradient>` +
+    `<linearGradient id="${uid}d" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${dark[0]}"/><stop offset="1" stop-color="${dark[1]}"/></linearGradient>` +
+    `<pattern id="${uid}g" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="4" height="4" fill="${grip[0]}"/><circle cx="2" cy="2" r=".8" fill="${grip[1]}"/></pattern>` +
     `<linearGradient id="${uid}holo" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff6ad5"/><stop offset=".25" stop-color="#ffe14d"/><stop offset=".5" stop-color="#5affd0"/><stop offset=".75" stop-color="#6ab0ff"/><stop offset="1" stop-color="#c06aff"/></linearGradient>` +
     `<filter id="${uid}sat"><feColorMatrix type="saturate" values="${sat}"/></filter>` +
     `<filter id="${uid}shadow" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="3" stdDeviation="2.5" flood-color="#000" flood-opacity=".55"/></filter>` +
-    pdefs;
+    pdefs +
+    (fx?.defs ?? "");
 
   const fillOf = (p: Part) =>
     p.p === "metal" ? `url(#${uid}m)` : p.p === "dark" ? `url(#${uid}d)` : p.p === "grip" ? `url(#${uid}g)` : "#9ee8ff";
@@ -868,7 +877,8 @@ export function itemSvg(skin: Skin, opt: ArtOptions): string {
     else over += s;
   });
 
-  const shimmer = opt.shimmer
+  // ◆ Trumpf hat eigene Effekte statt Regenbogen-Schimmer (der würde die Farben verfälschen)
+  const shimmer = opt.shimmer && !fx
     ? `<rect width="${W}" height="${H}" fill="url(#${uid}holo)" opacity=".28" style="mix-blend-mode:color-dodge"/>`
     : "";
   // Klingen: polierte Schneide als heller Streifen
@@ -876,12 +886,15 @@ export function itemSvg(skin: Skin, opt: ArtOptions): string {
 
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W * 2}" height="${H * 2}"><defs>${defs}</defs>` +
+    (fx ? fx.under(anim) : "") +
     `<g filter="url(#${uid}shadow)">` +
     under +
-    `<g clip-path="url(#${uid}clip)"><g filter="url(#${uid}sat)">${pbody}</g>${shimmer}${wear}${edge}<rect width="${W}" height="${H}" fill="url(#${uid}sh)"/></g>` +
+    `<g clip-path="url(#${uid}clip)"><g filter="url(#${uid}sat)">${pbody}</g>${fx ? fx.inClip(anim) : ""}${shimmer}${wear}${edge}<rect width="${W}" height="${H}" fill="url(#${uid}sh)"/></g>` +
     `<g fill="none" stroke="#0b0c0f" stroke-opacity=".75" stroke-width="1.4" stroke-linejoin="round">${outline}</g>` +
     over +
-    `</g></svg>`
+    `</g>` +
+    (fx ? fx.over(anim) : "") +
+    `</svg>`
   );
 }
 
@@ -987,8 +1000,15 @@ function cachedUrl(key: string, make: () => string): string {
   return u;
 }
 
+/** Bewegung erlaubt? (Trumpf-Effekte) */
+const motionOk = (): boolean => {
+  const mm = (globalThis as { matchMedia?: (q: string) => { matches: boolean } }).matchMedia;
+  return typeof mm !== "function" || !mm("(prefers-reduced-motion: reduce)").matches;
+};
+
 export function itemUrl(skin: Skin, opt: ArtOptions): string {
-  return cachedUrl(`${skin.id}|${opt.seed}|${opt.wear}|${opt.shimmer ? 1 : 0}`, () => itemSvg(skin, opt));
+  const anim = opt.anim ?? motionOk();
+  return cachedUrl(`${skin.id}|${opt.seed}|${opt.wear}|${opt.shimmer ? 1 : 0}|${anim ? 1 : 0}`, () => itemSvg(skin, { ...opt, anim }));
 }
 
 /** Vorschau eines Skins (fester Seed, kaum Abnutzung) – für Walze und Kisten-Inhalt */

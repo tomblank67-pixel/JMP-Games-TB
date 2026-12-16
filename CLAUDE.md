@@ -288,7 +288,9 @@ games/
                         Duell/Frei ziehen nie Trumpf. Schema v10 hat außerdem einmalig 1.000 🪙 an Konto „jk420“ gebucht;
                         ⏩ Überspringen = der große Knopf selbst (wird während der Walze zu „Überspringen“);
                         client-art.ts = Waffen-Silhouetten + prozedurale Muster als SVG (Blob-URLs, gecacht; Skin-Farben
-                        sind Bildinhalt → feste Hex-Werte); client-reel.ts = Walze (rAF, Ease-out, Tick-Sound);
+                        sind Bildinhalt → feste Hex-Werte); client-trump-art.ts = lebende SMIL-Effekte der 3 Trumpfwaffen (aus bei
+                        „weniger Bewegung“); client-trump.ts = Vollbild-Auftritt beim Trumpf-Fund (Herzschlag → Blitz → Lichtsäule,
+                        auch für alle anderen am Tisch per Relay/Feed) + rotierender Regenbogenrahmen in Walze/Inventar; client-reel.ts = Walze (rAF, Ease-out, Tick-Sound);
                         client-sound.ts = Klänge + Vibration; Inventar lesen = /api/me/items?game=kisten;
                         Werte laufender Walzen werden im Client ausgeblendet (kein Spoiler); Kachelbild: public/kisten/thumb.svg
 client/                 Frontend (Vanilla TypeScript, wird mit esbuild gebündelt)

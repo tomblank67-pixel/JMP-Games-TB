@@ -177,14 +177,14 @@ export class Sfx {
         this.vibrate([40, 50, 40, 50, 120]);
         break;
       case 5:
-        // ◆ Trumpf: langer Wirbel → Gong → doppelte Fanfare → Glockenregen
-        for (let i = 0; i < 22; i++) this.tone(i * 0.04, 0.05, "square", 90 + i * 6, 70, 0.05 + i * 0.005, 0.002);
-        this.tone(0.9, 2.8, "sine", 55, 52, 0.3, 0.004);
-        this.hiss(0.9, 1.2, 150, 9000, 0.18, 0.8);
-        [0, 4, 7, 12, 7, 12, 16, 19].forEach((n, i) => chord(1 + i * 0.11, [n, n + 12], 0.55, 0.07, "sawtooth"));
-        chord(1.95, [0, 4, 7, 12, 16, 19, 24], 3, 0.05, "sine");
-        for (let i = 0; i < 24; i++) this.tone(2.1 + i * 0.07, 0.22, "sine", N(28 + ((i * 7) % 15)), N(28 + ((i * 7) % 15)), 0.025);
-        this.vibrate([80, 60, 80, 60, 80, 60, 400, 100, 400]);
+        // ◆ Trumpf (nach dem Herzschlag): Gong + Lichtblitz → doppelte Fanfare → Glockenregen
+        this.tone(0, 3.2, "sine", 55, 50, 0.32, 0.004);
+        this.tone(0, 2.4, "triangle", 110, 104, 0.12, 0.004);
+        this.hiss(0, 1.4, 150, 9000, 0.2, 0.9);
+        [0, 4, 7, 12, 7, 12, 16, 19].forEach((n, i) => chord(0.15 + i * 0.11, [n, n + 12], 0.55, 0.07, "sawtooth"));
+        chord(1.1, [0, 4, 7, 12, 16, 19, 24], 3.2, 0.05, "sine");
+        for (let i = 0; i < 28; i++) this.tone(1.2 + i * 0.07, 0.22, "sine", N(28 + ((i * 7) % 15)), N(28 + ((i * 7) % 15)), 0.025);
+        this.vibrate([400, 100, 80, 60, 80, 60, 400]);
         break;
       default:
         // ★ Mythisch: Trommelwirbel → Fanfare → Funkeln
@@ -195,6 +195,13 @@ export class Sfx {
         for (let i = 0; i < 14; i++) this.tone(1 + i * 0.06, 0.18, "sine", N(30 + ((i * 5) % 12)), N(30 + ((i * 5) % 12)), 0.025);
         this.vibrate([60, 40, 60, 40, 60, 40, 250]);
     }
+  }
+
+  /** ◆ Trumpf: ein Herzschlag (zwei dumpfe Schläge) */
+  heartbeat(): void {
+    this.tone(0, 0.18, "sine", 70, 40, 0.45, 0.004);
+    this.tone(0.2, 0.22, "sine", 62, 36, 0.35, 0.004);
+    this.vibrate([50, 120, 40]);
   }
 
   /** Gold-Karte („★“) in der Walze erscheint – kurzes Funkeln */

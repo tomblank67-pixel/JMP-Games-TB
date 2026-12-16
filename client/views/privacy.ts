@@ -54,7 +54,7 @@ export function renderPrivacy(root: HTMLElement): () => void {
           "dein Spielername",
           "ein zufälliges, geheimes Spieler-Token – damit du nach einem Neuladen wieder auf deinem Platz sitzt",
           "eine zufällige Besucher-ID – damit die Online-Anzeige mehrere Tabs nur einmal zählt",
-          "Einstellungen wie Tag-/Nachtmodus und Sortierung",
+          "Einstellungen wie Tag-/Nachtmodus, Sortierung und Spiel-Einstellungen (z. B. Fahrzeug und Ton in „Querbeet“)",
           "während „Passwort vergessen“ läuft: Code und ein geheimer Schlüssel der Anfrage (danach gelöscht)",
           "eine kleine „Keine Verbindung“-Seite im Browser-Cache, damit ohne Internet keine leere Seite erscheint",
         ),
@@ -84,6 +84,8 @@ export function renderPrivacy(root: HTMLElement): () => void {
           "dein Münzstand in „Kistenrausch“ (heute ausgegebene Tagesmünzen und Münzen aus Verkäufen)",
           "dein „Kistenrausch“-Sammelalbum: welche Skins du schon einmal hattest (mit Zeitpunkt) und welche Album-Belohnungen du abgeholt hast",
           "wenn du in „Kistenrausch“ eine ◆ Trumpfwaffe ziehst: welche Nummer an dein Konto ging und wann (deine Freunde bekommen dazu eine kurze Meldung)",
+          "in „Querbeet“: dein Tagesbestwert auf der Tagesstrecke " +
+            "(sehen deine Freunde und Mitglieder deiner Gruppen in der Tagesrangliste; ältere Tage werden nach 14 Tagen gelöscht)",
         ),
         p(
           "Ob du gerade online bist und welches Spiel du gerade spielst (ohne Raumcode), sehen nur deine Freunde und Mitglieder deiner Gruppen; deine Siege nur Mitglieder deiner Gruppen. Fragt jemand, ob er mitspielen darf, sieht der Host des Raums dessen Namen und Profilbild. ",
@@ -93,6 +95,30 @@ export function renderPrivacy(root: HTMLElement): () => void {
           b("Löschen: "),
           "Unter „Konto“ → „Konto löschen“ entfernst du dein Konto sofort und endgültig, ",
           "mit Sitzungen, Freundesliste, Anfragen, Gruppen-Mitgliedschaften, Siegen, Spiel-Sammlungen und Münzen.",
+        ),
+      ),
+      section(
+        "Meme-Kiste (für „Unter aller Sau“)",
+        p(
+          "Wer angemeldet ist, kann im Spiel „Unter aller Sau“ (Knopf 📦) Bilder und eigene Spielkarten in die gemeinsame Meme-Kiste legen. ",
+          "Diese Inhalte werden ",
+          b("dauerhaft"),
+          " gespeichert und sind für alle Nutzer der Seite sichtbar, zusammen mit dem Anzeigenamen der Person, ",
+          "die sie hochgeladen hat. Jedes Konto kann Inhalte der Kiste löschen. Bilder werden vor dem Hochladen ",
+          "in deinem Browser verkleinert; dabei gehen Metadaten wie Ort und Kamera verloren.",
+        ),
+        p(
+          "Lade nur Bilder hoch, die du teilen darfst, und keine Fotos von Personen, die damit nicht einverstanden sind. ",
+          "Löschst du dein Konto, bleiben deine Beiträge in der Kiste, aber ohne deinen Namen („Gelöschtes Konto“).",
+        ),
+      ),
+      section(
+        "Imgflip-Vorlagen",
+        p(
+          "Im Spiel „Unter aller Sau“ kann der Host bekannte Meme-Vorlagen von Imgflip (imgflip.com, USA) dazuschalten. ",
+          "Die Liste holt unser Server; die Bilder lädt dein Browser aber direkt von i.imgflip.com. Dabei sieht Imgflip ",
+          "deine IP-Adresse und welche Bilder geladen werden (wir senden keinen Referrer mit). ",
+          "Ist die Option „Imgflip-Klassiker“ aus, wird nichts von Imgflip geladen.",
         ),
       ),
       section(
@@ -112,7 +138,10 @@ export function renderPrivacy(root: HTMLElement): () => void {
           "und vor Angriffen zu schützen. Cloudflare handelt dabei als Auftragsverarbeiter (Art. 28 DSGVO) ",
           "und ist nach dem EU-US Data Privacy Framework zertifiziert.",
         ),
-        p("Es werden keine Schriften, Skripte oder sonstigen Inhalte von anderen Anbietern geladen."),
+        p(
+          "Es werden keine Schriften oder Skripte von anderen Anbietern geladen. Einzige Ausnahme bei Bildern: ",
+          "die Imgflip-Vorlagen im Spiel „Unter aller Sau“ (siehe oben).",
+        ),
       ),
       section(
         "Rechtsgrundlagen",

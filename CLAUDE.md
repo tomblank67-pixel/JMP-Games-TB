@@ -130,9 +130,16 @@ Browser (Vanilla TS)                  Cloudflare Worker (src/index.ts)
   `StoredPlayer.userId` wie bei den Siegen und ruft `Directory.saveGameItems` (im Hintergrund). Lesen/Löschen: `GET /api/me/items?game=<id>`,
   `POST /api/me/items/delete {id}`. Gäste: Einträge werden verworfen. Beispiel: Inventar in `games/kisten`.
   Kistenrausch-Münzen: Tabelle `daily_wallets` (Schema v7: Tageszähler pro Konto + Spiel; v8: Spalte `bank`).
+  Querbeet: Tabelle `daily_scores` (Tagesbestwerte, Schema v11); `garages` (v11, früher Münzen) ist seit v12 leer und ungenutzt.
 - **Konto löschen:** `POST /api/me/delete {confirm:"SCHADE"}` (Wort statt Passwort, `DELETE_CONFIRM_WORD`) → löscht Nutzer, Sessions, Freunde,
-  Anfragen, Siege, Passwort-Anfragen, Spiel-Sammlungen, Tageskisten-Zähler, Mitgliedschaften (leere Gruppen weg, sonst übernimmt das älteste Mitglied),
+  Anfragen, Siege, Passwort-Anfragen, Spiel-Sammlungen, Tageskisten-Zähler, Querbeet-Tagesbestwerte, Mitgliedschaften (leere Gruppen weg, sonst übernimmt das älteste Mitglied),
   schließt die Hubs des Kontos und benachrichtigt die Kontakte.
+- **Meme-Kiste:** EINE gemeinsame Sammlung (Tabellen `kiste_memes`, `kiste_cards`, Schema v10) für
+  „Unter aller Sau“ – geöffnet wird sie NUR im Spiel (Knopf 📦, `games/sau/client-kiste.ts`; keine eigene Seite, kein
+  Link beim Konto). `GET /api/kiste` (Liste ohne Bilddaten) und `GET /api/kiste/meme/<id>` (Bild, immutable
+  gecacht) für alle; `POST /api/kiste/meme|card|delete` nur mit Konto – löschen darf jedes Konto.
+  Bilder ≤ `MEME_MAX_CHARS` (geht per HTTP, nicht durch den WebSocket). Konto löschen → Beiträge bleiben
+  als „Gelöschtes Konto“. `GET /api/kiste/imgflip` (src/index.ts) holt die Imgflip-Vorlagenliste (6 h gemerkt).
 - **Markennamen:** Spiele nach bekannten Vorbildern bekommen eigene Namen (z. B. „Ärger-Dich“,
   „Wandläufer“) – Spielprinzipien sind frei, Markennamen nicht.
 - **Schema-Änderungen:** in `Directory.migrate()` einen neuen Block `if (version < N)`
@@ -176,6 +183,7 @@ src/                    Worker (Server)
 shared/
   protocol.ts           Nachrichten-Typen Client↔Server (Räume), Close-Codes, Raumcode-Regeln
   account.ts            Typen + Regeln für Konten/Freunde/Gruppen (HubState, HubMessage)
+  kiste.ts              Meme-Kiste: Typen, Limits, Bild-/Karten-Prüfung, MemeRef ↔ URL (Worker, Spiel, Frontend)
 games/
   types.ts              ★ SERVER-INTERFACE GameDefinition (jedes Spiel implementiert es)
   client-types.ts       ★ CLIENT-INTERFACE GameUIFactory (jede Spiel-UI implementiert es)
@@ -216,7 +224,8 @@ games/
                         board.ts = Felder, Preise, Karten, Figuren · rules.ts = Zustand + Regel-Helfer
                         bot.ts = KI (nur Server) · client-board.ts = Brett, Szene, Figuren, Würfel
                         client-panels.ts = Tisch, Aktionen, Dashboard, Karten, Handel
-                        Tisch-Aufbau im Spiel: Bots + Pass & Play (ein Gerät steuert mehrere Plätze);
+                        Tisch-Aufbau im Spiel: Bots + Pass & Play (ein Gerät steuert mehrere Plätze), Optionen u. a.
+                        „Nur bauen, wo du stehst“ (`buildOnSite`, `buildSite()` in rules.ts);
                         Bots ziehen über nextDeadline/onTimeout; Kachelbild: public/stadtbaron/thumb.svg
   wortspione/           „Wortspione“ (Wort-Assoziation, Team Rot gegen Blau, je ein Spionchef;
                         mit 2–3 Spielern Koop-Modus gegen einen Computer-Gegner)
@@ -283,16 +292,16 @@ games/
                         Skin-IDs (`<kiste>.<modell>.<name>`) liegen in Inventaren → nie umbenennen/löschen, nur ergänzen;
                         ◆ Trumpf (Seltenheit 5, TRUMPS): 3 Waffen, je max. TRUMP_LIMIT (3) auf dem Server, Chance
                         TRUMP_CHANCE (1 : 50.000) NUR bei Tageskisten (Directory würfelt, Tabelle `trump_items` = vergebene
-                        Nummern, Schema v10; frei wird eine Nummer nur durch Konto-Löschen); unverkäuflich, nicht ins
+                        Nummern, Schema v13; frei wird eine Nummer nur durch Konto-Löschen); unverkäuflich, nicht ins
                         Glücksrad, nicht wegwerfbar; Kontakte bekommen Hub-Ereignis `trump` (Toast nach der Walze);
                         📖 Sammelalbum (album.ts = Regeln, client-album.ts = Ansicht): jeder Skin, der je ins Inventar kam
                         (Tageskiste, Glücksrad, Duell-Gewinn; Verkaufen nimmt ihn nicht raus) → Tabelle `kisten_album`
-                        (Schema v11, füllt sich beim Update aus bestehenden Inventaren). Kiste komplett = alle 14 Skins
+                        (Schema v14, füllt sich beim Update aus bestehenden Inventaren). Kiste komplett = alle 14 Skins
                         Standard…Legendär → einmal 150 × Kistenpreis aufs Sparkonto, alle Kisten → +5.000 🪙
                         (`POST /api/me/kisten/album/claim {reward}`, Tabelle `kisten_album_rewards`); ★ Mythisch/◆ Trumpf =
                         Bonus-Seiten ohne Pflicht. `DailyInfo.album` = Kurzfassung, `GET /api/me/kisten/album` = alle Skin-IDs,
                         Öffnen/Glücksrad liefern `fresh` → „📖 NEU im Album“ unterm Gewinn;
-                        Duell/Frei ziehen nie Trumpf. Schema v10 hat außerdem einmalig 1.000 🪙 an Konto „jk420“ gebucht;
+                        Duell/Frei ziehen nie Trumpf. Schema v13 hat außerdem einmalig 1.000 🪙 an Konto „jk420“ gebucht;
                         ⏩ Überspringen = der große Knopf selbst (wird während der Walze zu „Überspringen“);
                         client-art.ts = Waffen-Silhouetten + prozedurale Muster als SVG (Blob-URLs, gecacht; Skin-Farben
                         sind Bildinhalt → feste Hex-Werte); client-trump-art.ts = lebende SMIL-Effekte der 3 Trumpfwaffen (aus bei
@@ -300,6 +309,43 @@ games/
                         auch für alle anderen am Tisch per Relay/Feed) + rotierender Regenbogenrahmen in Walze/Inventar; client-reel.ts = Walze (rAF, Ease-out, Tick-Sound);
                         client-sound.ts = Klänge + Vibration; Inventar lesen = /api/me/items?game=kisten;
                         Werte laufender Walzen werden im Client ausgeblendet (kein Spoiler); Kachelbild: public/kisten/thumb.svg
+  sau/                  „Unter aller Sau“ (Lückensätze + Memes, 3–16, ab 18; Abstimmung (Standard) oder Richter)
+                        Phase "prep": Host-Einstellungen + Pool laden; Phasen pick → reveal → vote → result → done
+                        cards.ts = Kartenkatalog nach Paketen (Basis, Versaut, Schwarz, Ekelig, Deutsch, Insider mit {name}),
+                        dazu CAPTIONS (Bildunterschriften: in Meme-Runden bekommt jeder CAPTION_EXTRA davon nur für die
+                        Runde, Flag `cap`) und REACTIONS (Fragen ohne Lücke, auf die ein Meme passt; Anteil REACTION_SHARE,
+                        wenn Meme-Karten auf der Hand sind); Freitext in Meme-Runden (Setting memeFree, Move play mit `free`),
+                        rules.ts = Einstellungen, Pool-Prüfung, Satz füllen; client-meme.ts = Karten/Meme-Darstellung
+                        (Schwarz/Weiß bzw. Meme-Schrift = Bildinhalt → Farbwörter black/white), client-voice.ts = Vorlesen
+                        (speechSynthesis, pro Gerät `jmp.sau.voice`, Standard nur Host); Kachelbild: public/sau/thumb.svg
+                        Memes stehen im Zustand nur als Verweis („MemeRef“, shared/kiste.ts): "k:<id>" = Kiste,
+                        "i:<datei>" = Imgflip (Browser lädt von i.imgflip.com). Der Host-Browser holt Kiste + Imgflip-Liste
+                        und schickt sie als Move "pool" (≤ 60 KB, zufällig gekürzt) – die Spiel-Logik bleibt rein.
+                        client-kiste.ts = Meme-Kiste als Vollbild-Ebene im Spiel (ansehen für alle, hochladen/löschen mit
+                        Konto); nach einer Änderung lädt der Host seinen Pool neu (Mitspieler schicken ihm Relay {t:"kiste"})
+                        client-theme.ts = Look „Neon-Kaschemme“ (immer dunkel per forceTheme, Fliesenwand, Neonschild;
+                        stellt in `.sau` die globalen Variablen um, damit .card/.btn/.chip mitziehen)
+  querbeet/             „Querbeet“ (Drift-Rennen auf endloser Landstraße, 1–8, alle gleichzeitig auf DERSELBEN Strecke):
+                        Server würfelt pro Runde `seed` (Modus „tag“ = Tagesstrecke: daySeed(Tag in Berlin), für alle gleich);
+                        jeder Browser fährt seine eigene Physik, Mitspieler erscheinen als Geister (Relay ~8/s, ungeprüft).
+                        Züge: progress (alle 3 s, Lebenszeichen + Live-Stand), crash (Ende der Fahrt), quit (= kickMove);
+                        Server begrenzt alles aufs Mögliche (rules.ts clampRun), wer verstummt, wird nach STALE_MS mit dem
+                        letzten Stand gewertet. Ablauf prep → race → board → … → done; allein: Tippen = sofort nächste Fahrt.
+                        Lackierungen + Neon sind frei wählbar (keine Münzen, kein Laden). Konto: nur auf der Tagesstrecke
+                        takeSaves {score, day} → Directory.saveQuerbeet → Tabelle `daily_scores` (Tagesbestwert, 14 Tage);
+                        `GET /api/me/querbeet` = Tagesrangliste (ich, Freunde, Gruppen).
+                        client-engine.ts = Fahr-Engine aus dem Prototyp (Canvas, Straße/Deko/Verkehr/Tag-Nacht/Ton, // @ts-nocheck,
+                        Strecke hängt NUR vom seed ab: extendRoad erzeugt Straße + Deko im festen Wechsel; Farben = Bildinhalt);
+                        Landschaft (Felder mit Saatreihen, Alleen, Waldrand, Dorfzeilen mit Gärten, Ortsschilder, Strandkörbe …):
+                        landSegs/landAt teilen jede Straßenseite in Stücke; Zufall dafür NUR aus hr() (Hash von seed + Punkt),
+                        nie aus rnd() → Kurven/Hindernisse/Sterne bleiben bei Landschafts-Änderungen exakt gleich;
+                        Bäume werden gebündelt gezeichnet (drawTrees, ein Pfad pro Farbe), Felder als zwischengespeicherte Path2D;
+                        Streckenteile aus genPiece (rnd): Gabelung (forkPiece: Straße verbreitert sich, Verkehrsinsel = Hindernis
+                        "isle" als Kantenzüge, enge Spur mit Sternen; R.pic/R.pih = Inselmitte/-halbbreite je Punkt) und Tunnel
+                        (tunnelPiece: R.ptn, Berg mtOuter, Dunkelheit nur im Tunnel über renderNight, Lampen/Lüfter/Portale);
+                        Glücks-Kisten (luckyAt, Inhalt aus hr() → für alle gleich; Effekte in car.fx, z. B. Schild = shieldHit());
+                        client.ts = Seite (Modus/Runden, Garage, Rangliste) + bildschirmfüllendes Rennen (fixed Overlay);
+                        Auswahl Fahrzeug/Lackierung/Ton in localStorage `jmp.querbeet`; Kachelbild: public/querbeet/thumb.svg
 client/                 Frontend (Vanilla TypeScript, wird mit esbuild gebündelt)
   main.ts               Router: /, /spiel/<id>/<CODE>, /gruppe/<id>, /freunde, /konto
   session.ts            Login-Zustand, Hub-WebSocket, Einladungs-Popups (onSession abonnieren)
@@ -366,6 +412,8 @@ lädt die UI per `import(\`../games/${id}/client.ts\`)`. Ein `client.ts` darf au
   Farben zwischenspeichern, hören auf `window`-Ereignis `"themechange"` und lesen neu
   (Beispiel: `games/krater/client.ts`). Die Auto-Regel steht zusätzlich als Inline-Skript
   in `public/index.html` (verhindert Aufblitzen) – bei Änderungen beide anpassen.
+  Spiele mit eigenem dunklen Look können per `forceTheme("night")` die ganze Seite für die
+  Partie dunkel schalten und MÜSSEN im `destroy()` `forceTheme(null)` rufen (Beispiel: `games/sau`).
 - Weiße/helle Werte in globalem CSS immer über Variablen (`--glass-border`, `--topbar-bg`,
   `--tint-base`, `--heading-glow`, `--dim`, `--sky-gradient`, `--hill-1…3`), damit
   der Nachtmodus sie umstellen kann.

@@ -9,6 +9,7 @@ import { CLUB_RENT, FIELDS, GROUP_ORDER, GROUPS, JAIL_FINE, TOKENS } from "./boa
 import {
   actor,
   buildError,
+  buildSite,
   euro,
   fieldsOf,
   liquidValue,
@@ -137,7 +138,7 @@ export function setupPanel(c: UiCtx, picker: { seat: number | null }, rerender: 
   });
 
   const o = v.options;
-  const sw = (on: boolean, key: "auction" | "jackpot") =>
+  const sw = (on: boolean, key: "auction" | "jackpot" | "buildOnSite") =>
     h("button", {
       class: `${k("switch")}${on ? " on" : ""}`,
       type: "button",
@@ -180,6 +181,12 @@ export function setupPanel(c: UiCtx, picker: { seat: number | null }, rerender: 
       h("h2", { class: "h2" }, "⚙️ Spielregeln", isHost ? "" : " (stellt der Host ein)"),
       h("div", { class: k("opt") }, h("span", null, "🔨 Versteigern, wenn jemand nicht kauft"), sw(o.auction, "auction")),
       h("div", { class: k("opt") }, h("span", null, "🛶 Frei-Parken-Topf (Steuern & Strafen)"), sw(o.jackpot, "jackpot")),
+      h(
+        "div",
+        { class: k("opt") },
+        h("span", null, "📍 Nur bauen, wo du stehst", h("span", { class: "muted small", style: "display:block" }, "Häuser nur auf der Straße, auf der deine Figur steht – langsameres Spiel")),
+        sw(!!o.buildOnSite, "buildOnSite"),
+      ),
       h(
         "div",
         { class: k("opt") },
@@ -342,6 +349,16 @@ export function actionPanel(c: UiCtx, bidInput: { value: string }): HTMLElement 
     }
     case "turn": {
       const field = FIELDS[seat.pos]!;
+      // „Nur bauen, wo du stehst“: Abkürzung zum Bauen auf dem eigenen Feld
+      const here =
+        v.options.buildOnSite && !seat.inJail && !buildError(v.props, seat.id, seat.pos, seat.pos)
+          ? btn(
+              `${v.props[seat.pos]!.houses === 4 ? "🏨 Hotel" : "🏠 Haus"} auf ${field.name} · ${euro(field.house!)}`,
+              () => c.send({ type: "build", field: seat.pos }),
+              "btn",
+              seat.cash < field.house!,
+            )
+          : null;
       if (!mine) {
         card.append(
           head(who, v.stage === "roll" ? (seat.inJail ? "sitzt in der Zelle 🔒" : "würfelt gleich …") : `steht auf ${field.name}`),
@@ -365,12 +382,14 @@ export function actionPanel(c: UiCtx, bidInput: { value: string }): HTMLElement 
           card.append(
             head(who, v.doubles > 0 ? "Pasch! Du darfst nochmal würfeln 🎉" : `Du stehst auf ${field.name}`),
             btn(v.doubles > 0 ? "🎲 Nochmal würfeln" : "🎲 Würfeln", () => c.send({ type: "roll" }), `btn btn-primary btn-lg ${k("roll")}`),
+            ...(here ? [here] : []),
             tools(true),
           );
         }
       } else {
         card.append(
           head(who, `Du stehst auf ${field.name}. Bauen, handeln – oder weiter.`),
+          ...(here ? [here] : []),
           btn("✅ Zug beenden", () => c.send({ type: "endTurn" }), "btn btn-primary btn-lg"),
           tools(true),
         );
@@ -555,7 +574,7 @@ function manageButtons(c: UiCtx, i: number, s: Seat): HTMLElement {
   const p = v.props[i]!;
   const out: HTMLElement[] = [];
   if (f.kind === "street") {
-    const be = buildError(v.props, s.id, i) ?? (s.cash < f.house! ? `Ein Gebäude kostet ${euro(f.house!)}` : null);
+    const be = buildError(v.props, s.id, i, buildSite(v, s.id)) ?? (s.cash < f.house! ? `Ein Gebäude kostet ${euro(f.house!)}` : null);
     out.push(btn(p.houses === 4 ? `🏨 Hotel −${euro(f.house!)}` : `🏠 Bauen −${euro(f.house!)}`, () => c.send({ type: "build", field: i }), "btn btn-primary", !!be, be ?? undefined));
     const se = sellError(v.props, s.id, i);
     out.push(btn(`🏚️ Verkaufen +${euro(Math.floor(f.house! / 2))}`, () => c.send({ type: "sell", field: i }), "btn", !!se, se ?? undefined));
@@ -588,7 +607,7 @@ export function managePanel(c: UiCtx): HTMLElement {
     const b: HTMLElement[] = [];
     const half = f.house ? Math.floor(f.house / 2) : 0;
     if (f.kind === "street" && !p.mortgaged) {
-      const be = buildError(v.props, seat, i) ?? (s.cash < f.house! ? "zu teuer" : null);
+      const be = buildError(v.props, seat, i, buildSite(v, seat)) ?? (s.cash < f.house! ? "zu teuer" : null);
       if (!debt && p.houses < 5) b.push(btn(`${p.houses === 4 ? "🏨" : "🏠"} −${f.house} €`, () => c.send({ type: "build", field: i }), "btn", !!be, be ?? "Bauen"));
       if (p.houses > 0) b.push(btn(`🏚️ +${half} €`, () => c.send({ type: "sell", field: i }), "btn", !!sellError(v.props, seat, i), "Gebäude verkaufen"));
     }
@@ -612,6 +631,9 @@ export function managePanel(c: UiCtx): HTMLElement {
     h("h2", { class: "h2" }, `🏗️ Besitz von ${s.name}`),
     h("p", { class: "small" }, `Bargeld: `, h("strong", null, euro(s.cash)), debt ? h("span", null, ` · offen: `, h("strong", { style: "color:var(--danger)" }, euro(debt.amount))) : null),
     h("p", { class: "muted small" }, "🏠 bauen (gleichmäßig, nur mit kompletter Farbgruppe) · 🏚️ Gebäude zum halben Preis verkaufen · 🏦 beleihen · 🔓 Hypothek auslösen (+10 %)"),
+    v.options.buildOnSite
+      ? h("p", { class: "small" }, `📍 Gebaut wird nur, wo deine Figur steht – gerade: `, h("strong", null, FIELDS[s.pos]!.name))
+      : null,
     rows.length ? rows : h("p", { class: "muted" }, "Du besitzt noch nichts."),
   );
 }

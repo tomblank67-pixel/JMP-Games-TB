@@ -181,6 +181,20 @@ test("Bauen gleichmäßig, nur mit kompletter Gruppe, Hotel nach 4 Häusern", ()
   eq(r.state.props[6]!.houses, 4);
 });
 
+test("Option: Bauen nur, wo die Figur steht", () => {
+  const r = playing();
+  const s = r.state;
+  for (const f of [6, 8, 9]) s.props[f]!.owner = 0;
+  s.options.buildOnSite = true;
+  s.seats[0]!.pos = 8;
+  assert(r.move("p1", { type: "build", field: 6 }), "Abseits gebaut");
+  r.ok("p1", { type: "build", field: 8 });
+  eq(r.state.props[8]!.houses, 1);
+  assert(r.move("p1", { type: "build", field: 8 }), "Gleichmäßig-Regel gilt weiter");
+  r.state.options.buildOnSite = false;
+  r.ok("p1", { type: "build", field: 6 });
+});
+
 test("Kaufen und Versteigern", () => {
   const r = playing(11);
   const s = r.state;
@@ -292,14 +306,14 @@ function simulate(seed: number, seats: number, maxRounds = 0): State {
   const names = ["Anna"];
   const r = new Room(names, seed);
   while (r.state.seats.length < seats) r.ok("p1", { type: "addSeat", bot: true });
-  r.ok("p1", { type: "options", options: { maxRounds, jackpot: seed % 2 === 0, auction: seed % 3 !== 0 } });
+  r.ok("p1", { type: "options", options: { maxRounds, jackpot: seed % 2 === 0, auction: seed % 3 !== 0, buildOnSite: seed % 5 === 0 } });
   r.ok("p1", { type: "begin" });
   r.ok("p1", { type: "botify", seat: 0 });
   let steps = 0;
   while (r.state.phase === "play") {
     assert(r.tick(), `Spiel hängt (Schritt ${steps}): ${JSON.stringify({ stage: r.state.stage, debts: r.state.debts, trade: r.state.trade, auction: r.state.auction })}`);
     invariants(r.state);
-    if (++steps > 40_000) throw new Error("Endlosspiel");
+    if (++steps > 40_000) throw new Error(`Endlosspiel (seed ${seed}, Runde ${r.state.round})`);
   }
   return r.state;
 }

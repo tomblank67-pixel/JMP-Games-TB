@@ -12,7 +12,9 @@ import { BUYABLE, CLUBS, GROUP_ORDER, GROUPS, POWERS, type GroupId } from "./boa
 import {
   actor,
   buildError,
+  buildSite,
   field,
+  housesLeft,
   liquidValue,
   mortgageError,
   ownsGroup,
@@ -131,11 +133,25 @@ function manage(s: State, seat: number): Move | null {
     if (!ownsGroup(s.props, seat, g)) continue;
     const fs = [...GROUPS[g].fields].sort((a, b) => s.props[a]!.houses - s.props[b]!.houses || b - a);
     for (const f of fs) {
-      if (buildError(s.props, seat, f)) continue;
+      if (buildError(s.props, seat, f, buildSite(s, seat))) continue;
       const cost = field(f).house!;
       // bis 3 Häuser lohnt sich am meisten – danach nur mit dickem Polster
       const extra = s.props[f]!.houses >= 3 ? res * 0.6 : 0;
       if (me.cash - cost >= res + extra) return { type: "build", field: f };
+    }
+  }
+  // 3. „Nur bauen, wo du stehst“: Ist die Bank leer, Häuser aus einer schwächeren Gruppe
+  //    abreißen, damit es hier weitergeht (sonst Häuser-Patt: alles verteilt, nie ein Hotel)
+  const site = buildSite(s, seat);
+  if (site !== undefined && housesLeft(s.props) <= 0 && field(site).kind === "street") {
+    const p = s.props[site]!;
+    const g = field(site).group!;
+    const blocked = buildError(s.props, seat, site, site) === "Die Bank hat keine Gebäude mehr";
+    if (blocked && p.houses < 4 && me.cash - field(site).house! >= res) {
+      for (const weaker of groupRank.slice(groupRank.indexOf(g) + 1).reverse()) {
+        const f = GROUPS[weaker].fields.find((x) => !sellError(s.props, seat, x) && s.props[x]!.houses < 5);
+        if (f !== undefined) return { type: "sell", field: f };
+      }
     }
   }
   return null;

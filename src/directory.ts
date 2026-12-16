@@ -35,6 +35,16 @@ import {
   type ResetRequest,
   type UserInfo,
 } from "../shared/account";
+import {
+  KISTE_MAX_CARDS,
+  KISTE_MAX_MEMES,
+  MEME_TITLE_MAX,
+  cardError,
+  cleanCardText,
+  isKisteId,
+  memeImageError,
+  type KisteList,
+} from "../shared/kiste";
 import { PING, PONG, cleanName, isValidCode, normalizeCode } from "../shared/protocol";
 import type { Env } from "./env";
 import { createRoom, roomStub } from "./rooms";
@@ -59,6 +69,7 @@ import {
 import { albumBonus, canClaim, summarize } from "../games/kisten/album";
 import { DAILY_BUDGET, DAILY_MIN_GAP_MS, berlinDay, nextReset, spend, type DailyInfo } from "../games/kisten/daily";
 import { WHEEL_CONSOLATION_CASE, WHEEL_MAX_ITEMS, WHEEL_MIN_ITEMS, WHEEL_MIN_STAKE, WHEEL_PRIZE_CASE, wheelOutcome } from "../games/kisten/wheel";
+import { isDay } from "../games/querbeet/rules";
 
 /** Name der einzigen Directory-Instanz */
 export const DIRECTORY_NAME = "global";
@@ -289,6 +300,52 @@ export class Directory extends DurableObject<Env> {
       });
     }
     if (version < 10) {
+      // Meme-Kiste („Unter aller Sau“): gemeinsame Memes + eigene Karten aller Konten
+      this.ctx.storage.transactionSync(() => {
+        this.sql.exec(`CREATE TABLE IF NOT EXISTS kiste_memes (
+          id TEXT PRIMARY KEY,
+          data TEXT NOT NULL,
+          title TEXT NOT NULL DEFAULT '',
+          by_id TEXT,
+          by_name TEXT NOT NULL,
+          created_at INTEGER NOT NULL)`);
+        this.sql.exec(`CREATE TABLE IF NOT EXISTS kiste_cards (
+          id TEXT PRIMARY KEY,
+          kind TEXT NOT NULL,
+          text TEXT NOT NULL,
+          by_id TEXT,
+          by_name TEXT NOT NULL,
+          created_at INTEGER NOT NULL)`);
+        this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema', '10')");
+      });
+    }
+    if (version < 11) {
+      // Querbeet: Münzen + gekaufte Lackierungen (garages) und Bestwerte der Tagesstrecke (daily_scores)
+      this.ctx.storage.transactionSync(() => {
+        this.sql.exec(`CREATE TABLE IF NOT EXISTS garages (
+          user_id TEXT NOT NULL,
+          game_id TEXT NOT NULL,
+          coins INTEGER NOT NULL DEFAULT 0,
+          data TEXT NOT NULL DEFAULT '{}',
+          PRIMARY KEY (user_id, game_id))`);
+        this.sql.exec(`CREATE TABLE IF NOT EXISTS daily_scores (
+          game_id TEXT NOT NULL,
+          day TEXT NOT NULL,
+          user_id TEXT NOT NULL,
+          score INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL,
+          PRIMARY KEY (game_id, day, user_id))`);
+        this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema', '11')");
+      });
+    }
+    if (version < 12) {
+      // Querbeet: alle Lackierungen sind jetzt frei, Münzen gibt es nicht mehr → gespeicherte Garagen löschen
+      this.ctx.storage.transactionSync(() => {
+        this.sql.exec("DELETE FROM garages WHERE game_id = 'querbeet'");
+        this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema', '12')");
+      });
+    }
+    if (version < 13) {
       // Kistenrausch 2.0: ◆ Trumpfwaffen – jede Nummer (1 … TRUMP_LIMIT) pro Waffe gibt es nur einmal.
       // Einmalig: Konto „jk420“ bekommt 1.000 Münzen (100.000 Cent) aufs Sparkonto (falls es existiert).
       this.ctx.storage.transactionSync(() => {
@@ -309,10 +366,10 @@ export class Directory extends DurableObject<Env> {
             String(jk.id),
           );
         }
-        this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema', '10')");
+        this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema', '13')");
       });
     }
-    if (version < 11) {
+    if (version < 14) {
       // Kistenrausch: 📖 Sammelalbum – jeder Skin, den ein Konto je besessen hat (Verkaufen nimmt ihn nicht raus),
       // plus abgeholte Album-Belohnungen. Bestehende Inventare zählen gleich mit.
       this.ctx.storage.transactionSync(() => {
@@ -342,10 +399,10 @@ export class Directory extends DurableObject<Env> {
             Number(r.created_at) || 0,
           );
         }
-        this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema', '11')");
+        this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema', '14')");
       });
     }
-    // Spätere Änderungen: `if (version < 12) { … ; schema = 12 }` – nie alte Blöcke ändern.
+    // Spätere Änderungen: `if (version < 15) { … ; schema = 15 }` – nie alte Blöcke ändern.
   }
 
   // ================================================================ Spielstatistik (RPC)
@@ -377,6 +434,7 @@ export class Directory extends DurableObject<Env> {
     if (!getGame(gameId)?.takeSaves || !Array.isArray(items)) return;
     this.ctx.storage.transactionSync(() => {
       if (gameId === "kisten") return this.saveKistenPrizes(items);
+      if (gameId === "querbeet") return this.saveQuerbeet(items);
       this.insertGameItems(gameId, items);
     });
   }
@@ -415,6 +473,57 @@ export class Directory extends DurableObject<Env> {
     }
     return ids;
   }
+
+  // ================================================================ Querbeet: Tagesstrecke
+  // Bestwerte kommen aus dem Raum (takeSaves → {score, day}). Lackierungen sind frei wählbar;
+  // Die Tabelle `garages` (Schema v11) ist seit v12 leer und wird nicht mehr benutzt.
+
+  /** Ergebnisse aus dem Raum: Bestwert der Tagesstrecke merken */
+  private saveQuerbeet(items: { userId: string; data: string }[]): void {
+    const now = Date.now();
+    for (const it of items.slice(0, 200)) {
+      if (typeof it?.userId !== "string" || typeof it.data !== "string" || it.data.length > 2048) continue;
+      if (!this.sql.exec("SELECT 1 FROM users WHERE id = ?", it.userId).toArray().length) continue;
+      let d: { score?: unknown; day?: unknown } = {};
+      try {
+        d = JSON.parse(it.data) as typeof d;
+      } catch {
+        continue;
+      }
+      const score = typeof d.score === "number" && Number.isFinite(d.score) ? Math.max(0, Math.floor(d.score)) : 0;
+      if (isDay(d.day) && score > 0) {
+        this.sql.exec(
+          `INSERT INTO daily_scores (game_id, day, user_id, score, updated_at) VALUES ('querbeet', ?, ?, ?, ?)
+           ON CONFLICT(game_id, day, user_id) DO UPDATE SET score = MAX(score, excluded.score), updated_at = excluded.updated_at`,
+          d.day,
+          it.userId,
+          score,
+          now,
+        );
+      }
+    }
+    // Alte Tage braucht niemand mehr
+    this.sql.exec("DELETE FROM daily_scores WHERE day < ?", berlinDay(now - 14 * 24 * 3600 * 1000));
+  }
+
+  /** Heutige Tagesrangliste (ich, Freunde, Mitglieder meiner Gruppen) */
+  private querbeetInfo(userId: string): Response {
+    const day = berlinDay(Date.now());
+    const circle = [userId, ...this.contactsOf(userId)];
+    const rows = this.sql
+      .exec(
+        `SELECT u.*, d.score FROM daily_scores d JOIN users u ON u.id = d.user_id
+          WHERE d.game_id = 'querbeet' AND d.day = ? AND d.user_id IN (${circle.map(() => "?").join(",")})
+          ORDER BY d.score DESC LIMIT 50`,
+        day,
+        ...circle,
+      )
+      .toArray();
+    const daily = rows.map((r) => ({ ...toUser(r as UserRow), score: Number(r.score), me: r.id === userId }));
+    return json({ day, daily });
+  }
+
+
 
   // ================================================================ Kistenrausch: Münzen + Inventar
   // Münzen gehören zum Konto, nicht zum Raum → Öffnen, Schnellverkauf und Glücksrad laufen hier
@@ -801,6 +910,10 @@ export class Directory extends DurableObject<Env> {
       if (method === "POST" && path === "/api/auth/login") return await this.login(request);
       if (method === "POST" && path === "/api/auth/logout") return this.logout(request);
       if (method === "GET" && path === "/api/me") return await this.me(request);
+      // Meme-Kiste lesen: auch für Gäste (der Host einer Partie kann Gast sein)
+      if (method === "GET" && path === "/api/kiste") return this.kisteList();
+      const memeGet = path.match(/^\/api\/kiste\/meme\/([A-Za-z0-9]+)$/);
+      if (method === "GET" && memeGet) return this.kisteMeme(memeGet[1]);
       if (method === "POST" && path === "/api/auth/reset/start") return await this.resetStart(request);
       if (method === "POST" && path === "/api/auth/reset/status") return await this.resetStatus(request);
       if (method === "POST" && path === "/api/auth/reset/cancel") return await this.resetCancel(request);
@@ -815,6 +928,7 @@ export class Directory extends DurableObject<Env> {
       if (method === "POST" && path === "/api/me/kisten/wheel") return this.kistenWheel(me, body);
       if (method === "GET" && path === "/api/me/kisten/album") return json({ skins: this.albumSkins(me.id), ...this.kistenInfo(me.id) });
       if (method === "POST" && path === "/api/me/kisten/album/claim") return this.albumClaim(me, body);
+      if (method === "GET" && path === "/api/me/querbeet") return this.querbeetInfo(me.id);
       if (method === "GET" && path === "/api/me/items") return this.gameItems(me, url.searchParams.get("game"));
       if (method === "POST" && path === "/api/me/items/delete") return this.gameItemDelete(me, body);
       if (method === "POST" && path === "/api/me/delete") return await this.deleteAccount(me, body);
@@ -828,6 +942,9 @@ export class Directory extends DurableObject<Env> {
       if (method === "POST" && path === "/api/friends/join") return await this.joinRequest(me, body);
       if (method === "POST" && path === "/api/invite") return await this.invite(me, body);
       if (method === "POST" && path === "/api/groups") return this.groupCreate(me, body);
+      if (method === "POST" && path === "/api/kiste/meme") return this.kisteAddMeme(me, body);
+      if (method === "POST" && path === "/api/kiste/card") return this.kisteAddCard(me, body);
+      if (method === "POST" && path === "/api/kiste/delete") return this.kisteDelete(body);
 
       const g = path.match(/^\/api\/groups\/([A-Za-z0-9]+)\/(add|remove|rename|play|delete)$/);
       if (g && method === "POST") {
@@ -942,6 +1059,8 @@ export class Directory extends DurableObject<Env> {
       this.sql.exec("DELETE FROM game_stats WHERE user_id = ?", me.id);
       this.sql.exec("DELETE FROM game_items WHERE user_id = ?", me.id);
       this.sql.exec("DELETE FROM daily_wallets WHERE user_id = ?", me.id);
+      this.sql.exec("DELETE FROM garages WHERE user_id = ?", me.id);
+      this.sql.exec("DELETE FROM daily_scores WHERE user_id = ?", me.id);
       this.sql.exec("DELETE FROM kisten_album WHERE user_id = ?", me.id);
       this.sql.exec("DELETE FROM kisten_album_rewards WHERE user_id = ?", me.id);
       // Trumpf-Nummern des Kontos werden wieder frei (das Item ist ja mit weg)
@@ -949,6 +1068,9 @@ export class Directory extends DurableObject<Env> {
       this.sql.exec("DELETE FROM password_resets WHERE user_id = ?", me.id);
       this.sql.exec("DELETE FROM playing WHERE user_id = ?", me.id);
       this.sql.exec("DELETE FROM users WHERE id = ?", me.id);
+      // Beiträge zur Meme-Kiste bleiben (gehören der Runde), aber ohne Bezug zur Person
+      this.sql.exec("UPDATE kiste_memes SET by_id = NULL, by_name = 'Gelöschtes Konto' WHERE by_id = ?", me.id);
+      this.sql.exec("UPDATE kiste_cards SET by_id = NULL, by_name = 'Gelöschtes Konto' WHERE by_id = ?", me.id);
     });
     // Offene Hubs dieses Kontos (alle Geräte) schließen → Browser verbinden sich als Gast neu
     for (const ws of this.ctx.getWebSockets(me.id)) closeQuietly(ws, 1000, "Konto gelöscht");
@@ -1061,6 +1183,98 @@ export class Directory extends DurableObject<Env> {
     const s = await this.sessionUser(request);
     if (!s) throw new HttpError(401, "Bitte zuerst anmelden");
     return s.user;
+  }
+
+  // ================================================================ Meme-Kiste
+
+  /** Alle Memes (ohne Bilddaten) und Karten – neueste zuerst. */
+  private kisteList(): Response {
+    const list: KisteList = {
+      memes: this.sql
+        .exec("SELECT id, title, by_name, created_at FROM kiste_memes ORDER BY created_at DESC")
+        .toArray()
+        .map((r) => ({ id: String(r.id), title: String(r.title), by: String(r.by_name), at: Number(r.created_at) })),
+      cards: this.sql
+        .exec("SELECT id, kind, text, by_name, created_at FROM kiste_cards ORDER BY created_at DESC")
+        .toArray()
+        .map((r) => ({
+          id: String(r.id),
+          kind: r.kind === "q" ? "q" : "a",
+          text: String(r.text),
+          by: String(r.by_name),
+          at: Number(r.created_at),
+        })),
+    };
+    return json(list);
+  }
+
+  /** Bild eines Memes ausliefern (ID ist zufällig, Inhalt ändert sich nie → lange cachen). */
+  private kisteMeme(id: string): Response {
+    if (!isKisteId(id)) return json({ error: "Nicht gefunden" }, 404);
+    const row = this.sql.exec("SELECT data FROM kiste_memes WHERE id = ?", id).toArray()[0];
+    const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/.exec(String(row?.data ?? ""));
+    if (!m) return json({ error: "Nicht gefunden" }, 404);
+    const bin = atob(m[2]);
+    const body = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) body[i] = bin.charCodeAt(i);
+    return new Response(body, {
+      headers: {
+        "content-type": m[1],
+        "cache-control": "public, max-age=31536000, immutable",
+        "x-content-type-options": "nosniff",
+        "content-security-policy": "default-src 'none'",
+      },
+    });
+  }
+
+  private kisteAddMeme(me: UserInfo, body: Record<string, unknown>): Response {
+    const err = memeImageError(body.data);
+    if (err) throw new HttpError(400, err);
+    const count = Number(this.sql.exec("SELECT COUNT(*) AS n FROM kiste_memes").one().n);
+    if (count >= KISTE_MAX_MEMES) throw new HttpError(409, "Die Kiste ist voll – lösch erst ein paar alte Memes");
+    const id = randomId(12);
+    this.sql.exec(
+      "INSERT INTO kiste_memes (id, data, title, by_id, by_name, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+      id,
+      body.data as string,
+      cleanCardText(body.title, MEME_TITLE_MAX),
+      me.id,
+      me.displayName,
+      Date.now(),
+    );
+    return json({ ok: true, id }, 201);
+  }
+
+  private kisteAddCard(me: UserInfo, body: Record<string, unknown>): Response {
+    const text = cleanCardText(body.text);
+    const err = cardError(body.kind, text);
+    if (err) throw new HttpError(400, err);
+    const count = Number(this.sql.exec("SELECT COUNT(*) AS n FROM kiste_cards").one().n);
+    if (count >= KISTE_MAX_CARDS) throw new HttpError(409, "Die Kiste ist voll – lösch erst ein paar alte Karten");
+    const dupe = this.sql
+      .exec("SELECT 1 FROM kiste_cards WHERE kind = ? AND lower(text) = lower(?)", body.kind as string, text)
+      .toArray().length;
+    if (dupe) throw new HttpError(409, "Diese Karte gibt es schon");
+    const id = randomId(12);
+    this.sql.exec(
+      "INSERT INTO kiste_cards (id, kind, text, by_id, by_name, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+      id,
+      body.kind as string,
+      text,
+      me.id,
+      me.displayName,
+      Date.now(),
+    );
+    return json({ ok: true, id }, 201);
+  }
+
+  /** Löschen darf jedes Konto (so abgesprochen: gemeinsame Kiste der Freundesrunde). */
+  private kisteDelete(body: Record<string, unknown>): Response {
+    if (!isKisteId(body.id)) throw new HttpError(400, "Ungültige ID");
+    if (body.what === "meme") this.sql.exec("DELETE FROM kiste_memes WHERE id = ?", body.id);
+    else if (body.what === "card") this.sql.exec("DELETE FROM kiste_cards WHERE id = ?", body.id);
+    else throw new HttpError(400, "Was soll gelöscht werden?");
+    return json({ ok: true });
   }
 
   // ================================================================ Passwort vergessen

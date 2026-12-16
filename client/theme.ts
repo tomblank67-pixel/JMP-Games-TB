@@ -22,6 +22,19 @@ const DARK_FROM = [17, 18, 19, 20, 21, 21, 21, 21, 20, 19, 17, 17];
 const DARK_UNTIL = [8, 7, 7, 6, 6, 5, 5, 6, 7, 7, 7, 8];
 const THEME_COLOR: Record<Theme, string> = { day: "#6ec3ff", night: "#0b1030" };
 
+/** Von einem Spiel vorübergehend erzwungenes Thema (null = Einstellung des Nutzers) */
+let forced: Theme | null = null;
+
+/**
+ * Spiele mit eigenem Look (z. B. „Unter aller Sau“) können das Thema für die Dauer
+ * der Partie festlegen. Im `destroy()` der Spiel-UI unbedingt `forceTheme(null)` aufrufen.
+ * Die gespeicherte Einstellung des Nutzers bleibt unverändert.
+ */
+export function forceTheme(theme: Theme | null): void {
+  forced = theme;
+  applyTheme();
+}
+
 export function getThemePref(): ThemePref {
   try {
     const v = localStorage.getItem(KEY);
@@ -53,7 +66,7 @@ export function currentTheme(): Theme {
 
 export function applyTheme(): void {
   const pref = getThemePref();
-  const theme: Theme = pref === "auto" ? (isDarkNow() ? "night" : "day") : pref;
+  const theme: Theme = forced ?? (pref === "auto" ? (isDarkNow() ? "night" : "day") : pref);
   const root = document.documentElement;
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", THEME_COLOR[theme]);
   if (root.dataset.theme === theme) return;

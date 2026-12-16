@@ -26,6 +26,7 @@ import {
 import {
   actor,
   buildError,
+  buildSite,
   euro,
   field,
   fieldsOf,
@@ -142,6 +143,10 @@ function parseMove(raw: unknown): Move | null {
       if ("maxRounds" in o) {
         if (!isInt(o.maxRounds, 0, 100)) return null;
         out.maxRounds = o.maxRounds;
+      }
+      if ("buildOnSite" in o) {
+        if (typeof o.buildOnSite !== "boolean") return null;
+        out.buildOnSite = o.buildOnSite;
       }
       if ("startCash" in o) {
         if (!isInt(o.startCash, 500, 5000)) return null;
@@ -650,7 +655,7 @@ export function check(s: State, seat: number, m: Move): string | null {
       if (managerSeat(s) !== seat) return "Verwalten geht nur, wenn du am Zug bist";
       const f = field(m.field);
       if (m.type === "build") {
-        const err = buildError(s.props, seat, m.field);
+        const err = buildError(s.props, seat, m.field, buildSite(s, seat));
         if (err) return err;
         return p.cash >= f.house! ? null : `Ein Haus kostet ${euro(f.house!)}`;
       }
@@ -968,6 +973,7 @@ export default defineGame<State, Move, View>({
     rules: [
       "Würfeln, ziehen, Straßen kaufen – wer auf deiner Straße landet, zahlt Miete.",
       "Alle Straßen einer Farbe? Dann Miete doppelt und du darfst gleichmäßig Häuser bis zum Hotel bauen.",
+      "Optional: Bauen nur auf der Straße, auf der deine Figur gerade steht – das Spiel wird gemütlicher.",
       "Pasch = nochmal würfeln, 3× Pasch = Ausnüchterungszelle. Raus per Pasch, 50 € oder Karte.",
       "Knapp bei Kasse? Grundstücke beleihen, Häuser verkaufen oder handeln. Wer nicht zahlen kann, ist pleite.",
       "Allein oder zu zweit? Nach dem Start Bots 🤖 oder Pass-&-Play-Plätze 📱 dazunehmen.",
@@ -981,7 +987,7 @@ export default defineGame<State, Move, View>({
       phase: "setup",
       seats: [],
       props: FIELDS.map((f): Prop | null => (BUYABLE.includes(f.i) ? { owner: -1, houses: 0, mortgaged: false } : null)),
-      options: { auction: true, jackpot: false, maxRounds: 0, startCash: 1500 },
+      options: { auction: true, jackpot: false, maxRounds: 0, startCash: 1500, buildOnSite: false },
       turn: 0,
       stage: "roll",
       dice: null,

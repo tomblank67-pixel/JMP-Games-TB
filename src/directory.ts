@@ -56,6 +56,7 @@ import {
   type Drop,
   type SavedDrop,
 } from "../games/kisten/items";
+import { albumBonus, canClaim, summarize } from "../games/kisten/album";
 import { DAILY_BUDGET, DAILY_MIN_GAP_MS, berlinDay, nextReset, spend, type DailyInfo } from "../games/kisten/daily";
 import { WHEEL_CONSOLATION_CASE, WHEEL_MAX_ITEMS, WHEEL_MIN_ITEMS, WHEEL_MIN_STAKE, WHEEL_PRIZE_CASE, wheelOutcome } from "../games/kisten/wheel";
 
@@ -311,7 +312,40 @@ export class Directory extends DurableObject<Env> {
         this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema', '10')");
       });
     }
-    // Spätere Änderungen: `if (version < 11) { … ; schema = 11 }` – nie alte Blöcke ändern.
+    if (version < 11) {
+      // Kistenrausch: 📖 Sammelalbum – jeder Skin, den ein Konto je besessen hat (Verkaufen nimmt ihn nicht raus),
+      // plus abgeholte Album-Belohnungen. Bestehende Inventare zählen gleich mit.
+      this.ctx.storage.transactionSync(() => {
+        this.sql.exec(`CREATE TABLE IF NOT EXISTS kisten_album (
+          user_id TEXT NOT NULL,
+          skin TEXT NOT NULL,
+          found_at INTEGER NOT NULL,
+          PRIMARY KEY (user_id, skin))`);
+        this.sql.exec(`CREATE TABLE IF NOT EXISTS kisten_album_rewards (
+          user_id TEXT NOT NULL,
+          reward TEXT NOT NULL,
+          amount INTEGER NOT NULL,
+          claimed_at INTEGER NOT NULL,
+          PRIMARY KEY (user_id, reward))`);
+        for (const r of this.sql.exec("SELECT user_id, data, created_at FROM game_items WHERE game_id = 'kisten'").toArray()) {
+          let skin: unknown = null;
+          try {
+            skin = (JSON.parse(String(r.data)) as { skin?: unknown })?.skin;
+          } catch {
+            /* kaputt */
+          }
+          if (typeof skin !== "string" || !skinById(skin)) continue;
+          this.sql.exec(
+            "INSERT OR IGNORE INTO kisten_album (user_id, skin, found_at) VALUES (?, ?, ?)",
+            String(r.user_id),
+            skin,
+            Number(r.created_at) || 0,
+          );
+        }
+        this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema', '11')");
+      });
+    }
+    // Spätere Änderungen: `if (version < 12) { … ; schema = 12 }` – nie alte Blöcke ändern.
   }
 
   // ================================================================ Spielstatistik (RPC)
@@ -423,7 +457,47 @@ export class Directory extends DurableObject<Env> {
       items: this.kistenItemCount(userId),
       itemsMax: INVENTORY_MAX,
       trumps: this.trumpTaken(),
+      album: this.albumSummary(userId),
     };
+  }
+
+  // ---------------------------------------------------------------- 📖 Sammelalbum (games/kisten/album.ts)
+
+  /** Skin ins Album (innerhalb der Transaktion). true = war neu. */
+  private albumAdd(userId: string, skin: string, now: number): boolean {
+    if (this.sql.exec("SELECT 1 FROM kisten_album WHERE user_id = ? AND skin = ?", userId, skin).toArray().length) return false;
+    this.sql.exec("INSERT INTO kisten_album (user_id, skin, found_at) VALUES (?, ?, ?)", userId, skin, now);
+    return true;
+  }
+
+  private albumSkins(userId: string): string[] {
+    return this.sql.exec("SELECT skin FROM kisten_album WHERE user_id = ? ORDER BY found_at", userId).toArray().map((r) => String(r.skin));
+  }
+
+  private albumSummary(userId: string) {
+    const claimed = this.sql.exec("SELECT reward FROM kisten_album_rewards WHERE user_id = ?", userId).toArray().map((r) => String(r.reward));
+    return summarize(this.albumSkins(userId), claimed);
+  }
+
+  /** POST /api/me/kisten/album/claim {reward} → { reward, amount, ...DailyInfo } – Belohnung aufs Sparkonto */
+  private albumClaim(me: UserInfo, body: Record<string, unknown>): Response {
+    const reward = typeof body.reward === "string" ? body.reward : "";
+    const now = Date.now();
+    let amount = 0;
+    this.ctx.storage.transactionSync(() => {
+      if (!canClaim(this.albumSummary(me.id), reward)) throw new HttpError(400, "Diese Belohnung gibt's (noch) nicht");
+      amount = albumBonus(reward);
+      this.sql.exec(
+        "INSERT INTO kisten_album_rewards (user_id, reward, amount, claimed_at) VALUES (?, ?, ?, ?)",
+        me.id,
+        reward,
+        amount,
+        now,
+      );
+      const w = this.kistenWallet(me.id, now);
+      this.kistenWalletWrite(me.id, w.day, w.dailyLeft, w.bank + amount);
+    });
+    return json({ reward, amount, ...this.kistenInfo(me.id, now) });
   }
 
   /** ◆ Trumpf: wie viele Exemplare jeder Waffe schon vergeben sind */
@@ -504,10 +578,6 @@ export class Directory extends DurableObject<Env> {
     for (const it of items.slice(0, 200)) {
       if (typeof it?.userId !== "string" || typeof it.data !== "string" || it.data.length > 2048) continue;
       if (!this.sql.exec("SELECT 1 FROM users WHERE id = ?", it.userId).toArray().length) continue;
-      if (this.kistenItemCount(it.userId) < INVENTORY_MAX) {
-        this.insertGameItems("kisten", [it], false);
-        continue;
-      }
       let data: unknown = null;
       try {
         data = JSON.parse(it.data);
@@ -515,6 +585,12 @@ export class Directory extends DurableObject<Env> {
         continue;
       }
       if (!isSavedDrop(data)) continue;
+      // Gewonnen ist gewonnen: zählt fürs Album, auch wenn es wegen voller Tasche verkauft wird
+      this.albumAdd(it.userId, data.skin, now);
+      if (this.kistenItemCount(it.userId) < INVENTORY_MAX) {
+        this.insertGameItems("kisten", [it], false);
+        continue;
+      }
       const w = this.kistenWallet(it.userId, now);
       this.kistenWalletWrite(it.userId, w.day, w.dailyLeft, w.bank + sellValue(data));
     }
@@ -538,12 +614,14 @@ export class Directory extends DurableObject<Env> {
     let drop: Drop = rollDrop(c.id, rnd, dropId, now);
     const trumpRoll = rnd() < TRUMP_CHANCE;
     let itemId = 0;
+    let fresh = false;
     this.ctx.storage.transactionSync(() => {
       // ◆ Trumpf nur, solange noch ein Exemplar frei ist (sonst bleibt der normale Drop)
       const claim = trumpRoll ? this.trumpClaim(me.id, rnd, now) : null;
       if (claim) drop = trumpDrop(claim.skin, claim.serial, c.id, rnd, dropId, now);
       this.kistenWalletWrite(me.id, w.day, after.dailyLeft, after.bank);
       itemId = this.kistenInsert(me.id, drop);
+      fresh = this.albumAdd(me.id, drop.skin, now);
     });
     if (drop.serial) {
       // Alle Kontakte erfahren es (nach dem Walzen-Ende ist es eh kein Geheimnis mehr)
@@ -554,7 +632,7 @@ export class Directory extends DurableObject<Env> {
         this.push(id, { type: "trump", from: me, item: skin ? fullName(skin) : "Trumpfwaffe", serial: drop.serial, limit: TRUMP_LIMIT, showAt });
       }
     }
-    return json({ drop, itemId, ...this.kistenInfo(me.id, now) });
+    return json({ drop, itemId, fresh, ...this.kistenInfo(me.id, now) });
   }
 
   /** POST /api/me/kisten/sell {ids} → { sold, amount, ...DailyInfo } – Schnellverkauf aufs Sparkonto */
@@ -584,11 +662,13 @@ export class Directory extends DurableObject<Env> {
     const rarity = wheelOutcome(stake, roll);
     const drop = rollOfRarity(rarity > 0 ? WHEEL_PRIZE_CASE : WHEEL_CONSOLATION_CASE, rarity, rnd, Math.floor(rnd() * 1e9), now);
     let itemId = 0;
+    let fresh = false;
     this.ctx.storage.transactionSync(() => {
       this.kistenDeleteItems(me.id, items.map((i) => i.id));
       itemId = this.kistenInsert(me.id, drop);
+      fresh = this.albumAdd(me.id, drop.skin, now);
     });
-    return json({ roll, stake, rarity, drop, itemId, ...this.kistenInfo(me.id, now) });
+    return json({ roll, stake, rarity, drop, itemId, fresh, ...this.kistenInfo(me.id, now) });
   }
 
   // ================================================================ Spielt gerade (RPC vom GameRoom)
@@ -733,6 +813,8 @@ export class Directory extends DurableObject<Env> {
       if (method === "POST" && path === "/api/me/kisten/open") return this.kistenOpen(me, body);
       if (method === "POST" && path === "/api/me/kisten/sell") return this.kistenSell(me, body);
       if (method === "POST" && path === "/api/me/kisten/wheel") return this.kistenWheel(me, body);
+      if (method === "GET" && path === "/api/me/kisten/album") return json({ skins: this.albumSkins(me.id), ...this.kistenInfo(me.id) });
+      if (method === "POST" && path === "/api/me/kisten/album/claim") return this.albumClaim(me, body);
       if (method === "GET" && path === "/api/me/items") return this.gameItems(me, url.searchParams.get("game"));
       if (method === "POST" && path === "/api/me/items/delete") return this.gameItemDelete(me, body);
       if (method === "POST" && path === "/api/me/delete") return await this.deleteAccount(me, body);
@@ -860,6 +942,8 @@ export class Directory extends DurableObject<Env> {
       this.sql.exec("DELETE FROM game_stats WHERE user_id = ?", me.id);
       this.sql.exec("DELETE FROM game_items WHERE user_id = ?", me.id);
       this.sql.exec("DELETE FROM daily_wallets WHERE user_id = ?", me.id);
+      this.sql.exec("DELETE FROM kisten_album WHERE user_id = ?", me.id);
+      this.sql.exec("DELETE FROM kisten_album_rewards WHERE user_id = ?", me.id);
       // Trumpf-Nummern des Kontos werden wieder frei (das Item ist ja mit weg)
       this.sql.exec("DELETE FROM trump_items WHERE user_id = ?", me.id);
       this.sql.exec("DELETE FROM password_resets WHERE user_id = ?", me.id);

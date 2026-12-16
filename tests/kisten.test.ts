@@ -31,6 +31,7 @@ import {
   trumpDrop,
 } from "../games/kisten/items";
 import { caseSvg, itemSvg } from "../games/kisten/client-art";
+import { ALBUM_ALL, ALBUM_ALL_BONUS, ALBUM_TOTAL, albumBonus, albumHave, albumSet, allComplete, canClaim, caseComplete, claimable, mythicSet, summarize } from "../games/kisten/album";
 import type { GameContext } from "../games/types";
 
 const tests: { name: string; fn: () => void }[] = [];
@@ -447,6 +448,34 @@ test("Glücksrad: mehr Einsatz = größere Chance, Erwartung unter Verkaufswert"
   eq(wheelOutcome(WHEEL_MIN_STAKE, 0.5), 0);
   const prize = rollOfRarity("drache", 4, seeded(3), 1, 0);
   eq(skinById(prize.skin)!.rarity, 4);
+});
+
+test("Sammelalbum: Pflicht-Seite, Bonus-Seiten, Belohnungen", () => {
+  assert(ALBUM_TOTAL === CASES.length * 14, `Album-Summe ${ALBUM_TOTAL}`);
+  for (const c of CASES) {
+    const set = albumSet(c.id);
+    assert(set.every((s) => s.rarity <= 3 && s.case === c.id), "Pflicht-Seite nur Standard … Legendär");
+    assert(mythicSet(c.id).every((s) => s.rarity === 4), "Bonus-Seite nur Mythisch");
+    assert(albumBonus(c.id) === c.price * 150, "Belohnung = 150 × Preis");
+  }
+  assert(albumBonus(ALBUM_ALL) === ALBUM_ALL_BONUS && albumBonus("gibtsnicht") === 0, "Sonder-Belohnungen");
+
+  const werk = albumSet("werkstatt").map((s) => s.id);
+  // doppelte und unbekannte IDs zählen nicht, Mythisch/Trumpf getrennt
+  const a = summarize([...werk.slice(0, 5), werk[0], "quatsch", mythicSet("neon")[0].id, TRUMPS[0].id], []);
+  assert(a.have.werkstatt === 5 && a.mythic.neon === 1 && a.trumps === 1, JSON.stringify(a));
+  assert(albumHave(a) === 5 && !caseComplete(a, "werkstatt") && claimable(a).length === 0, "noch nicht komplett");
+  assert(!canClaim(a, "werkstatt"), "unvollständig → keine Belohnung");
+
+  const full = summarize(werk, []);
+  assert(caseComplete(full, "werkstatt") && claimable(full).join() === "werkstatt", "komplett → abholbar");
+  assert(canClaim(full, "werkstatt") && !canClaim(full, ALBUM_ALL) && !canClaim(full, "neon"), "nur diese Kiste");
+  const got = summarize(werk, ["werkstatt"]);
+  assert(!canClaim(got, "werkstatt") && claimable(got).length === 0, "nur einmal abholbar");
+
+  const everything = summarize(CASES.flatMap((c) => albumSet(c.id).map((s) => s.id)), []);
+  assert(allComplete(everything) && claimable(everything).length === CASES.length + 1, "alles komplett → Meister");
+  assert(canClaim(everything, ALBUM_ALL) && !canClaim(summarize([], [ALBUM_ALL]), ALBUM_ALL), "Meister-Belohnung");
 });
 
 // ------------------------------------------------------------------ Runner

@@ -5,6 +5,8 @@
  * Der Tag wechselt um Mitternacht deutscher Zeit.
  */
 
+import type { AlbumSummary } from "./album";
+
 /** Tagesbudget in Cent (= 200 Münzen) */
 export const DAILY_BUDGET = 20_000;
 /** Mindestabstand zwischen zwei Tageskisten eines Kontos (Server) */
@@ -62,4 +64,6 @@ export interface DailyInfo {
   itemsMax: number;
   /** ◆ Trumpf: vergebene Exemplare je Waffe (Server-weit) */
   trumps: { skin: string; taken: number }[];
+  /** 📖 Sammelalbum des Kontos (Kurzfassung) */
+  album: AlbumSummary;
 }

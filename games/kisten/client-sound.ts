@@ -204,6 +204,28 @@ export class Sfx {
     this.vibrate([50, 120, 40]);
   }
 
+  /** 📖 Neu fürs Album: kleiner Stempel + aufsteigendes Glitzern */
+  fresh(): void {
+    this.tone(0, 0.08, "square", 220, 90, 0.08, 0.002);
+    this.hiss(0, 0.08, 1800, 500, 0.06, 1.2);
+    [24, 28, 31, 36].forEach((n, i) => {
+      const f = 440 * Math.pow(2, n / 12);
+      this.tone(0.07 + i * 0.05, 0.18, "sine", f, f, 0.035);
+    });
+    this.vibrate([12, 30, 12]);
+  }
+
+  /** 📖 Kiste komplett / Belohnung: dicker Stempel + Münzregen */
+  stamp(): void {
+    this.tone(0, 0.22, "sine", 140, 45, 0.4, 0.003);
+    this.hiss(0, 0.18, 2500, 400, 0.14, 1.1);
+    for (let i = 0; i < 12; i++) {
+      const f = 1800 + ((i * 7) % 5) * 260;
+      this.tone(0.18 + i * 0.055, 0.12, "triangle", f, f * 1.02, 0.03);
+    }
+    this.vibrate([60, 60, 20, 20, 20, 20, 20]);
+  }
+
   /** Gold-Karte („★“) in der Walze erscheint – kurzes Funkeln */
   sparkle(): void {
     this.tone(0, 0.2, "sine", 2600, 3400, 0.03);

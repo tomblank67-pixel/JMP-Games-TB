@@ -82,6 +82,7 @@ export function renderPrivacy(root: HTMLElement): () => void {
             "bis ein Freund bestätigt oder die Anfrage verfällt",
           "Spiel-Sammlungen, die du selbst erspielst (z. B. dein Inventar mit seltenen Drops in „Kistenrausch“)",
           "dein Münzstand in „Kistenrausch“ (heute ausgegebene Tagesmünzen und Münzen aus Verkäufen)",
+          "dein „Kistenrausch“-Sammelalbum: welche Skins du schon einmal hattest (mit Zeitpunkt) und welche Album-Belohnungen du abgeholt hast",
           "wenn du in „Kistenrausch“ eine ◆ Trumpfwaffe ziehst: welche Nummer an dein Konto ging und wann (deine Freunde bekommen dazu eine kurze Meldung)",
         ),
         p(

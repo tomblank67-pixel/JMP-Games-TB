@@ -285,6 +285,13 @@ games/
                         TRUMP_CHANCE (1 : 50.000) NUR bei Tageskisten (Directory würfelt, Tabelle `trump_items` = vergebene
                         Nummern, Schema v10; frei wird eine Nummer nur durch Konto-Löschen); unverkäuflich, nicht ins
                         Glücksrad, nicht wegwerfbar; Kontakte bekommen Hub-Ereignis `trump` (Toast nach der Walze);
+                        📖 Sammelalbum (album.ts = Regeln, client-album.ts = Ansicht): jeder Skin, der je ins Inventar kam
+                        (Tageskiste, Glücksrad, Duell-Gewinn; Verkaufen nimmt ihn nicht raus) → Tabelle `kisten_album`
+                        (Schema v11, füllt sich beim Update aus bestehenden Inventaren). Kiste komplett = alle 14 Skins
+                        Standard…Legendär → einmal 150 × Kistenpreis aufs Sparkonto, alle Kisten → +5.000 🪙
+                        (`POST /api/me/kisten/album/claim {reward}`, Tabelle `kisten_album_rewards`); ★ Mythisch/◆ Trumpf =
+                        Bonus-Seiten ohne Pflicht. `DailyInfo.album` = Kurzfassung, `GET /api/me/kisten/album` = alle Skin-IDs,
+                        Öffnen/Glücksrad liefern `fresh` → „📖 NEU im Album“ unterm Gewinn;
                         Duell/Frei ziehen nie Trumpf. Schema v10 hat außerdem einmalig 1.000 🪙 an Konto „jk420“ gebucht;
                         ⏩ Überspringen = der große Knopf selbst (wird während der Walze zu „Überspringen“);
                         client-art.ts = Waffen-Silhouetten + prozedurale Muster als SVG (Blob-URLs, gecacht; Skin-Farben

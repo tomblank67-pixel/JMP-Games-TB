@@ -16,6 +16,8 @@
 import { defineClient } from "../client-types";
 import { confetti, h, injectStyle, modal, replace } from "../../client/dom";
 import { closeTrumpMoment, trumpMoment } from "./client-trump";
+import { albumBadge, albumCard, albumStyle, closeAlbum, freshNote, showAlbum } from "./client-album";
+import { claimable, type AlbumSummary } from "./album";
 import { post, request } from "../../client/api";
 import { getSession } from "../../client/session";
 import type { PublicPlayer } from "../../shared/protocol";
@@ -363,6 +365,7 @@ function showContents(id: CaseId): void {
 
 export default defineClient<View, Move>((root, api) => {
   injectStyle("kisten", CSS);
+  albumStyle();
   const sfx = new Sfx();
   const unlock = () => sfx.unlock();
   root.addEventListener("pointerdown", unlock);
@@ -380,16 +383,34 @@ export default defineClient<View, Move>((root, api) => {
   // Tageskisten-Guthaben (Konto)
   let daily: DailyInfo | null = null;
   let dailyState: "loading" | "ok" | "guest" | "error" = "loading";
-  const inv = new Inventory((info) => {
+  /** Kontostand (fürs Album) schon in der Vorbereitung einmal geholt */
+  let prepFetched = false;
+  /** neuer Kontostand (Inventar, Glücksrad, Album) */
+  function setInfo(info: DailyInfo): void {
     daily = info;
     trumpTaken = info.trumps ?? trumpTaken;
+    refreshAlbum();
     if (view?.phase === "taeglich") renderDaily(view);
-  });
+  }
+  const inv = new Inventory(setInfo);
+  const openAlbumAt = (c?: CaseId) => {
+    sfx.unlock();
+    showAlbum(sfx, setInfo, c);
+  };
 
   // --- Kopf der Bühne
   const headLeft = h("div", { class: "kisten-headl" });
   const invBtn = h("button", { class: "kisten-iconbtn", type: "button", title: "Inventar" }, "🎒");
   invBtn.onclick = () => void showInventory(inv, sfx, (d) => relayDrop(d));
+  const albumBtn = h("button", { class: "kisten-iconbtn", type: "button", title: "Sammelalbum" }, "📖");
+  albumBtn.onclick = () => openAlbumAt();
+  const albumBox = h("div");
+  function refreshAlbum(): void {
+    const n = daily?.album ? claimable(daily.album).length : 0;
+    replace(albumBtn, "📖", n > 0 && h("span", { class: "kisten-al-dot" }, String(n)));
+    albumBtn.hidden = !getSession().user;
+    replace(albumBox, albumCard(daily?.album, () => openAlbumAt()));
+  }
   const soundBtn = h("button", { class: "kisten-iconbtn", type: "button", "aria-pressed": String(sfx.enabled), title: "Ton" }, sfx.enabled ? "🔊" : "🔇");
   soundBtn.onclick = () => {
     soundBtn.setAttribute("aria-pressed", String(sfx.toggleSound()));
@@ -397,7 +418,7 @@ export default defineClient<View, Move>((root, api) => {
   };
   const buzzBtn = h("button", { class: "kisten-iconbtn", type: "button", "aria-pressed": String(sfx.buzz), title: "Vibration" }, "📳");
   buzzBtn.onclick = () => buzzBtn.setAttribute("aria-pressed", String(sfx.toggleBuzz()));
-  const stageHead = h("div", { class: "kisten-stage-head" }, headLeft, invBtn, soundBtn, buzzBtn);
+  const stageHead = h("div", { class: "kisten-stage-head" }, headLeft, albumBtn, invBtn, soundBtn, buzzBtn);
 
   // --- Bildschirm: drei Ebenen
   const idleLayer = h("div", { class: "kisten-layer kisten-l-idle" });
@@ -550,7 +571,7 @@ export default defineClient<View, Move>((root, api) => {
   }
 
   /** Kisten-Auswahl (waagrecht wischbar) + großer Öffnen-Knopf */
-  function caseControls(balance: number | null, canOpen: boolean, label: string, onOpen: () => void, onPick: () => void): HTMLElement[] {
+  function caseControls(balance: number | null, canOpen: boolean, label: string, onOpen: () => void, onPick: () => void, album?: AlbumSummary): HTMLElement[] {
     const strip = h(
       "div",
       { class: "kisten-strip-cases" },
@@ -569,6 +590,10 @@ export default defineClient<View, Move>((root, api) => {
             },
           },
           h("img", { src: caseUrl(k.id), alt: "" }),
+          (() => {
+            const b = albumBadge(album, k.id);
+            return b && h("i", { class: `kisten-pick-al${b.done ? " kisten-pick-al-done" : ""}`, title: "Sammelalbum" }, b.text);
+          })(),
           h("b", null, k.name.replace("-Kiste", "")),
           h("small", null, money(k.price)),
           h(
@@ -717,6 +742,7 @@ export default defineClient<View, Move>((root, api) => {
         seg([{ value: false, label: "🎰 Normal" }, { value: true, label: "⚡ Schnell" }], s.fast, v.isHost, (fast) => set({ fast })),
       ),
       h("div", { class: "card stack" }, h("div", { class: "label" }, "🎒 Dein Inventar"), invSummary),
+      h("div", { class: "card stack" }, h("div", { class: "label" }, "📖 Sammelalbum"), albumBox),
       h(
         "div",
         { class: "card stack" },
@@ -731,6 +757,11 @@ export default defineClient<View, Move>((root, api) => {
       ),
     );
     refreshInvSummary();
+    if (!daily && getSession().user && !prepFetched) {
+      prepFetched = true;
+      fetchDaily();
+    }
+    refreshAlbum();
   }
 
   // ---------------------------------------------------------------- Tageskisten
@@ -747,7 +778,9 @@ export default defineClient<View, Move>((root, api) => {
         dailyState = /anmelden/i.test(e.message) ? "guest" : "error";
       })
       .finally(() => {
-        if (!destroyed && view?.phase === "taeglich") renderDaily(view);
+        if (destroyed) return;
+        refreshAlbum();
+        if (view?.phase === "taeglich") renderDaily(view);
       });
   }
 
@@ -764,13 +797,14 @@ export default defineClient<View, Move>((root, api) => {
     if (screen.dataset.state !== "idle") showIdle(idleCase(c.id, null, true));
     else idleLayer.querySelector(".kisten-idle")?.classList.replace("kisten-bob", "kisten-shake");
     renderDailyControls();
-    post<{ drop: Drop; itemId: number } & DailyInfo>("/api/me/kisten/open", { case: c.id })
+    post<{ drop: Drop; itemId: number; fresh?: boolean } & DailyInfo>("/api/me/kisten/open", { case: c.id })
       .then((res) => {
         setBusy(false);
         if (destroyed) return;
         daily = res;
         trumpTaken = res.trumps ?? trumpTaken;
         const d = res.drop;
+        const albumNow = res.album;
         dailyDrops.push({ drop: d, itemId: res.itemId });
         const { id: _id, ...data } = d;
         inv.add(res.itemId, data);
@@ -779,7 +813,13 @@ export default defineClient<View, Move>((root, api) => {
           d,
           performance.now(),
           view!.spinMs,
-          () => h("div", { class: "kisten-note" }, "🎒 Liegt in deinem Inventar"),
+          () => {
+            refreshAlbum();
+            const skin = skinById(d.skin);
+            if (!res.fresh || !skin || !albumNow) return h("div", { class: "kisten-note" }, "🎒 Liegt in deinem Inventar");
+            if (skin.rarity !== TRUMP_RARITY) setTimeout(() => !destroyed && sfx.fresh(), 380);
+            return freshNote(albumNow, skin, (cid) => openAlbumAt(cid));
+          },
           () => sellButton(inv, res.itemId, data, sfx, "", () => view && renderDailyBelow(view)),
           () => view && renderDaily(view),
         );
@@ -814,11 +854,20 @@ export default defineClient<View, Move>((root, api) => {
               ? "Für heute leer 😴"
               : "Zu teuer"
             : `🔓 Öffnen · ${money(c.price)}`;
-    setControls(`d:${selectedCase}:${label}:${can}:${daily.balance}`, () =>
-      caseControls(daily!.balance, can, label, () => skipMine() || openDaily(), () => {
-        if (!spinning() && !busy) showIdle(idleCase(selectedCase, coin(caseById(selectedCase)!.price)));
-        renderDailyControls();
-      }),
+    const al = daily.album;
+    const alKey = al ? `${JSON.stringify(al.have)}|${al.claimed.length}` : "";
+    setControls(`d:${selectedCase}:${label}:${can}:${daily.balance}:${alKey}`, () =>
+      caseControls(
+        daily!.balance,
+        can,
+        label,
+        () => skipMine() || openDaily(),
+        () => {
+          if (!spinning() && !busy) showIdle(idleCase(selectedCase, coin(caseById(selectedCase)!.price)));
+          renderDailyControls();
+        },
+        al,
+      ),
     );
   }
 
@@ -895,6 +944,7 @@ export default defineClient<View, Move>((root, api) => {
         ),
       feed.length > 0 && h("div", { class: "card stack" }, h("div", { class: "label" }, "Live am Tisch"), h("div", { class: "kisten-feed" }, feed.map((e) => feedRow(e.pid, e.drop)))),
       h("div", { class: "card stack" }, h("div", { class: "label" }, "🎒 Dein Inventar"), invSummary),
+      h("div", { class: "card stack" }, h("div", { class: "label" }, "📖 Sammelalbum"), albumBox),
       v.isHost && h("button", { class: "btn btn-ghost", onclick: () => confirm("Tageskisten für alle beenden?") && api.sendMove({ type: "end" }) }, "🏁 Beenden"),
     );
     refreshInvSummary();
@@ -1315,6 +1365,7 @@ export default defineClient<View, Move>((root, api) => {
     destroy() {
       destroyed = true;
       closeTrumpMoment();
+      closeAlbum();
       clearInterval(ticker);
       clearTimeout(busyTimer);
       clearTimeout(pullTimer);

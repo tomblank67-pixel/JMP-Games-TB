@@ -38,7 +38,24 @@ import {
 import { PING, PONG, cleanName, isValidCode, normalizeCode } from "../shared/protocol";
 import type { Env } from "./env";
 import { createRoom, roomStub } from "./rooms";
-import { INVENTORY_MAX, caseById, isSavedDrop, rollDrop, rollOfRarity, savedValue, sellValue, type Drop, type SavedDrop } from "../games/kisten/items";
+import {
+  INVENTORY_MAX,
+  TRUMPS,
+  TRUMP_CHANCE,
+  TRUMP_LIMIT,
+  caseById,
+  fullName,
+  isSavedDrop,
+  isTrump,
+  rollDrop,
+  rollOfRarity,
+  savedValue,
+  sellValue,
+  skinById,
+  trumpDrop,
+  type Drop,
+  type SavedDrop,
+} from "../games/kisten/items";
 import { DAILY_BUDGET, DAILY_MIN_GAP_MS, berlinDay, nextReset, spend, type DailyInfo } from "../games/kisten/daily";
 import { WHEEL_CONSOLATION_CASE, WHEEL_MAX_ITEMS, WHEEL_MIN_ITEMS, WHEEL_MIN_STAKE, WHEEL_PRIZE_CASE, wheelOutcome } from "../games/kisten/wheel";
 
@@ -98,6 +115,9 @@ interface HubAttachment {
   /** Zufällige Browser-ID (localStorage) – mehrere Tabs zählen als EIN Besucher */
   visitor: string;
 }
+
+/** Kistenrausch: Freunde erfahren von einer ◆ Trumpfwaffe erst nach der Walze */
+const TRUMP_NEWS_DELAY_MS = 9000;
 
 /** Tag aller Hub-Sockets (für die Online-Zählung) */
 const HUB_ALL = "hub";
@@ -267,7 +287,31 @@ export class Directory extends DurableObject<Env> {
         this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema', '9')");
       });
     }
-    // Spätere Änderungen: `if (version < 10) { … ; schema = 10 }` – nie alte Blöcke ändern.
+    if (version < 10) {
+      // Kistenrausch 2.0: ◆ Trumpfwaffen – jede Nummer (1 … TRUMP_LIMIT) pro Waffe gibt es nur einmal.
+      // Einmalig: Konto „jk420“ bekommt 1.000 Münzen (100.000 Cent) aufs Sparkonto (falls es existiert).
+      this.ctx.storage.transactionSync(() => {
+        this.sql.exec(`CREATE TABLE IF NOT EXISTS trump_items (
+          skin TEXT NOT NULL,
+          serial INTEGER NOT NULL,
+          user_id TEXT NOT NULL,
+          found_at INTEGER NOT NULL,
+          PRIMARY KEY (skin, serial))`);
+        this.sql.exec("CREATE INDEX IF NOT EXISTS trump_items_user ON trump_items(user_id)");
+        const jk = this.sql
+          .exec("SELECT id FROM users WHERE username = 'jk420' OR lower(display_name) = 'jk420' ORDER BY username = 'jk420' DESC LIMIT 1")
+          .toArray()[0];
+        if (jk) {
+          this.sql.exec(
+            `INSERT INTO daily_wallets (user_id, game_id, day, spent, bank) VALUES (?, 'kisten', '', 0, 100000)
+             ON CONFLICT(user_id, game_id) DO UPDATE SET bank = bank + 100000`,
+            String(jk.id),
+          );
+        }
+        this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema', '10')");
+      });
+    }
+    // Spätere Änderungen: `if (version < 11) { … ; schema = 11 }` – nie alte Blöcke ändern.
   }
 
   // ================================================================ Spielstatistik (RPC)
@@ -378,7 +422,35 @@ export class Directory extends DurableObject<Env> {
       resetAt: nextReset(now),
       items: this.kistenItemCount(userId),
       itemsMax: INVENTORY_MAX,
+      trumps: this.trumpTaken(),
     };
+  }
+
+  /** ◆ Trumpf: wie viele Exemplare jeder Waffe schon vergeben sind */
+  private trumpTaken(): { skin: string; taken: number }[] {
+    const counts = new Map<string, number>();
+    for (const r of this.sql.exec("SELECT skin, COUNT(*) AS n FROM trump_items GROUP BY skin")) {
+      counts.set(String(r.skin), Number(r.n));
+    }
+    return TRUMPS.map((t) => ({ skin: t.id, taken: counts.get(t.id) ?? 0 }));
+  }
+
+  /**
+   * ◆ Trumpf ziehen (innerhalb der Transaktion): freie Waffe zufällig, nächste freie Nummer.
+   * Liefert null, wenn alle Exemplare vergeben sind.
+   */
+  private trumpClaim(userId: string, rnd: () => number, now: number): { skin: string; serial: number } | null {
+    const free = this.trumpTaken().filter((t) => t.taken < TRUMP_LIMIT);
+    if (!free.length) return null;
+    const pick = free[Math.min(free.length - 1, Math.floor(rnd() * free.length))];
+    const used = new Set(
+      this.sql.exec("SELECT serial FROM trump_items WHERE skin = ?", pick.skin).toArray().map((r) => Number(r.serial)),
+    );
+    let serial = 1;
+    while (used.has(serial)) serial++;
+    if (serial > TRUMP_LIMIT) return null;
+    this.sql.exec("INSERT INTO trump_items (skin, serial, user_id, found_at) VALUES (?, ?, ?, ?)", pick.skin, serial, userId, now);
+    return { skin: pick.skin, serial };
   }
 
   /** Eigene Inventar-Items laden (IDs geprüft, Daten geprüft) */
@@ -462,18 +534,33 @@ export class Directory extends DurableObject<Env> {
     this.kistenThrottle(me.id, now);
 
     const rnd = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
-    const drop = rollDrop(c.id, rnd, Math.floor(rnd() * 1e9), now);
+    const dropId = Math.floor(rnd() * 1e9);
+    let drop: Drop = rollDrop(c.id, rnd, dropId, now);
+    const trumpRoll = rnd() < TRUMP_CHANCE;
     let itemId = 0;
     this.ctx.storage.transactionSync(() => {
+      // ◆ Trumpf nur, solange noch ein Exemplar frei ist (sonst bleibt der normale Drop)
+      const claim = trumpRoll ? this.trumpClaim(me.id, rnd, now) : null;
+      if (claim) drop = trumpDrop(claim.skin, claim.serial, c.id, rnd, dropId, now);
       this.kistenWalletWrite(me.id, w.day, after.dailyLeft, after.bank);
       itemId = this.kistenInsert(me.id, drop);
     });
+    if (drop.serial) {
+      // Alle Kontakte erfahren es (nach dem Walzen-Ende ist es eh kein Geheimnis mehr)
+      const skin = skinById(drop.skin);
+      for (const id of this.contactsOf(me.id)) {
+        // erst zeigen, wenn die Walze beim Finder steht (kein Spoiler am Nachbartisch)
+        const showAt = now + TRUMP_NEWS_DELAY_MS;
+        this.push(id, { type: "trump", from: me, item: skin ? fullName(skin) : "Trumpfwaffe", serial: drop.serial, limit: TRUMP_LIMIT, showAt });
+      }
+    }
     return json({ drop, itemId, ...this.kistenInfo(me.id, now) });
   }
 
   /** POST /api/me/kisten/sell {ids} → { sold, amount, ...DailyInfo } – Schnellverkauf aufs Sparkonto */
   private kistenSell(me: UserInfo, body: Record<string, unknown>): Response {
     const items = this.kistenOwnItems(me.id, body.ids, INVENTORY_MAX);
+    if (items.some((it) => isTrump(it.data.skin))) throw new HttpError(400, "◆ Trumpfwaffen kann man nicht verkaufen");
     const amount = items.reduce((s, it) => s + sellValue(it.data), 0);
     const now = Date.now();
     this.ctx.storage.transactionSync(() => {
@@ -488,6 +575,7 @@ export class Directory extends DurableObject<Env> {
   private kistenWheel(me: UserInfo, body: Record<string, unknown>): Response {
     const items = this.kistenOwnItems(me.id, body.ids, WHEEL_MAX_ITEMS);
     if (items.length < WHEEL_MIN_ITEMS) throw new HttpError(400, `Mindestens ${WHEEL_MIN_ITEMS} Items einwerfen`);
+    if (items.some((it) => isTrump(it.data.skin))) throw new HttpError(400, "◆ Trumpfwaffen gehören nicht ins Glücksrad");
     const now = Date.now();
     const stake = items.reduce((s, it) => s + savedValue(it.data), 0);
     if (stake < WHEEL_MIN_STAKE) throw new HttpError(400, "Zu wenig Wert – wirf mehr Items ein");
@@ -772,6 +860,8 @@ export class Directory extends DurableObject<Env> {
       this.sql.exec("DELETE FROM game_stats WHERE user_id = ?", me.id);
       this.sql.exec("DELETE FROM game_items WHERE user_id = ?", me.id);
       this.sql.exec("DELETE FROM daily_wallets WHERE user_id = ?", me.id);
+      // Trumpf-Nummern des Kontos werden wieder frei (das Item ist ja mit weg)
+      this.sql.exec("DELETE FROM trump_items WHERE user_id = ?", me.id);
       this.sql.exec("DELETE FROM password_resets WHERE user_id = ?", me.id);
       this.sql.exec("DELETE FROM playing WHERE user_id = ?", me.id);
       this.sql.exec("DELETE FROM users WHERE id = ?", me.id);
@@ -857,6 +947,11 @@ export class Directory extends DurableObject<Env> {
   private gameItemDelete(me: UserInfo, body: Record<string, unknown>): Response {
     const id = body.id;
     if (typeof id !== "number" || !Number.isInteger(id)) throw new HttpError(400, "Ungültige ID");
+    const row = this.sql.exec("SELECT game_id, data FROM game_items WHERE id = ? AND user_id = ?", id, me.id).toArray()[0];
+    // ◆ Trumpf-Nummern sind einmalig → nicht wegwerfbar
+    if (row && String(row.game_id) === "kisten" && String(row.data).includes('"skin":"trumpf.')) {
+      throw new HttpError(400, "◆ Trumpfwaffen kann man nicht wegwerfen");
+    }
     this.sql.exec("DELETE FROM game_items WHERE id = ? AND user_id = ?", id, me.id);
     return json({ ok: true });
   }

@@ -7,7 +7,7 @@ import { confetti, h, injectStyle, modal, replace } from "../../client/dom";
 import { post, request } from "../../client/api";
 import { getSession } from "../../client/session";
 import type { DailyInfo } from "./daily";
-import { RARITIES, SAVE_MIN_RARITY, isSavedDrop, money, sellValue, type Drop, type SavedDrop } from "./items";
+import { RARITIES, SAVE_MIN_RARITY, isSavedDrop, isTrump, money, sellValue, type Drop, type SavedDrop } from "./items";
 import { WHEEL_MAX_ITEMS, WHEEL_MIN_ITEMS, WHEEL_MIN_STAKE, WHEEL_TIERS, wheelChances } from "./wheel";
 import type { Sfx } from "./client-sound";
 import { bigArt, coin, dropInfo, lootTile, rarityOf, rc, showDrop } from "./client-ui";
@@ -114,6 +114,7 @@ export class Inventory {
 
 /** Knopf „💰 Verkaufen +X“ (verwandelt sich in „✓ Verkauft“) */
 export function sellButton(inv: Inventory, id: number, d: SavedDrop, sfx: Sfx, cls = "btn", after?: () => void): HTMLElement {
+  if (isTrump(d.skin)) return h("span", { class: "kisten-note" }, "◆ Unverkäuflich – für immer deins");
   const btn = h("button", { class: `${cls} kisten-sell`, type: "button" }, `💰 Verkaufen +${money(sellValue(d))}`) as HTMLButtonElement;
   btn.onclick = async () => {
     if (rarityOf(d) >= SAVE_MIN_RARITY && !confirm("So ein seltenes Item wirklich verkaufen?")) return;
@@ -220,7 +221,8 @@ export async function showInventory(inv: Inventory, sfx: Sfx, onPrize?: (d: Drop
                 lootTile(
                   it.data,
                   () => {
-                    if (selecting) {
+                    if (selecting && isTrump(it.data.skin)) detail(it);
+                    else if (selecting) {
                       if (selected.has(it.id)) selected.delete(it.id);
                       else selected.add(it.id);
                       render();

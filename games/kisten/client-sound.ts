@@ -176,6 +176,16 @@ export class Sfx {
         for (let i = 0; i < 8; i++) this.tone(0.5 + i * 0.07, 0.15, "sine", N(28 + (i % 4) * 3), N(28 + (i % 4) * 3), 0.025);
         this.vibrate([40, 50, 40, 50, 120]);
         break;
+      case 5:
+        // ◆ Trumpf: langer Wirbel → Gong → doppelte Fanfare → Glockenregen
+        for (let i = 0; i < 22; i++) this.tone(i * 0.04, 0.05, "square", 90 + i * 6, 70, 0.05 + i * 0.005, 0.002);
+        this.tone(0.9, 2.8, "sine", 55, 52, 0.3, 0.004);
+        this.hiss(0.9, 1.2, 150, 9000, 0.18, 0.8);
+        [0, 4, 7, 12, 7, 12, 16, 19].forEach((n, i) => chord(1 + i * 0.11, [n, n + 12], 0.55, 0.07, "sawtooth"));
+        chord(1.95, [0, 4, 7, 12, 16, 19, 24], 3, 0.05, "sine");
+        for (let i = 0; i < 24; i++) this.tone(2.1 + i * 0.07, 0.22, "sine", N(28 + ((i * 7) % 15)), N(28 + ((i * 7) % 15)), 0.025);
+        this.vibrate([80, 60, 80, 60, 80, 60, 400, 100, 400]);
+        break;
       default:
         // ★ Mythisch: Trommelwirbel → Fanfare → Funkeln
         for (let i = 0; i < 10; i++) this.tone(i * 0.045, 0.05, "square", 110 + i * 8, 80, 0.06 + i * 0.008, 0.002);

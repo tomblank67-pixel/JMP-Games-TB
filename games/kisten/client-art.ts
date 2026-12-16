@@ -166,7 +166,99 @@ const SHAPES: Record<ModelId, Part[]> = {
     P("detail", "M110 28 L110 40 M127 22 L127 40 M143 24 L143 40 M158 34 L158 44", 1.4),
     P("detail", "M100 80 Q130 88 162 80", 1.4),
   ],
+  wolf: [
+    P("grip", "M66 66 L104 66 L94 118 Q92 124 85 124 L56 124 Q49 124 50 117 Z"),
+    P("detail", "M64 80 L96 80 M62 92 L94 92 M60 104 L92 104", 1.3),
+    P("stroke", "M104 72 Q106 94 128 94 L134 94 Q142 92 142 74", 4.5),
+    P("dark", "M116 74 L122 74 Q124 86 116 90 Z"),
+    P("dark", "M222 37 L234 37 L234 55 L222 55 Z"),
+    P("skin", "M54 30 L214 30 Q224 30 226 38 L226 60 L54 60 Q50 60 50 56 L50 34 Q50 30 54 30 Z"),
+    P("skin", "M56 60 L222 60 L222 70 L150 70 L146 75 L104 75 L100 70 L56 70 Z"),
+    P("dark", "M150 37 L160 37 L160 51 L150 51 Z M168 37 L178 37 L178 51 L168 51 Z M186 37 L196 37 L196 51 L186 51 Z"),
+    P("detail", "M62 34 L62 56 M68 34 L68 56 M74 34 L74 56 M80 34 L80 56", 1.6),
+    P("metal", "M56 24 L68 24 L68 30 L56 30 Z"),
+    P("metal", "M206 24 L214 24 L214 30 L206 30 Z"),
+    P("detail", "M90 45 L140 45", 1.2),
+  ],
+  hornisse: [
+    P("stroke", "M60 46 L18 46 L18 74 L30 74 L60 62", 5),
+    P("grip", "M92 62 L112 62 L104 104 Q102 110 96 110 L86 108 Q81 107 82 101 Z"),
+    P("stroke", "M112 66 Q114 82 124 84", 3.5),
+    P("dark", "M208 38 L248 38 Q252 38 252 42 L252 54 Q252 58 248 58 L208 58 Z"),
+    P("metal", "M198 42 L210 42 L210 54 L198 54 Z"),
+    P("skin", "M62 36 L190 36 Q198 36 198 44 L198 58 L160 58 L150 92 L120 92 L112 62 L62 62 Q58 62 58 58 L58 40 Q58 36 62 36 Z"),
+    P("skin", "M126 92 L146 92 L150 124 L132 126 Z"),
+    P("dark", "M70 30 L180 30 L180 36 L70 36 Z"),
+    P("detail", "M78 30 L78 36 M90 30 L90 36 M102 30 L102 36 M114 30 L114 36 M126 30 L126 36 M138 30 L138 36 M150 30 L150 36 M162 30 L162 36", 1.2),
+    P("dark", "M120 16 L150 16 Q154 16 154 20 L154 30 L116 30 L116 20 Q116 16 120 16 Z"),
+    P("glass", "M148 19 L151 19 L151 28 L148 28 Z"),
+    P("detail", "M164 44 L192 44 M164 50 L192 50", 1.3),
+  ],
+  baer: [
+    P("grip", "M70 68 L88 68 L80 104 Q78 108 73 107 L64 105 Z"),
+    P("stroke", "M88 72 Q90 84 100 84", 3.5),
+    P("stroke", "M214 60 L230 102 M222 60 L204 102", 3),
+    P("metal", "M210 50 L246 50 L246 57 L210 57 Z"),
+    P("dark", "M242 46 L254 46 L254 61 L242 61 Z"),
+    P("skin", "M6 56 Q6 48 14 48 L60 46 L60 72 L20 84 Q8 86 6 76 Z"),
+    P("skin", "M60 40 L150 40 L150 70 L60 72 Z"),
+    P("skin", "M150 44 L212 45 L212 63 L150 66 Z"),
+    P("dark", "M158 50 L166 50 L166 58 L158 58 Z M172 50 L180 50 L180 58 L172 58 Z M186 50 L194 50 L194 58 L186 58 Z M200 50 L206 50 L206 58 L200 58 Z"),
+    P("dark", "M104 70 L140 70 L142 104 Q142 108 138 108 L108 108 Q104 108 104 104 Z"),
+    P("detail", "M110 80 L136 80 M110 90 L136 90", 1.3),
+    P("dark", "M94 28 L136 28 L140 41 L131 41 L129 34 L101 34 L99 41 L90 41 Z"),
+    P("detail", "M18 60 L52 58", 1.2),
+  ],
+  dachs: [
+    P("stroke", "M104 76 Q106 92 120 90", 3.5),
+    P("metal", "M100 41 L109 41 L111 50 L100 50 Z"),
+    P("metal", "M130 47 L214 47 Q219 47 219 52 L219 60 L130 61 Z"),
+    P("metal", "M130 62 L219 62 L219 71 Q219 76 214 76 L130 76 Z"),
+    P("dark", "M215 49 L222 49 L222 59 L215 59 Z M215 64 L222 64 L222 74 L215 74 Z"),
+    P("skin", "M28 64 Q40 58 70 57 L100 58 L98 76 L66 80 Q48 94 38 110 Q32 118 22 114 Q12 109 17 98 Z"),
+    P("skin", "M96 48 L132 48 L132 78 L96 78 Z"),
+    P("skin", "M136 74 L198 74 Q203 82 197 90 L141 90 Q134 82 136 74 Z"),
+    P("detail", "M144 79 L192 79 M144 85 L192 85", 1.2),
+    P("detail", "M104 56 L126 56", 1.2),
+  ],
+  armbrust: [
+    P("grip", "M80 66 L98 66 L90 100 Q88 104 83 103 L74 101 Z"),
+    P("stroke", "M98 70 Q100 82 110 82", 3),
+    P("skin", "M8 58 Q8 52 16 52 L120 50 L200 54 L200 64 L120 68 L60 70 L24 84 Q10 86 8 76 Z"),
+    P("skin", "M188 58 Q196 30 218 9 L226 14 Q206 36 199 59 Z"),
+    P("skin", "M188 60 Q196 90 218 113 L226 108 Q206 86 199 59 Z"),
+    P("stroke", "M222 12 L150 58 L222 110", 1.4),
+    P("metal", "M140 52 L236 52 L236 56 L140 56 Z"),
+    P("dark", "M236 48 L250 54 L236 60 Z"),
+    P("dark", "M100 38 L150 38 Q155 38 155 43 L155 47 L100 47 Z"),
+    P("glass", "M150 40 L153 40 L153 45 L150 45 Z"),
+    P("metal", "M192 52 L202 52 L202 66 L192 66 Z"),
+  ],
+  katana: [
+    P("metal", "M2 59 L9 58 L9 70 L2 69 Z"),
+    P("grip", "M8 58 L70 58 L70 70 L8 70 Q5 64 8 58 Z"),
+    P("detail", "M14 58 L22 70 M22 58 L14 70 M30 58 L38 70 M38 58 L30 70 M46 58 L54 70 M54 58 L46 70", 1.3),
+    P("dark", "M70 46 Q76 44 81 46 L81 82 Q76 84 70 82 Z"),
+    P("metal", "M81 54 L91 54 L91 74 L81 74 Z"),
+    P("skin", "M90 54 Q170 50 230 37 Q248 33 255 41 Q246 57 228 63 Q170 75 90 74 Z"),
+    P("detail", "M96 68 Q170 64 240 50", 1.4),
+  ],
+  kralle: [
+    P("metal", "M26 86 m-14 0 a14 14 0 1 0 28 0 a14 14 0 1 0 -28 0 Z M26 86 m-8 0 a8 8 0 1 1 16 0 a8 8 0 1 1 -16 0 Z"),
+    P("grip", "M34 78 Q60 60 100 58 L118 58 L118 74 L98 76 Q66 80 46 98 Q38 92 34 78 Z"),
+    P("metal", "M114 52 L124 52 L124 80 L114 80 Z"),
+    P("skin", "M124 56 Q190 48 228 70 Q248 84 244 112 Q230 88 196 80 Q160 74 124 78 Z"),
+    P("detail", "M132 66 Q190 60 232 82", 1.6),
+  ],
+  beil: [
+    P("grip", "M10 66 Q10 60 16 60 L168 58 L168 70 L16 72 Q10 72 10 66 Z"),
+    P("detail", "M30 60 L30 72 M44 60 L44 72 M58 60 L58 72", 1.2),
+    P("skin", "M160 50 L198 50 Q214 28 238 12 Q252 40 249 64 Q252 90 238 116 Q214 100 198 78 L160 78 Z"),
+    P("metal", "M150 52 L168 52 L168 76 L150 76 Z"),
+    P("detail", "M234 18 Q246 64 234 110", 2),
+  ],
 };
+
 
 // ------------------------------------------------------------------ Muster
 
@@ -180,6 +272,9 @@ const SPAN: Record<string, [number, number]> = {
   schrot: [8, 214],
   messer: [118, 252],
   handschuhe: [70, 166],
+  mg: [6, 212],
+  armbrust: [8, 226],
+  schwert: [90, 254],
 };
 
 function shift(hex: string, amt: number): string {
@@ -445,6 +540,251 @@ function pattern(kind: Pattern, c: string[], seed: number, uid: string, span: [n
       body += `</g>`;
       break;
     }
+    case "pixel": {
+      // 8-Bit-Blöcke: zwei Wellenfelder + Rauschen → Farbstufen
+      const s = 8;
+      const cols = [c0, c1, c2, c3];
+      const a = 0.05 + r() * 0.05;
+      const b = 0.08 + r() * 0.08;
+      const p1 = r() * 10;
+      const p2 = r() * 10;
+      for (let y = 0; y < H; y += s) {
+        for (let x = 0; x < W; x += s) {
+          const v = Math.sin(x * a + p1) + Math.cos(y * b + p2 + x * 0.01) + (r() - 0.5) * 0.9;
+          const i = Math.max(0, Math.min(3, Math.floor((v + 2.4) / 1.2)));
+          body += `<rect x="${x}" y="${y}" width="${s}" height="${s}" fill="${cols[i]}"/>`;
+        }
+      }
+      for (let i = 0; i < 14; i++) {
+        body += `<rect x="${Math.floor(r() * (W / s)) * s + 2}" y="${Math.floor(r() * (H / s)) * s + 2}" width="3" height="3" fill="#fff" opacity=".5"/>`;
+      }
+      break;
+    }
+    case "holz": {
+      body += `<rect width="${W}" height="${H}" fill="${c0}"/>`;
+      const knots: [number, number][] = [];
+      for (let i = 0; i < 2; i++) knots.push([30 + r() * (W - 60), 20 + r() * (H - 40)]);
+      for (let i = 0; i < 34; i++) {
+        let y = (i / 34) * H + r() * 3;
+        let d = `M-10 ${f(y)}`;
+        for (let x = 0; x <= W + 20; x += 16) {
+          let bend = 0;
+          for (const [kx, ky] of knots) {
+            const dx = (x - kx) / 26;
+            bend += (y < ky ? -1 : 1) * 9 * Math.exp(-dx * dx) * Math.exp(-Math.pow((y - ky) / 18, 2));
+          }
+          d += ` L${f(x)} ${f(y + bend + (r() - 0.5) * 1.2)}`;
+        }
+        body += `<path d="${d}" fill="none" stroke="${i % 5 === 0 ? c2 : c1}" stroke-width="${f(0.6 + r() * 1.8)}" opacity="${f(0.45 + r() * 0.45)}"/>`;
+      }
+      for (const [kx, ky] of knots) {
+        for (let k = 0; k < 4; k++) body += `<ellipse cx="${f(kx)}" cy="${f(ky)}" rx="${10 - k * 2.2}" ry="${5 - k}" fill="none" stroke="${c1}" stroke-width="1.2" opacity=".8"/>`;
+        body += `<ellipse cx="${f(kx)}" cy="${f(ky)}" rx="2.2" ry="1.2" fill="${c1}"/>`;
+      }
+      break;
+    }
+    case "bluete": {
+      defs += `<linearGradient id="${uid}bl" x1="0" x2="1"><stop offset="0" stop-color="${c0}"/><stop offset="1" stop-color="${shift(c0, 0.1)}"/></linearGradient>`;
+      body += `<rect width="${W}" height="${H}" fill="url(#${uid}bl)"/>`;
+      // Zweige
+      for (let i = 0; i < 3; i++) {
+        let x = -10;
+        let y = r() * H;
+        let d = `M${f(x)} ${f(y)}`;
+        while (x < W) {
+          x += 24 + r() * 30;
+          y += -18 + r() * 36;
+          d += ` Q${f(x - 12)} ${f(y - 10 + r() * 20)} ${f(x)} ${f(y)}`;
+        }
+        body += `<path d="${d}" fill="none" stroke="${c2}" stroke-width="${f(2 + r() * 2)}" stroke-linecap="round"/>`;
+      }
+      // Blüten (5 Blätter)
+      for (let i = 0; i < 22; i++) {
+        const cx = r() * W;
+        const cy = r() * H;
+        const rad = 4 + r() * 6;
+        const rot = r() * 72;
+        let petals = "";
+        for (let k = 0; k < 5; k++) {
+          petals += `<ellipse cx="0" cy="${f(-rad * 0.62)}" rx="${f(rad * 0.42)}" ry="${f(rad * 0.62)}" transform="rotate(${k * 72})"/>`;
+        }
+        body += `<g transform="translate(${f(cx)} ${f(cy)}) rotate(${f(rot)})" fill="${c1}">${petals}<circle r="${f(rad * 0.22)}" fill="${c3 === c1 ? "#fff6c0" : c3}"/></g>`;
+      }
+      for (let i = 0; i < 26; i++) {
+        body += `<ellipse cx="${f(r() * W)}" cy="${f(r() * H)}" rx="2.4" ry="1.3" fill="${c1}" opacity=".75" transform="rotate(${f(r() * 180)} ${f(r() * W)} ${f(r() * H)})"/>`;
+      }
+      break;
+    }
+    case "zebra": {
+      body += `<rect width="${W}" height="${H}" fill="${c0}"/>`;
+      let x = -30 + r() * 10;
+      while (x < W + 20) {
+        const w = 5 + r() * 7;
+        const wob = 6 + r() * 10;
+        const ph = r() * 6;
+        let left = `M${f(x)} -5`;
+        let right = "";
+        for (let y = -5; y <= H + 5; y += 11) {
+          const dx = Math.sin(y * 0.06 + ph) * wob + y * 0.25;
+          left += ` L${f(x + dx)} ${y}`;
+          right = ` L${f(x + dx + w * (0.6 + 0.5 * Math.sin(y * 0.09 + ph)))} ${y}` + right;
+        }
+        body += `<path d="${left}${right}Z" fill="${c1}"/>`;
+        x += w + 7 + r() * 9;
+      }
+      break;
+    }
+    case "eis": {
+      defs += `<linearGradient id="${uid}e" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c2}"/><stop offset=".45" stop-color="${c0}"/><stop offset="1" stop-color="${c1}"/></linearGradient>`;
+      body += `<rect width="${W}" height="${H}" fill="url(#${uid}e)"/>`;
+      // Risse (verzweigt)
+      const crack = (x: number, y: number, a: number, len: number, depth: number): void => {
+        let d = `M${f(x)} ${f(y)}`;
+        for (let k = 0; k < 5; k++) {
+          a += (r() - 0.5) * 0.9;
+          x += Math.cos(a) * len / 5;
+          y += Math.sin(a) * len / 5;
+          d += ` L${f(x)} ${f(y)}`;
+          if (depth > 0 && r() < 0.3) crack(x, y, a + (r() < 0.5 ? 0.9 : -0.9), len * 0.5, depth - 1);
+        }
+        body += `<path d="${d}" fill="none" stroke="#fff" stroke-width="${f(0.5 + depth * 0.5)}" opacity="${f(0.5 + depth * 0.15)}"/>`;
+      };
+      for (let i = 0; i < 5; i++) crack(r() * W, r() * H, r() * Math.PI * 2, 90 + r() * 60, 2);
+      // Eiskristalle
+      for (let i = 0; i < 9; i++) {
+        const x = r() * W;
+        const y = r() * H;
+        const s = 3 + r() * 5;
+        let d = "";
+        for (let k = 0; k < 3; k++) {
+          const a = (k * Math.PI) / 3;
+          d += `M${f(x - Math.cos(a) * s)} ${f(y - Math.sin(a) * s)} L${f(x + Math.cos(a) * s)} ${f(y + Math.sin(a) * s)} `;
+        }
+        body += `<path d="${d}" stroke="#fff" stroke-width=".9" opacity=".85"/>`;
+      }
+      body += `<path d="M${f(r() * 80)} 0 l60 0 l-90 ${H} l-60 0Z" fill="#fff" opacity=".14"/>`;
+      break;
+    }
+    case "blitz": {
+      defs += `<filter id="${uid}bz" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>`;
+      defs += `<radialGradient id="${uid}bc"><stop offset="0" stop-color="${c1}" stop-opacity=".45"/><stop offset="1" stop-color="${c1}" stop-opacity="0"/></radialGradient>`;
+      body += `<rect width="${W}" height="${H}" fill="${c0}"/>`;
+      for (let i = 0; i < 3; i++) body += `<ellipse cx="${f(r() * W)}" cy="${f(r() * H)}" rx="70" ry="40" fill="url(#${uid}bc)"/>`;
+      body += `<g filter="url(#${uid}bz)" fill="none" stroke-linejoin="bevel">`;
+      const bolt = (x: number, y: number, dx: number, n: number, w: number): void => {
+        let d = `M${f(x)} ${f(y)}`;
+        for (let k = 0; k < n; k++) {
+          x += dx * (6 + r() * 10) + (r() - 0.5) * 16;
+          y += 8 + r() * 10;
+          d += ` L${f(x)} ${f(y)}`;
+          if (w > 1 && r() < 0.25) bolt(x, y, -dx, 3, w * 0.5);
+        }
+        body += `<path d="${d}" stroke="${w > 1 ? c2 : c1}" stroke-width="${f(w)}"/>`;
+      };
+      for (let i = 0; i < 4; i++) bolt(r() * W, -6, r() < 0.5 ? 1 : -1, 9, 2.4);
+      body += `</g>`;
+      break;
+    }
+    case "waben": {
+      defs += `<filter id="${uid}wg" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="2.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>`;
+      body += `<rect width="${W}" height="${H}" fill="${c0}"/>`;
+      const s = 9;
+      const hw = s * Math.sqrt(3);
+      const ox = r() * hw;
+      let lines = "";
+      let lit = "";
+      for (let row = -1; row < H / (s * 1.5) + 1; row++) {
+        for (let col = -1; col < W / hw + 1; col++) {
+          const cx = col * hw + (row % 2 ? hw / 2 : 0) - ox;
+          const cy = row * s * 1.5;
+          let d = "";
+          for (let k = 0; k < 6; k++) {
+            const a = Math.PI / 6 + (k * Math.PI) / 3;
+            d += `${k ? "L" : "M"}${f(cx + Math.cos(a) * (s - 1.2))} ${f(cy + Math.sin(a) * (s - 1.2))}`;
+          }
+          lines += `<path d="${d}Z"/>`;
+          if (r() < 0.12) lit += `<path d="${d}Z" fill="${c2}" opacity="${f(0.5 + r() * 0.5)}"/>`;
+        }
+      }
+      body += `<g fill="${shift(c0, 0.06)}" stroke="${c1}" stroke-width="1.3">${lines}</g><g filter="url(#${uid}wg)">${lit}</g>`;
+      break;
+    }
+    case "gravur": {
+      // poliertes Edelmetall mit Ranken-Gravur
+      defs += `<linearGradient id="${uid}gv" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${shift(c1, 0.25)}"/><stop offset=".35" stop-color="${c1}"/><stop offset=".55" stop-color="${c0}"/><stop offset="1" stop-color="${shift(c0, -0.2)}"/></linearGradient>`;
+      body += `<rect width="${W}" height="${H}" fill="url(#${uid}gv)"/>`;
+      const spiral = (cx: number, cy: number, rad: number, dir: number, rot: number): string => {
+        let d = "";
+        for (let t = 0; t <= 1.001; t += 0.05) {
+          const a = rot + dir * t * Math.PI * 3.2;
+          const rr = rad * (1 - t * 0.85);
+          d += `${t ? "L" : "M"}${f(cx + Math.cos(a) * rr)} ${f(cy + Math.sin(a) * rr)}`;
+        }
+        return d;
+      };
+      let g = "";
+      for (let x = -20 + r() * 20; x < W + 20; x += 34) {
+        const up = (Math.round(x / 34) % 2) ? 1 : -1;
+        const cy = H / 2 + up * (10 + r() * 6);
+        g += `<path d="${spiral(x, cy, 14 + r() * 4, up, r() * 6)}"/>`;
+        g += `<path d="M${f(x - 17)} ${f(H / 2)} Q${f(x)} ${f(H / 2 + up * 30)} ${f(x + 17)} ${f(H / 2)}"/>`;
+        g += `<path d="M${f(x + 6)} ${f(cy - up * 14)} q6 ${-up * 8} 14 ${-up * 4} q-6 ${up * 6} -14 ${up * 4}Z" fill="${c2}" fill-opacity=".55"/>`;
+      }
+      for (let i = 0; i < 3; i++) {
+        const y = 14 + i * 50 + r() * 8;
+        g += `<path d="M0 ${f(y)} L${W} ${f(y)}" stroke-dasharray="2 3"/>`;
+      }
+      body += `<g fill="none" stroke="${c2}" stroke-width="1.4" stroke-linecap="round" opacity=".85">${g}</g>`;
+      body += `<g fill="none" stroke="#fff" stroke-width=".7" opacity=".35" transform="translate(.8 .8)">${g}</g>`;
+      body += `<path d="M${f(30 + r() * 120)} 0 l26 0 l-40 ${H} l-26 0Z" fill="#fff" opacity=".22"/>`;
+      break;
+    }
+    case "aurora": {
+      defs += `<filter id="${uid}au" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="3"/></filter>`;
+      defs += `<linearGradient id="${uid}a1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c1}" stop-opacity="0"/><stop offset=".5" stop-color="${c1}"/><stop offset="1" stop-color="${c2}" stop-opacity=".2"/></linearGradient>`;
+      defs += `<linearGradient id="${uid}a2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c2}" stop-opacity="0"/><stop offset=".6" stop-color="${c2}"/><stop offset="1" stop-color="${c3}" stop-opacity="0"/></linearGradient>`;
+      body += `<rect width="${W}" height="${H}" fill="${c0}"/>`;
+      for (let i = 0; i < 90; i++) body += `<circle cx="${f(r() * W)}" cy="${f(r() * H)}" r="${f(0.5 + r() * 1)}" fill="#fff" opacity="${f(0.5 + r() * 0.5)}"/>`;
+      body += `<g filter="url(#${uid}au)">`;
+      for (let i = 0; i < 5; i++) {
+        let d = "";
+        const y0 = 8 + r() * 90;
+        const pts: string[] = [];
+        for (let x = -20; x <= W + 20; x += 20) pts.push(`${x} ${f(y0 + Math.sin(x * 0.03 + i * 2 + r()) * 14)}`);
+        d = `M${pts.join(" L")} L${W + 20} ${f(y0 + 14 + r() * 10)} L-20 ${f(y0 + 14 + r() * 10)}Z`;
+        body += `<path d="${d}" fill="url(#${uid}a${(i % 2) + 1})" opacity="${f(0.6 + r() * 0.4)}"/>`;
+      }
+      body += `</g>`;
+      for (let i = 0; i < 40; i++) {
+        const x = r() * W;
+        body += `<path d="M${f(x)} ${f(r() * 30)} l0 ${f(30 + r() * 50)}" stroke="${i % 2 ? c1 : c2}" stroke-width=".8" opacity=".35"/>`;
+      }
+      break;
+    }
+    case "federn": {
+      body += `<rect width="${W}" height="${H}" fill="${c0}"/>`;
+      defs += `<linearGradient id="${uid}fe" gradientUnits="userSpaceOnUse" x1="${span[0]}" x2="${span[1]}"><stop offset="0" stop-color="${c0}"/><stop offset=".5" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient>`;
+      const s = 18;
+      for (let row = -1; row < H / (s * 0.55) + 1; row++) {
+        const y = row * s * 0.55;
+        for (let col = W / s + 1; col > -2; col--) {
+          const x = col * s + (row % 2 ? s / 2 : 0);
+          body += `<path d="M${f(x)} ${f(y)} Q${f(x - s * 0.9)} ${f(y - s * 0.45)} ${f(x - s * 1.5)} ${f(y)} Q${f(x - s * 0.9)} ${f(y + s * 0.45)} ${f(x)} ${f(y)}Z" fill="url(#${uid}fe)" stroke="${shift(c0, -0.2)}" stroke-width=".7"/>`;
+          body += `<path d="M${f(x)} ${f(y)} L${f(x - s * 1.4)} ${f(y)}" stroke="${c2}" stroke-width=".6" opacity=".8"/>`;
+        }
+      }
+      break;
+    }
+    case "aquarell": {
+      defs += `<filter id="${uid}aq" x="-30%" y="-30%" width="160%" height="160%"><feTurbulence type="fractalNoise" baseFrequency=".04" numOctaves="2" seed="${seed % 97}"/><feDisplacementMap in="SourceGraphic" scale="14"/><feGaussianBlur stdDeviation="1.6"/></filter>`;
+      body += `<rect width="${W}" height="${H}" fill="${c0}"/><g filter="url(#${uid}aq)">`;
+      const cols = [c1, c2, c3];
+      for (let i = 0; i < 12; i++) {
+        body += `<path d="${blob(r, r() * W, r() * H, 14 + r() * 22)}" fill="${cols[i % 3]}" opacity="${f(0.35 + r() * 0.4)}" stroke="${shift(cols[i % 3], -0.15)}" stroke-width="1.4"/>`;
+      }
+      body += `</g>`;
+      break;
+    }
   }
   return [defs, body];
 }
@@ -470,7 +810,7 @@ export function itemSvg(skin: Skin, opt: ArtOptions): string {
   const r = rng(opt.seed * 31 + 7);
   const skinPaths = parts.filter((p) => p.p === "skin").map((p) => p.d);
   const [pdefs, pbody] = pattern(skin.pattern, skin.colors, opt.seed, uid, SPAN[MODELS[skin.model].kind]);
-  const isKnife = MODELS[skin.model].kind === "messer";
+  const isKnife = MODELS[skin.model].kind === "messer" || MODELS[skin.model].kind === "schwert";
 
   // Abnutzung: Kratzer + abgeplatzte Farbe (zeigt das Metall darunter)
   let wear = "";
@@ -545,6 +885,56 @@ export function itemSvg(skin: Skin, opt: ArtOptions): string {
   );
 }
 
+/** Themen-Deko einer Kiste (über dem Grundkörper) */
+function decor(theme: CaseDef["decor"]): string {
+  switch (theme) {
+    case "frost":
+      return (
+        `<path d="M20 40 Q22 24 40 26 Q60 18 80 26 Q100 16 122 25 Q146 17 162 26 Q182 22 181 40 L181 36 Q170 32 150 34 L50 34 Q30 32 20 40Z" fill="#f4fbff"/>` +
+        [30, 46, 58, 72, 120, 134, 148, 164].map((x, i) => `<path d="M${x - 4} 66 L${x + 4} 66 L${x} ${78 + (i % 3) * 7}Z" fill="#dff6ff" opacity=".95"/>`).join("") +
+        `<g stroke="#fff" stroke-width="1.6" opacity=".9"><path d="M60 92 l0 18 M51 101 l18 0 M54 95 l12 12 M66 95 l-12 12"/><path d="M146 98 l0 12 M140 104 l12 0"/></g>`
+      );
+    case "tiefsee":
+      return (
+        [[40, 96, 5], [52, 84, 3], [150, 100, 6], [160, 86, 3.5], [144, 80, 2.5], [60, 112, 2.5]].map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="#9ffcff" stroke-width="1.5" opacity=".85"/>`).join("") +
+        `<path d="M24 136 Q30 116 40 124 Q44 110 52 122 Q58 112 62 136Z" fill="#ff6a8a"/><path d="M140 136 Q146 120 154 128 Q160 116 168 130 L170 136Z" fill="#ffb86a"/>` +
+        `<path d="M172 70 Q196 74 190 96 Q186 112 174 108 Q186 100 180 88 Q176 80 170 82Z" fill="#7a4dff" opacity=".9"/>`
+      );
+    case "pharao":
+      return (
+        `<rect x="44" y="92" width="112" height="16" fill="#1d3b8a" opacity=".9"/>` +
+        `<g fill="none" stroke="#ffd36b" stroke-width="1.6" stroke-linecap="round">` +
+        // Ankh, Pyramide, Sonnenscheibe, Auge, Welle, Ankh
+        `<ellipse cx="54" cy="97" rx="3" ry="3.4"/><path d="M54 100.5 L54 106 M50 101.5 L58 101.5"/>` +
+        `<path d="M66 106 L72.5 95 L79 106Z"/>` +
+        `<circle cx="91" cy="100" r="4.2" fill="#ffd36b"/>` +
+        `<path d="M101 100 Q107 94 113 100 Q107 105 101 100Z"/><circle cx="107" cy="100" r="1.4" fill="#ffd36b"/>` +
+        `<path d="M120 102 l3 -3 l3 3 l3 -3 l3 3"/>` +
+        `<ellipse cx="144" cy="97" rx="3" ry="3.4"/><path d="M144 100.5 L144 106 M140 101.5 L148 101.5"/>` +
+        `</g>` +
+        `<path d="M10 140 Q60 120 110 134 Q150 126 192 140Z" fill="#e8c27a"/>`
+      );
+    case "sakura":
+      return (
+        `<path d="M14 30 Q50 12 90 22 Q120 10 150 18" stroke="#3a1a1a" stroke-width="4" fill="none" stroke-linecap="round"/>` +
+        [[40, 18], [70, 20], [104, 14], [132, 16], [154, 98], [56, 104], [168, 120], [36, 120]].map(([x, y], i) =>
+          `<g transform="translate(${x} ${y}) rotate(${i * 23})" fill="#ffb7d5">${[0, 72, 144, 216, 288].map((a) => `<ellipse cy="-4" rx="2.8" ry="4.2" transform="rotate(${a})"/>`).join("")}<circle r="1.6" fill="#fff3a0"/></g>`).join("")
+      );
+    case "arcade":
+      return (
+        `<g fill="#39ff88">${Array.from({ length: 19 }, (_, i) => `<rect x="${22 + i * 8}" y="${i % 2 ? 127 : 129}" width="6" height="4"/>`).join("")}</g>` +
+        `<g fill="#ff3ea5"><rect x="50" y="94" width="6" height="6"/><rect x="56" y="88" width="6" height="6"/><rect x="62" y="94" width="6" height="6"/><rect x="56" y="100" width="6" height="6"/></g>` +
+        `<text x="150" y="108" fill="#ffe14d" font-size="11" font-family="monospace" font-weight="900" text-anchor="middle">1UP</text>`
+      );
+    case "gewitter":
+      return (
+        `<path d="M70 70 L92 92 L82 96 L108 128 L76 102 L86 98 L62 74Z" fill="#fff7a0" stroke="#ffe14d" stroke-width="1.5"/>` +
+        `<g stroke="#9ad0ff" stroke-width="1.5" opacity=".7">${[30, 46, 126, 140, 160].map((x) => `<path d="M${x} 6 l-4 14"/>`).join("")}</g>` +
+        `<path d="M20 22 Q30 6 50 12 Q62 0 80 10 Q96 2 104 16 Q90 26 60 22 Q36 28 20 22Z" fill="#46506a"/>`
+      );
+  }
+  return "";
+}
 /** Kiste als SVG (Bildinhalt) */
 export function caseSvg(c: CaseDef): string {
   const [body, accent, glow] = c.colors;
@@ -577,7 +967,9 @@ export function caseSvg(c: CaseDef): string {
     // Glanz
     `<path d="M24 34 L176 34" stroke="#fff" stroke-opacity=".35" stroke-width="2" stroke-linecap="round"/>` +
     `</g>` +
-    `<text x="100" y="108" font-size="26" text-anchor="middle">${c.emblem}</text>` +
+    // Pharao: das Hieroglyphen-Band ersetzt das Emblem
+    (c.decor === "pharao" ? "" : `<text x="100" y="108" font-size="26" text-anchor="middle">${c.emblem}</text>`) +
+    decor(c.decor) +
     `</svg>`
   );
 }

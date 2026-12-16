@@ -169,6 +169,8 @@ export type HubMessage =
   /** Hub ohne Login (Gast) – nur Online-Zahl, keine Konto-Daten */
   | { type: "guest" }
   | { type: "invite"; from: UserInfo; gameName: string; gameIcon: string; path: string }
+  /** Kistenrausch: ein Kontakt hat eine ◆ Trumpfwaffe gezogen (Nr. serial von limit); erst ab showAt zeigen (Walze) */
+  | { type: "trump"; from: UserInfo; item: string; serial: number; limit: number; showAt: number }
   /** Der Ersteller hat eine Gruppe gelöscht, in der ich war */
   | { type: "groupDeleted"; groupName: string; by: string }
   /** Antwort des Hosts auf meine Beitrittsanfrage (angenommen → path = Raum) */

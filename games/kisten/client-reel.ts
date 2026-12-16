@@ -6,12 +6,13 @@
  * zufälligem Versatz innerhalb der Karte (wie im Vorbild, macht es spannender).
  * Die Füllkarten sind Deko: fest aus der Drop-Nummer gewürfelt (gleich nach Neuladen),
  * seltene Karten etwas häufiger als in Wahrheit, damit öfter etwas Schönes vorbeizieht.
- * Mythisch-Drops erscheinen in der Walze als goldene „★“-Karte und werden erst danach enthüllt.
+ * Mythisch-Drops erscheinen in der Walze als goldene „★“-Karte und werden erst danach enthüllt,
+ * ◆ Trumpf als regenbogenfarbene „◆“-Karte.
  */
 import { h } from "../../client/dom";
 import { previewUrl } from "./client-art";
 import type { Sfx } from "./client-sound";
-import { RARITIES, caseContents, skinById, type Drop, type Skin } from "./items";
+import { RARITIES, TRUMP_RARITY, caseContents, skinById, type Drop, type Skin } from "./items";
 
 export const REEL_CARDS = 60;
 export const WIN_INDEX = 52;
@@ -34,10 +35,10 @@ const ease = (t: number) => 1 - Math.pow(1 - t, 4.2);
 
 export function cardEl(skin: Skin, mystery: boolean, small = false): HTMLElement {
   const el = h("div", {
-    class: `kisten-card${small ? " kisten-card-sm" : ""}${mystery ? " kisten-mystery" : ""}`,
+    class: `kisten-card${small ? " kisten-card-sm" : ""}${mystery ? " kisten-mystery" : ""}${skin.rarity === TRUMP_RARITY ? " kisten-card-trump" : ""}`,
     style: `--rc:${RARITIES[skin.rarity].css}`,
   });
-  if (mystery) el.append(h("span", { class: "kisten-star" }, "★"));
+  if (mystery) el.append(h("span", { class: "kisten-star" }, skin.rarity === TRUMP_RARITY ? "◆" : "★"));
   else el.append(h("img", { src: previewUrl(skin), alt: "", draggable: "false", decoding: "async" }));
   return el;
 }
@@ -96,7 +97,7 @@ export class Reel {
         const pool = tiers[rar];
         skin = pool[Math.floor(r() * pool.length)];
       }
-      const isGold = skin.rarity === 4;
+      const isGold = skin.rarity >= 4;
       const card = cardEl(skin, isGold, small);
       this.cards.push(card);
       this.gold.push(isGold);
@@ -118,6 +119,9 @@ export class Reel {
   skip(): void {
     if (this.done) return;
     this.startPerf = performance.now() - this.duration;
+    // sofort ans Ende (nicht erst im nächsten Bild) → `finished` stimmt direkt danach
+    cancelAnimationFrame(this.raf);
+    this.frame();
   }
 
   get finished(): boolean {

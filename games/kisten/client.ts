@@ -25,7 +25,26 @@ import { Reel, cardEl } from "./client-reel";
 import { Sfx } from "./client-sound";
 import { Inventory, sellButton, showInventory } from "./client-inventory";
 import { CONDITION_NAMES, bigArt, coin, dropInfo, lootTile, rc, showDrop } from "./client-ui";
-import { CASES, MODELS, RARITIES, SAVE_MIN_RARITY, caseById, caseContents, fullName, isSavedDrop, money, skinById, type CaseId, type Drop, type SavedDrop } from "./items";
+import {
+  CASES,
+  MODELS,
+  RARITIES,
+  SAVE_MIN_RARITY,
+  TRUMPS,
+  TRUMP_CHANCE,
+  TRUMP_LIMIT,
+  TRUMP_RARITY,
+  TRUMP_STORY,
+  caseById,
+  caseContents,
+  fullName,
+  isSavedDrop,
+  money,
+  skinById,
+  type CaseId,
+  type Drop,
+  type SavedDrop,
+} from "./items";
 
 const ROUND_OPTIONS = [3, 5, 7, 10];
 const BUDGET_OPTIONS = [2500, 5000, 10000, 25000];
@@ -95,6 +114,9 @@ const CSS = `
   transition: transform .08s, filter .3s, opacity .3s; margin-bottom: 6px; }
 .kisten-go:active:not(:disabled) { transform: translateY(4px); box-shadow: 0 2px 0 color-mix(in srgb, var(--fun-2) 60%, black); }
 .kisten-go:disabled { filter: grayscale(.8); opacity: .55; cursor: default; }
+.kisten-go-skip { color: black; background: linear-gradient(180deg, color-mix(in srgb, var(--fun-5) 65%, white), var(--fun-5));
+  box-shadow: 0 6px 0 color-mix(in srgb, var(--fun-5) 55%, black), 0 10px 24px color-mix(in srgb, var(--fun-5) 40%, transparent); }
+.kisten-go-skip:active:not(:disabled) { box-shadow: 0 2px 0 color-mix(in srgb, var(--fun-5) 55%, black); }
 .kisten-ghost { min-height: 44px; border-radius: var(--radius); border: 1px solid color-mix(in srgb, white 25%, transparent);
   background: transparent; color: inherit; font: inherit; font-weight: 700; cursor: pointer; padding: 0 var(--space-3); }
 
@@ -111,6 +133,10 @@ const CSS = `
   box-shadow: inset 0 -5px 0 var(--rc), inset 0 0 0 1px color-mix(in srgb, var(--rc) 40%, transparent); }
 .kisten-card img { width: 96%; height: auto; pointer-events: none; user-select: none; -webkit-user-drag: none; }
 .kisten-card-sm { flex-basis: 64px; border-radius: 6px; box-shadow: inset 0 -3px 0 var(--rc); }
+.kisten-card-trump { box-shadow: inset 0 -5px 0 var(--fun-3), inset 0 0 0 2px var(--fun-3), 0 0 18px color-mix(in srgb, var(--fun-3) 55%, transparent);
+  background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--fun-3) 35%, black), black 78%); }
+.kisten-card-trump.kisten-mystery { background: conic-gradient(from 20deg, var(--fun-1), var(--fun-2), var(--fun-3), var(--fun-4), var(--fun-5), var(--fun-6), var(--fun-1)); }
+.kisten-card-trump.kisten-mystery .kisten-star { color: white; text-shadow: 0 0 14px black, 0 2px 0 black; }
 .kisten-mystery { background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--fun-3) 80%, white), color-mix(in srgb, var(--fun-3) 45%, black) 80%); }
 .kisten-star { font-size: 3.2rem; font-weight: 900; color: color-mix(in srgb, var(--fun-3) 40%, black);
   text-shadow: 0 1px 0 color-mix(in srgb, white 60%, transparent); }
@@ -130,8 +156,6 @@ const CSS = `
 @keyframes kisten-glow { from { opacity: .45; } to { opacity: 1; } }
 .kisten-reel-done .kisten-card:not(.kisten-win) { opacity: .45; transition: opacity .5s; }
 .kisten-reelbox { position: relative; }
-.kisten-skip { position: absolute; right: 8px; bottom: 8px; z-index: 2; font-size: .8rem; padding: 4px 10px; min-height: 32px;
-  border-radius: 999px; border: 0; background: color-mix(in srgb, black 45%, transparent); color: inherit; }
 
 /* ---------- Enthüllung ---------- */
 .kisten-reveal { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 3px; width: 100%; }
@@ -139,6 +163,13 @@ const CSS = `
 .kisten-art { position: relative; width: min(100%, 440px); display: grid; place-items: center; }
 .kisten-l-reveal .kisten-art { flex: 1 1 0; min-height: 80px; }
 .kisten-detail .kisten-art, .kisten-modal .kisten-art { aspect-ratio: 2 / 1; }
+.kisten-art-trump > img { filter: drop-shadow(0 0 18px var(--fun-3)) drop-shadow(0 6px 10px black); }
+.kisten-art-trump .kisten-rays { background: repeating-conic-gradient(from 0deg, color-mix(in srgb, var(--fun-3) 70%, transparent) 0deg 6deg, transparent 6deg 16deg); opacity: 1; }
+.kisten-reveal-trump { border-radius: var(--radius); background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--fun-3) 22%, black), black 72%); }
+.kisten-trump-title { font-size: 1.7rem; font-weight: 900; letter-spacing: .08em; line-height: 1.1; color: var(--fun-3);
+  text-shadow: 0 0 16px var(--fun-3); animation: kisten-trump-pulse 1.6s ease-in-out infinite alternate; }
+.kisten-trump-title small { display: block; font-size: .7rem; letter-spacing: .25em; text-transform: uppercase; color: white; text-shadow: none; opacity: .85; }
+@keyframes kisten-trump-pulse { from { transform: scale(1); opacity: .85; } to { transform: scale(1.06); opacity: 1; } }
 .kisten-art > img { position: relative; width: 100%; height: 100%; object-fit: contain; z-index: 1;
   filter: drop-shadow(0 6px 16px color-mix(in srgb, var(--rc) 55%, transparent)); }
 .kisten-screen[data-state="reveal"] .kisten-art > img { animation: kisten-pop .55s cubic-bezier(.2, 1.5, .4, 1) both; }
@@ -228,7 +259,7 @@ const CSS = `
 .kisten-detail { background: color-mix(in srgb, var(--fun-5) 8%, black); color: white; border-radius: var(--radius); padding: var(--space-3); overflow: hidden; }
 
 @media (prefers-reduced-motion: reduce) {
-  .kisten-rays, .kisten-holo::before, .kisten-bob img, .kisten-shake img, .kisten-win::after { animation: none !important; }
+  .kisten-rays, .kisten-holo::before, .kisten-bob img, .kisten-shake img, .kisten-win::after, .kisten-trump-title { animation: none !important; }
   .kisten-win, .kisten-flash, .kisten-art > img { animation-duration: .01s !important; }
   .kisten-layer { transition-duration: .01s; }
 }
@@ -236,6 +267,10 @@ const CSS = `
 
 // ------------------------------------------------------------------ Helfer
 
+/** ◆ Trumpf: zuletzt bekannte Vergabe (aus /api/me/kisten) – nur für die Anzeige */
+let trumpTaken: DailyInfo["trumps"] | null = null;
+
+const SKIP_LABEL = "⏩ Überspringen";
 const isRare = (d: SavedDrop) => (skinById(d.skin)?.rarity ?? 0) >= SAVE_MIN_RARITY;
 
 function duration(ms: number): string {
@@ -279,6 +314,24 @@ function showContents(id: CaseId): void {
     );
   }
   body.append(h("p", { class: "muted small" }, `Zustand: ${CONDITION_NAMES}. 10 % Chance auf ✦ Schimmer (Wert ×1,8).`));
+  // ◆ Trumpf: gilt für jede Kiste, aber nur bei Tageskisten (Konto) – mit Server-Limit
+  body.append(
+    h("h4", { style: rc(TRUMP_RARITY) }, h("span", null, "◆ Trumpf"), h("span", null, `1 : ${Math.round(1 / TRUMP_CHANCE).toLocaleString("de-DE")}`)),
+    h(
+      "div",
+      { class: "kisten-loot" },
+      TRUMPS.map((s) => {
+        const taken = trumpTaken?.find((t) => t.skin === s.id)?.taken ?? null;
+        return h(
+          "div",
+          { style: rc(TRUMP_RARITY) },
+          cardEl(s, false),
+          h("span", null, `${MODELS[s.model].name} | ${s.name}`, h("br"), h("small", null, taken === null ? `max. ${TRUMP_LIMIT}×` : `${taken} von ${TRUMP_LIMIT} vergeben`)),
+        );
+      }),
+    ),
+    h("p", { class: "muted small" }, `Nur bei Tageskisten. Jede Trumpfwaffe gibt es höchstens ${TRUMP_LIMIT}-mal – nummeriert und unverkäuflich. ${TRUMPS.map((t) => TRUMP_STORY[t.id]).join(" ")}`),
+  );
   let close = () => {};
   close = modal(
     h(
@@ -319,6 +372,7 @@ export default defineClient<View, Move>((root, api) => {
   let dailyState: "loading" | "ok" | "guest" | "error" = "loading";
   const inv = new Inventory((info) => {
     daily = info;
+    trumpTaken = info.trumps ?? trumpTaken;
     if (view?.phase === "taeglich") renderDaily(view);
   });
 
@@ -366,11 +420,22 @@ export default defineClient<View, Move>((root, api) => {
   function clearReels(): void {
     myReel?.destroy();
     myReel = null;
+    revealNow = null;
     clearTimeout(holdTimer);
     for (const r of oppReels.values()) r.destroy();
     oppReels.clear();
   }
   const spinning = () => !!myReel && (!myReel.finished || screen.dataset.state === "spin");
+  /** Gewinn sofort zeigen (gesetzt, solange die eigene Walze läuft oder kurz steht) */
+  let revealNow: (() => void) | null = null;
+  /** ⏩ Überspringen: Walze ans Ende + Gewinn sofort – derselbe große Knopf wie „Öffnen“ */
+  function skipMine(): boolean {
+    if (!spinning() || !revealNow) return false;
+    const show = revealNow;
+    myReel?.skip();
+    show();
+    return true;
+  }
   function setBusy(on: boolean): void {
     busy = on;
     clearTimeout(busyTimer);
@@ -419,27 +484,30 @@ export default defineClient<View, Move>((root, api) => {
   ): void {
     clearReels();
     const late = performance.now() > startPerf + dur + 500;
-    const skipBtn = h("button", { class: "kisten-skip", type: "button" }, "⏩ Überspringen");
+    let shown = false;
     const reel = new Reel({
       drop: d,
       startPerf: late ? performance.now() - dur : startPerf,
       duration: dur,
       sfx,
       onDone: (wasLate) => {
-        skipBtn.remove();
-        const show = () => {
-          if (myReel !== reel) return;
-          showReveal(d, wasLate, extra(), actions());
-          onDone?.();
-        };
-        if (wasLate) show();
-        else holdTimer = window.setTimeout(show, WIN_HOLD_MS);
+        if (shown) return;
+        if (wasLate) show(true);
+        else holdTimer = window.setTimeout(() => show(false), WIN_HOLD_MS);
       },
     });
+    function show(wasLate: boolean): void {
+      if (shown || myReel !== reel) return;
+      shown = true;
+      clearTimeout(holdTimer);
+      revealNow = null;
+      showReveal(d, wasLate, extra(), actions());
+      onDone?.();
+    }
     myReel = reel;
-    skipBtn.onclick = () => reel.skip();
-    reel.el.addEventListener("click", () => reel.skip());
-    replace(reelLayer, h("div", { class: "kisten-reelbox" }, reel.el, !late && skipBtn));
+    revealNow = () => show(false);
+    reel.el.addEventListener("click", () => skipMine());
+    replace(reelLayer, h("div", { class: "kisten-reelbox" }, reel.el));
     setScreen("spin");
     if (!late) sfx.open();
   }
@@ -450,7 +518,8 @@ export default defineClient<View, Move>((root, api) => {
       revealLayer,
       h(
         "div",
-        { class: "kisten-reveal", style: rc(skin.rarity) },
+        { class: `kisten-reveal${skin.rarity === TRUMP_RARITY ? " kisten-reveal-trump" : ""}`, style: rc(skin.rarity) },
+        skin.rarity === TRUMP_RARITY && h("div", { class: "kisten-trump-title" }, "◆ TRUMPF ◆", h("small", null, `Eine von nur ${TRUMP_LIMIT}`)),
         bigArt(d, { flash: !late }),
         ...dropInfo(d),
         h("div", { class: "kisten-valrow" }, h("span", { class: "kisten-value" }, coin(d.value)), actions),
@@ -460,8 +529,11 @@ export default defineClient<View, Move>((root, api) => {
     setScreen("reveal");
     if (!late) {
       sfx.land();
-      setTimeout(() => sfx.reveal(skin.rarity), skin.rarity === 4 ? 120 : 60);
-      if (skin.rarity >= 3) setTimeout(() => confetti(skin.rarity === 4 ? 160 : 90), skin.rarity === 4 ? 600 : 200);
+      setTimeout(() => sfx.reveal(skin.rarity), skin.rarity >= 4 ? 120 : 60);
+      if (skin.rarity === TRUMP_RARITY) {
+        // ◆ Trumpf: dreimal Konfetti, schön verteilt
+        for (const [t, n] of [[700, 220], [1900, 180], [3100, 260]]) setTimeout(() => confetti(n), t);
+      } else if (skin.rarity >= 3) setTimeout(() => confetti(skin.rarity === 4 ? 160 : 90), skin.rarity === 4 ? 600 : 200);
     }
   }
 
@@ -516,6 +588,7 @@ export default defineClient<View, Move>((root, api) => {
     const old = controls.querySelector<HTMLElement>(".kisten-strip-cases");
     const scroll = old?.scrollLeft ?? null;
     replace(controls, ...build());
+    for (const b of controls.querySelectorAll<HTMLElement>(".kisten-go")) b.classList.toggle("kisten-go-skip", b.textContent === SKIP_LABEL);
     const next = controls.querySelector<HTMLElement>(".kisten-strip-cases");
     if (!next) return;
     if (scroll !== null) next.scrollLeft = scroll;
@@ -558,7 +631,7 @@ export default defineClient<View, Move>((root, api) => {
   // ---------------------------------------------------------------- Vorbereitung
 
   const MODE_INFO: Record<Mode, { icon: string; name: string; text: string }> = {
-    taeglich: { icon: "📅", name: "Tageskisten", text: "100 🪙 pro Tag fürs Konto. Alles kommt ins Inventar – behalten, verkaufen oder ins Glücksrad." },
+    taeglich: { icon: "📅", name: "Tageskisten", text: "200 🪙 pro Tag fürs Konto. Alles kommt ins Inventar – behalten, verkaufen oder ins Glücksrad." },
     duell: { icon: "⚔️", name: "Duell", text: "Runde für Runde dieselbe Kiste – jeder öffnet selbst. Der Sieger bekommt ALLE Waffen der Partie." },
     frei: { icon: "🛒", name: "Frei öffnen", text: "Spielgeld zum Ausprobieren. Hier wird nichts gespeichert." },
   };
@@ -572,7 +645,7 @@ export default defineClient<View, Move>((root, api) => {
     showIdle(
       idleCase(
         showCase,
-        s.mode === "duell" ? `${s.rounds} Runden · ${s.duelCase === "mix" ? "gemischte Kisten" : "immer diese Kiste"}` : s.mode === "frei" ? `${coin(s.budget)} Spielgeld pro Kopf` : "Jeden Tag 100 🪙 – für alle mit Konto",
+        s.mode === "duell" ? `${s.rounds} Runden · ${s.duelCase === "mix" ? "gemischte Kisten" : "immer diese Kiste"}` : s.mode === "frei" ? `${coin(s.budget)} Spielgeld pro Kopf` : "Jeden Tag 200 🪙 – für alle mit Konto",
       ),
     );
     stageStatus.textContent = v.isHost ? "Du stellst unten ein" : "Der Host stellt ein";
@@ -655,6 +728,7 @@ export default defineClient<View, Move>((root, api) => {
     request<DailyInfo>("/api/me/kisten")
       .then((d) => {
         daily = d;
+        trumpTaken = d.trumps ?? trumpTaken;
         dailyState = "ok";
       })
       .catch((e: Error) => {
@@ -683,6 +757,7 @@ export default defineClient<View, Move>((root, api) => {
         setBusy(false);
         if (destroyed) return;
         daily = res;
+        trumpTaken = res.trumps ?? trumpTaken;
         const d = res.drop;
         dailyDrops.push({ drop: d, itemId: res.itemId });
         const { id: _id, ...data } = d;
@@ -715,11 +790,11 @@ export default defineClient<View, Move>((root, api) => {
     }
     const c = caseById(selectedCase)!;
     const full = daily.items >= daily.itemsMax;
-    const can = !busy && !spinning() && daily.balance >= c.price && !full;
+    const can = !busy && (spinning() || (daily.balance >= c.price && !full));
     const label = busy
       ? "Öffnet …"
       : spinning()
-        ? "Walze läuft …"
+        ? SKIP_LABEL
         : full
           ? "🎒 Inventar voll – verkauf was"
           : daily.balance < c.price
@@ -728,7 +803,7 @@ export default defineClient<View, Move>((root, api) => {
               : "Zu teuer"
             : `🔓 Öffnen · ${money(c.price)}`;
     setControls(`d:${selectedCase}:${label}:${can}:${daily.balance}`, () =>
-      caseControls(daily!.balance, can, label, openDaily, () => {
+      caseControls(daily!.balance, can, label, () => skipMine() || openDaily(), () => {
         if (!spinning() && !busy) showIdle(idleCase(selectedCase, coin(caseById(selectedCase)!.price)));
         renderDailyControls();
       }),
@@ -746,7 +821,7 @@ export default defineClient<View, Move>((root, api) => {
           { class: "kisten-msg" },
           h("div", { style: "font-size:2.4rem" }, "📅"),
           h("b", null, "Tageskisten gibt's mit Konto"),
-          h("div", { class: "small", style: "opacity:.8" }, "Jeden Tag 100 🪙 – und alles, was du ziehst, landet in deinem Inventar."),
+          h("div", { class: "small", style: "opacity:.8" }, "Jeden Tag 200 🪙 – und alles, was du ziehst, landet in deinem Inventar."),
           h("a", { class: "btn btn-primary", href: "/konto", target: "_blank", rel: "noopener" }, "Konto anlegen / anmelden"),
           h("div", { class: "small", style: "opacity:.7" }, "Danach diesen Raum neu laden."),
         ),
@@ -761,7 +836,7 @@ export default defineClient<View, Move>((root, api) => {
   function renderDaily(v: View): void {
     replace(headLeft, h("span", { class: "kisten-pill" }, daily ? coin(daily.balance) : "– 🪙"));
     stageStatus.textContent = daily
-      ? `📅 +100 🪙 in ${duration(daily.resetAt - Date.now())}${daily.bank > 0 ? ` · 💰 gespart ${money(daily.bank)}` : ""}`
+      ? `📅 +200 🪙 in ${duration(daily.resetAt - Date.now())}${daily.bank > 0 ? ` · 💰 gespart ${money(daily.bank)}` : ""}`
       : "📅 Tageskisten";
     refreshInvBtn();
     renderDailyScreen();
@@ -819,7 +894,7 @@ export default defineClient<View, Move>((root, api) => {
       "div",
       { class: "kisten-row", style: rc(skin.rarity) },
       h("img", { src: itemUrl(skin, { seed: d.seed, wear: d.wear, shimmer: d.shimmer }), alt: "" }),
-      h("span", { class: "kisten-pname", style: "font-weight:500" }, h("b", null, nameOf(pid)), " · ", `${d.shimmer ? "✦ " : ""}${fullName(skin)}`),
+      h("span", { class: "kisten-pname", style: "font-weight:500" }, h("b", null, nameOf(pid)), " · ", `${d.shimmer && !d.serial ? "✦ " : ""}${fullName(skin)}`),
       h("span", { class: "kisten-chip" }, money(d.value)),
     );
   }
@@ -900,8 +975,10 @@ export default defineClient<View, Move>((root, api) => {
     if (!mine) {
       can = !pendingPull && serverNow() >= round.openAt;
       label = pendingPull ? "Öffnet …" : "🔓 Kiste öffnen";
-    } else if (spinning()) label = "Walze läuft …";
-    else {
+    } else if (spinning()) {
+      label = SKIP_LABEL;
+      can = true;
+    } else {
       const others = duelMissing(v);
       label = others.length ? `Warte auf ${others.map(nameOf).join(", ")} …` : v.rounds.length < v.totalRounds ? "Nächste Runde gleich …" : "Gleich kommt die Auswertung …";
     }
@@ -913,7 +990,7 @@ export default defineClient<View, Move>((root, api) => {
           type: "button",
           disabled: !can,
           onclick: () => {
-            if (pendingPull) return;
+            if (skipMine() || pendingPull) return;
             sfx.unlock();
             pendingPull = true;
             api.sendMove({ type: "pull" });
@@ -1016,10 +1093,10 @@ export default defineClient<View, Move>((root, api) => {
     }
     const c = caseById(selectedCase)!;
     const ended = v.endAt !== null;
-    const can = !ended && !busy && !spinning() && me.balance >= c.price;
-    const label = ended ? "Runde beendet" : busy ? "Öffnet …" : spinning() ? "Walze läuft …" : me.balance >= c.price ? `🔓 Öffnen · ${money(c.price)}` : "Nicht genug Spielgeld";
+    const can = !busy && (spinning() || (!ended && me.balance >= c.price));
+    const label = busy ? "Öffnet …" : spinning() ? SKIP_LABEL : ended ? "Runde beendet" : me.balance >= c.price ? `🔓 Öffnen · ${money(c.price)}` : "Nicht genug Spielgeld";
     setControls(`f:${selectedCase}:${label}:${can}:${me.balance}`, () =>
-      caseControls(me.balance, can, label, openFree, () => {
+      caseControls(me.balance, can, label, () => skipMine() || openFree(), () => {
         if (!spinning() && !busy) showIdle(idleCase(selectedCase, coin(caseById(selectedCase)!.price)));
         renderFreeControls(v);
       }),

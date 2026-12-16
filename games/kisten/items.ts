@@ -19,14 +19,28 @@ export interface Rarity {
   css: string;
 }
 
-/** 0 = Standard … 4 = Mythisch (★ Messer/Handschuhe) */
+/**
+ * 0 = Standard … 4 = Mythisch (★ Nahkampf/Handschuhe), 5 = ◆ Trumpf.
+ * Trumpf hat hier Chance 0: er wird NICHT über die normale Seltenheits-Würfelung gezogen, sondern
+ * nur bei Tageskisten im Konto (Directory) mit TRUMP_CHANCE – dort gilt das Server-Limit (TRUMP_LIMIT).
+ */
 export const RARITIES: Rarity[] = [
   { name: "Standard", chance: 0.7992, factor: 0.25, css: "var(--fun-5)" },
   { name: "Selten", chance: 0.1598, factor: 1, css: "var(--fun-6)" },
   { name: "Episch", chance: 0.032, factor: 3.5, css: "color-mix(in srgb, var(--fun-1) 55%, var(--fun-6))" },
   { name: "Legendär", chance: 0.0064, factor: 12, css: "var(--fun-1)" },
   { name: "★ Mythisch", chance: 0.0026, factor: 40, css: "var(--fun-3)" },
+  { name: "◆ Trumpf", chance: 0, factor: 0, css: "var(--fun-3)" },
 ];
+
+/** Index der Trumpf-Stufe */
+export const TRUMP_RARITY = 5;
+/** Chance pro Tageskiste (1 : 50.000) */
+export const TRUMP_CHANCE = 1 / 50_000;
+/** Jede Trumpfwaffe gibt es höchstens so oft auf dem ganzen Server (nummeriert 1 … TRUMP_LIMIT) */
+export const TRUMP_LIMIT = 3;
+/** Fester Wert einer Trumpfwaffe in Cent (25.000 Münzen) – nicht verkaufbar, nur Anzeige */
+export const TRUMP_VALUE = 2_500_000;
 
 /** Ab dieser Seltenheit gilt ein Drop als „krass“ (Banner für alle, Konfetti). */
 export const SAVE_MIN_RARITY = 3;
@@ -37,7 +51,7 @@ export const SELL_RATE = 0.9;
 
 // ------------------------------------------------------------------ Modelle
 
-export type ModelKind = "pistole" | "revolver" | "mp" | "gewehr" | "sniper" | "schrot" | "messer" | "handschuhe";
+export type ModelKind = "pistole" | "revolver" | "mp" | "gewehr" | "sniper" | "schrot" | "messer" | "handschuhe" | "mg" | "armbrust" | "schwert";
 
 export interface Model {
   name: string;
@@ -56,10 +70,18 @@ export const MODELS = {
   kampf: { name: "Kampfmesser", kind: "messer" },
   falt: { name: "Faltmesser", kind: "messer" },
   handschuh: { name: "Sporthandschuhe", kind: "handschuhe" },
+  wolf: { name: "Wolf .50", kind: "pistole" },
+  hornisse: { name: "Hornisse SMG", kind: "mp" },
+  baer: { name: "Bär MG", kind: "mg" },
+  dachs: { name: "Dachs Kurzflinte", kind: "schrot" },
+  armbrust: { name: "Sturm-Armbrust", kind: "armbrust" },
+  katana: { name: "Katana", kind: "schwert" },
+  kralle: { name: "Krallenmesser", kind: "messer" },
+  beil: { name: "Wurfbeil", kind: "messer" },
 } satisfies Record<string, Model>;
 
 export type ModelId = keyof typeof MODELS;
-const GOLD_MODELS: ModelId[] = ["klapp", "sichel", "kampf", "falt", "handschuh"];
+const GOLD_MODELS: ModelId[] = ["klapp", "sichel", "kampf", "falt", "handschuh", "katana", "kralle", "beil"];
 
 // ------------------------------------------------------------------ Muster
 
@@ -78,7 +100,18 @@ export type Pattern =
   | "schaltkreis"
   | "kristall"
   | "schuppen"
-  | "neon";
+  | "neon"
+  | "pixel"
+  | "holz"
+  | "bluete"
+  | "zebra"
+  | "eis"
+  | "blitz"
+  | "waben"
+  | "gravur"
+  | "aurora"
+  | "federn"
+  | "aquarell";
 
 export interface Skin {
   /** eindeutig, z. B. "neon.falke.synthwelle" */
@@ -94,7 +127,7 @@ export interface Skin {
 
 // ------------------------------------------------------------------ Kisten
 
-export type CaseId = "werkstatt" | "dschungel" | "neon" | "galaxie" | "drache";
+export type CaseId = "werkstatt" | "dschungel" | "neon" | "galaxie" | "drache" | "frost" | "tiefsee" | "pharao" | "sakura" | "arcade" | "gewitter";
 
 export interface CaseDef {
   id: CaseId;
@@ -104,6 +137,8 @@ export interface CaseDef {
   /** Farben der Kiste (Bildinhalt): Korpus, Akzent, Leuchten */
   colors: [string, string, string];
   emblem: string;
+  /** Zusatz-Deko auf dem Kistenbild (client-art.ts) */
+  decor?: "frost" | "tiefsee" | "pharao" | "sakura" | "arcade" | "gewitter";
 }
 
 export const CASES: CaseDef[] = [
@@ -112,6 +147,12 @@ export const CASES: CaseDef[] = [
   { id: "neon", name: "Neon-Kiste", price: 250, colors: ["#241a4a", "#ff3ea5", "#00e5ff"], emblem: "🌃" },
   { id: "galaxie", name: "Galaxie-Kiste", price: 500, colors: ["#141a4a", "#7a2cff", "#8aa4ff"], emblem: "🌌" },
   { id: "drache", name: "Drachen-Kiste", price: 1000, colors: ["#5a1010", "#ffb000", "#ffe066"], emblem: "🐉" },
+  { id: "arcade", name: "Arcade-Kiste", price: 100, colors: ["#1a1040", "#ff3ea5", "#39ff88"], emblem: "👾", decor: "arcade" },
+  { id: "frost", name: "Frost-Kiste", price: 250, colors: ["#2a5a8a", "#bfefff", "#e8fbff"], emblem: "❄️", decor: "frost" },
+  { id: "sakura", name: "Sakura-Kiste", price: 250, colors: ["#2a1420", "#ff8ac0", "#ffd0e6"], emblem: "🌸", decor: "sakura" },
+  { id: "tiefsee", name: "Tiefsee-Kiste", price: 500, colors: ["#0a3a4a", "#1fd1c4", "#9ffcff"], emblem: "🐙", decor: "tiefsee" },
+  { id: "gewitter", name: "Gewitter-Kiste", price: 500, colors: ["#2a3048", "#ffe14d", "#9ad0ff"], emblem: "⚡", decor: "gewitter" },
+  { id: "pharao", name: "Pharao-Kiste", price: 1000, colors: ["#c49a3a", "#1d3b8a", "#ffe08a"], emblem: "🏺", decor: "pharao" },
 ];
 
 export const CASE_IDS = CASES.map((c) => c.id);
@@ -276,6 +317,192 @@ const CONTENT: Record<CaseId, { tiers: Row[][]; gold: [string, Pattern, string[]
       ["Goldschuppe", "schuppen", ["#ffe066", "#c08a00", "#5a3a00"]],
     ],
   },
+  arcade: {
+    tiers: [
+      [
+        ["kobra", "Joystick", "pixel", ["#2a2a3a", "#3d3d55", "#5a5a7a", "#1a1a26"]],
+        ["dachs", "Insert Coin", "waben", ["#0a0a1a", "#ffe14d", "#ff3ea5"]],
+        ["hornisse", "Ladebalken", "digital", ["#14142a", "#2d2d5a", "#39ff88", "#1a1a3a"]],
+        ["falke", "Automatenhalle", "carbon", ["#1a1028", "#2a1a40", "#ff3ea5"]],
+        ["baer", "Pausenbild", "welle", ["#1a1040", "#3a2a80", "#8a7aff"]],
+      ],
+      [
+        ["hornisse", "Highscore", "pixel", ["#1a1040", "#ff3ea5", "#39ff88", "#ffe14d"]],
+        ["wolf", "Extraleben", "pixel", ["#0a2a0a", "#39ff88", "#ffffff", "#1a5a1a"]],
+        ["keiler", "Kaugummi", "spritzer", ["#ff9ad5", "#ff3ea5", "#ffffff"]],
+        ["adler", "Pixelwald", "pixel", ["#1f3f1f", "#4f9a3a", "#a3d35a", "#2f6b2f"]],
+      ],
+      [
+        ["baer", "Game Over", "pixel", ["#000000", "#ff2a2a", "#ffffff", "#5a5a5a"]],
+        ["armbrust", "Endgegner", "neon", ["#06000f", "#ff2bd6", "#39ff88"]],
+        ["kobra", "Bonusrunde", "waben", ["#1a1040", "#39ff88", "#ffe14d"]],
+      ],
+      [
+        ["wolf", "Combo-König", "pixel", ["#1a0040", "#ffe14d", "#ff3ea5", "#00e5ff"]],
+        ["falke", "Level 99", "schaltkreis", ["#06000f", "#ffe14d", "#ff3ea5"]],
+      ],
+    ],
+    gold: [
+      ["Konami", "pixel", ["#000000", "#ff3ea5", "#ffe14d", "#00e5ff"]],
+      ["Bildröhre", "neon", ["#02000a", "#39ff88", "#ff3ea5"]],
+      ["Münzschlitz", "waben", ["#2a1a00", "#ffcc33", "#fff0a8"]],
+    ],
+  },
+  frost: {
+    tiers: [
+      [
+        ["baer", "Permafrost", "digital", ["#dfeaf3", "#9fb7c9", "#ffffff", "#6d8aa3"]],
+        ["kobra", "Raureif", "marmor", ["#c8dcea", "#ffffff", "#8aa8c0"]],
+        ["dachs", "Schneeschuh", "holz", ["#c9b89a", "#8a7356", "#e8dcc4"]],
+        ["falke", "Wintertarn", "tarn", ["#e8eef2", "#b8c4cc", "#8a98a3", "#ffffff"]],
+        ["wespe", "Eisnebel", "welle", ["#9fb7c9", "#dfeaf3", "#ffffff"]],
+      ],
+      [
+        ["adler", "Schneeleopard", "tiger", ["#e8eef2", "#3a4550"]],
+        ["hornisse", "Pulverschnee", "spritzer", ["#2a5a8a", "#ffffff", "#bfefff"]],
+        ["wolf", "Eiszapfen", "kristall", ["#bfefff", "#7fc8ff", "#ffffff"]],
+        ["bulle", "Polarnacht", "galaxie", ["#040a1e", "#1d4e89", "#bfefff"]],
+      ],
+      [
+        ["hornisse", "Gletscherspalte", "eis", ["#7fc8ff", "#1d4e89", "#e8fbff"]],
+        ["armbrust", "Frostbiss", "eis", ["#bfefff", "#2a5a8a", "#ffffff"]],
+        ["keiler", "Schneesturm", "welle", ["#e8fbff", "#7fc8ff", "#ffffff"]],
+      ],
+      [
+        ["adler", "Polarlicht", "aurora", ["#040a1e", "#39ffb0", "#5a8bff", "#ff6ad5"]],
+        ["baer", "Eiskönig", "eis", ["#00a8ff", "#002a5a", "#ffffff"]],
+      ],
+    ],
+    gold: [
+      ["Nordlicht", "aurora", ["#040a1e", "#39ffb0", "#5a8bff", "#ff6ad5"]],
+      ["Gletscher", "eis", ["#7fc8ff", "#1d4e89", "#ffffff"]],
+      ["Schneekristall", "kristall", ["#e8fbff", "#7fc8ff", "#ffffff"]],
+    ],
+  },
+  sakura: {
+    tiers: [
+      [
+        ["adler", "Teehaus", "holz", ["#8a4a2a", "#5a2a14", "#c07a4a"]],
+        ["kobra", "Reispapier", "marmor", ["#f4ece0", "#d8c8b0", "#b8a890"]],
+        ["wespe", "Bambus", "holz", ["#c8b45a", "#8a7a2a", "#e8d88a"]],
+        ["dachs", "Tusche", "aquarell", ["#f4ece0", "#1a1a1a", "#4a4a4a", "#8a8a8a"]],
+        ["keiler", "Zen-Garten", "welle", ["#d8d0c0", "#a89880", "#f4ece0"]],
+      ],
+      [
+        ["kobra", "Koi", "aquarell", ["#fff4ea", "#ff6a1a", "#1a1a1a", "#ffb08a"]],
+        ["hornisse", "Lackarbeit", "lack", ["#b00020", "#5a0010"]],
+        ["falke", "Fächer", "welle", ["#1a0a12", "#ff8ac0", "#ffd36b"]],
+        ["wolf", "Origami", "kristall", ["#ffd0e6", "#ff8ac0", "#ffffff"]],
+      ],
+      [
+        ["baer", "Kirschhain", "bluete", ["#2a1420", "#ffb7d5", "#5a2a1a"]],
+        ["armbrust", "Laternenfest", "aquarell", ["#1a0a12", "#ff3d00", "#ffb300", "#ff8ac0"]],
+        ["adler", "Kranich", "federn", ["#f4f4f4", "#d8d8d8", "#b00020"]],
+      ],
+      [
+        ["falke", "Hanami", "bluete", ["#1a0a12", "#ffb7d5", "#3a1a1a"]],
+        ["wolf", "Shogun", "gravur", ["#3a0010", "#d0103a", "#ffd36b"]],
+      ],
+    ],
+    gold: [
+      ["Kirschblüte", "bluete", ["#1a0a12", "#ffb7d5", "#3a1a1a"]],
+      ["Roter Lack", "lack", ["#d0103a", "#5a0010"]],
+      ["Mondnacht", "aquarell", ["#0a0a2a", "#ffd0e6", "#5a5aa0", "#ffffff"]],
+    ],
+  },
+  tiefsee: {
+    tiers: [
+      [
+        ["keiler", "Treibholz", "holz", ["#6a6a5a", "#4a4a3a", "#8a8a7a"]],
+        ["kobra", "Seetang", "welle", ["#0a3a2a", "#1a6a4a", "#3a9a6a"]],
+        ["baer", "Tiefseegraben", "marmor", ["#04101a", "#0a2a3a", "#1a4a5a"]],
+        ["hornisse", "Sandbank", "tarn", ["#c8b88a", "#a89868", "#e8d8aa", "#8a7a5a"]],
+        ["adler", "Schiffswrack", "carbon", ["#2a3a3a", "#1a2a2a", "#8a5a2a"]],
+      ],
+      [
+        ["dachs", "Koralle", "aquarell", ["#ffe2d0", "#ff6a8a", "#ffb86a", "#ff9ad5"]],
+        ["falke", "Muschelkalk", "schuppen", ["#f4e8d8", "#c8b8a0", "#8a7a6a"]],
+        ["bulle", "Seestern", "spritzer", ["#0a3a4a", "#ff8a3a", "#ffd36b"]],
+        ["armbrust", "Strömung", "welle", ["#0a3a4a", "#1fd1c4", "#9ffcff"]],
+      ],
+      [
+        ["wolf", "Leuchtqualle", "neon", ["#02101a", "#1fd1ff", "#ff6ad5"]],
+        ["hornisse", "Anglerfisch", "galaxie", ["#02060a", "#1fd1c4", "#ffe14d"]],
+        ["keiler", "Kraken", "schuppen", ["#5a1a6a", "#2a0a3a", "#ff6ad5"]],
+      ],
+      [
+        ["baer", "Atlantis", "waben", ["#02101a", "#1fd1c4", "#9ffcff"]],
+        ["adler", "Biolumineszenz", "neon", ["#000a10", "#00ffd0", "#7a5cff"]],
+      ],
+    ],
+    gold: [
+      ["Perlmutt", "marmor", ["#e8f4ff", "#ffd6f0", "#a8e8ff"]],
+      ["Abyssal", "galaxie", ["#000510", "#1fd1c4", "#7a5cff"]],
+      ["Meeresleuchten", "neon", ["#02101a", "#1fd1ff", "#39ffb0"]],
+    ],
+  },
+  gewitter: {
+    tiers: [
+      [
+        ["kobra", "Nieselregen", "welle", ["#3a4050", "#5a6070", "#8a90a0"]],
+        ["baer", "Sturmwolke", "marmor", ["#2a3048", "#4a5068", "#6a7088"]],
+        ["wespe", "Hagel", "spritzer", ["#4a5068", "#c8d0e0", "#ffffff"]],
+        ["dachs", "Windbruch", "holz", ["#5a4a3a", "#3a2a1a", "#7a6a5a"]],
+        ["falke", "Wetterfront", "tarn", ["#3a4050", "#5a6070", "#2a3040", "#7a8090"]],
+      ],
+      [
+        ["adler", "Zebrastreifen", "zebra", ["#f4f4f4", "#111111"]],
+        ["hornisse", "Hochspannung", "waben", ["#1a1a1a", "#ffe14d", "#ffe14d"]],
+        ["bulle", "Gewitterfront", "verlauf", ["#2a3048", "#5a6aa0", "#ffe14d"]],
+        ["armbrust", "Sturmböe", "welle", ["#1a2040", "#9ad0ff", "#ffffff"]],
+      ],
+      [
+        ["falke", "Kugelblitz", "blitz", ["#0a0e24", "#9ad0ff", "#fff7a0"]],
+        ["wolf", "Donnergrollen", "blitz", ["#120a24", "#b14dff", "#ffffff"]],
+        ["keiler", "Tornado", "marmor", ["#2a3048", "#9ad0ff", "#ffffff"]],
+      ],
+      [
+        ["hornisse", "Superzelle", "blitz", ["#000000", "#ffe14d", "#ffffff"]],
+        ["baer", "Thors Hammer", "gravur", ["#2a3048", "#9ad0ff", "#ffffff"]],
+      ],
+    ],
+    gold: [
+      ["Donnerschlag", "blitz", ["#1a1040", "#d08aff", "#ffffff"]],
+      ["Gewitterzebra", "zebra", ["#ffe14d", "#111111"]],
+      ["Elmsfeuer", "blitz", ["#001a2a", "#39ffd0", "#e0ffff"]],
+    ],
+  },
+  pharao: {
+    tiers: [
+      [
+        ["falke", "Dünenwind", "welle", ["#e8c27a", "#c49a3a", "#fff0c0"]],
+        ["kobra", "Sandstein", "marmor", ["#d8b878", "#b89858", "#f0d8a0"]],
+        ["baer", "Karawane", "tarn", ["#c8a868", "#a88848", "#e8c888", "#8a6a3a"]],
+        ["dachs", "Papyrus", "holz", ["#d8c898", "#a89868", "#f0e0b0"]],
+        ["hornisse", "Oase", "aquarell", ["#e8d8a8", "#4a9a5a", "#4dabf7", "#c8a868"]],
+      ],
+      [
+        ["armbrust", "Skarabäus", "schuppen", ["#1d6b8a", "#0a2a4a", "#ffd36b"]],
+        ["adler", "Kobra-Krone", "schuppen", ["#ffd36b", "#a8740a", "#1d3b8a"]],
+        ["wolf", "Lapislazuli", "marmor", ["#1d3b8a", "#4a6ac0", "#ffd36b"]],
+        ["keiler", "Wüstenfuchs", "tiger", ["#e8a850", "#5a3a1a"]],
+      ],
+      [
+        ["kobra", "Grabkammer", "gravur", ["#2a1a00", "#c49a3a", "#ffe08a"]],
+        ["baer", "Sphinx", "kristall", ["#c49a3a", "#ffe08a", "#8a6a2a"]],
+        ["hornisse", "Mumienband", "zebra", ["#e8dcc0", "#8a7a5a"]],
+      ],
+      [
+        ["wolf", "Sonnengott", "gravur", ["#8a5a0a", "#ffd86b", "#4a2a00"]],
+        ["armbrust", "Horus", "federn", ["#1d3b8a", "#ffd36b", "#fff0c0"]],
+      ],
+    ],
+    gold: [
+      ["Pharaonengold", "gravur", ["#8a5a0a", "#ffd86b", "#4a2a00"]],
+      ["Lapis", "marmor", ["#0a1a5a", "#3a5ac0", "#ffd36b"]],
+      ["Sonnenscheibe", "verlauf", ["#ffe08a", "#ff8a00", "#8a2a00"]],
+    ],
+  },
 };
 
 const slug = (s: string) =>
@@ -302,18 +529,36 @@ for (const c of CASES) {
   }
 }
 
+/**
+ * ◆ Trumpf: drei Waffen, jede höchstens TRUMP_LIMIT-mal auf dem Server.
+ * Gehören zu keiner Kiste (`case` ist nur ein Platzhalter) – caseContents lässt sie weg.
+ */
+export const TRUMPS: Skin[] = [
+  { id: "trumpf.wolf.sonnenkoenig", model: "wolf", name: "Sonnenkönig", pattern: "gravur", colors: ["#8a5a0a", "#ffe08a", "#5a3400"], rarity: TRUMP_RARITY, case: "pharao" },
+  { id: "trumpf.katana.nordlicht", model: "katana", name: "Nordlicht", pattern: "aurora", colors: ["#030616", "#39ffb0", "#7a5cff", "#ff6ad5"], rarity: TRUMP_RARITY, case: "frost" },
+  { id: "trumpf.armbrust.phoenix", model: "armbrust", name: "Phönix", pattern: "federn", colors: ["#3a0500", "#ff5a1a", "#ffe066"], rarity: TRUMP_RARITY, case: "drache" },
+];
+/** Kurzbeschreibung je Trumpfwaffe (Anzeige) */
+export const TRUMP_STORY: Record<string, string> = {
+  "trumpf.wolf.sonnenkoenig": "Goldene Hand-Kanone mit Ranken-Gravur.",
+  "trumpf.katana.nordlicht": "Klinge aus Nachthimmel – Polarlicht auf dem Stahl.",
+  "trumpf.armbrust.phoenix": "Feuerfedern auf jeder Fläche.",
+};
+SKINS.push(...TRUMPS);
+export const isTrump = (skinId: string): boolean => skinId.startsWith("trumpf.");
+
 const skinMap = new Map(SKINS.map((s) => [s.id, s]));
 export const skinById = (id: string): Skin | undefined => skinMap.get(id);
 
 /** Inhalt einer Kiste nach Seltenheit (Index 0–4) */
 export function caseContents(id: CaseId): Skin[][] {
   const tiers: Skin[][] = [[], [], [], [], []];
-  for (const s of SKINS) if (s.case === id) tiers[s.rarity].push(s);
+  for (const s of SKINS) if (s.case === id && s.rarity < TRUMP_RARITY) tiers[s.rarity].push(s);
   return tiers;
 }
 
 export const fullName = (s: Skin): string =>
-  `${s.rarity === 4 ? "★ " : ""}${MODELS[s.model].name} | ${s.name}`;
+  `${s.rarity === 4 ? "★ " : s.rarity === TRUMP_RARITY ? "◆ " : ""}${MODELS[s.model].name} | ${s.name}`;
 
 // ------------------------------------------------------------------ Zustand (Abnutzung)
 
@@ -359,6 +604,8 @@ export interface Drop {
   case: CaseId;
   /** Serverzeit, zu der die Walze losläuft */
   at: number;
+  /** ◆ Trumpf: laufende Nummer 1 … TRUMP_LIMIT */
+  serial?: number;
 }
 
 /** Fester Pseudo-Zufall aus einem Text (FNV-1a) – z. B. Wertschwankung pro Skin */
@@ -372,6 +619,7 @@ export function hashString(s: string): number {
 }
 
 export function dropValue(skin: Skin, wear: number, shimmer: boolean): number {
+  if (skin.rarity === TRUMP_RARITY) return TRUMP_VALUE;
   const price = caseById(skin.case)?.price ?? 100;
   const spread = 0.7 + (hashString(skin.id) % 1000) / 1000 * 0.7; // 0,7 … 1,4
   const v = price * RARITIES[skin.rarity].factor * spread * conditionOf(wear).mult * (shimmer ? SHIMMER_MULT : 1);
@@ -414,6 +662,16 @@ export function rollOfRarity(caseId: CaseId, rarity: number, rnd: () => number, 
   return { id, skin: skin.id, wear, seed, shimmer, value: dropValue(skin, wear, shimmer), case: caseId, at };
 }
 
+/**
+ * ◆ Trumpf-Drop (nur Directory, nach Prüfung des Server-Limits): immer Fabrikneu + Schimmer.
+ * `caseId` = die geöffnete Kiste (für Walze/Anzeige).
+ */
+export function trumpDrop(skinId: string, serial: number, caseId: CaseId, rnd: () => number, id: number, at: number): Drop {
+  const wear = Math.round(rnd() * 0.069 * 1000) / 1000;
+  const seed = 1 + Math.floor(rnd() * 1000);
+  return { id, skin: skinId, wear, seed, shimmer: true, value: TRUMP_VALUE, case: caseId, at, serial };
+}
+
 /** Cent → „12,34“ */
 export function money(cents: number): string {
   const neg = cents < 0;
@@ -436,7 +694,8 @@ export function isSavedDrop(x: unknown): x is SavedDrop {
     !!skinById(d.skin) &&
     typeof d.wear === "number" &&
     typeof d.seed === "number" &&
-    typeof d.value === "number"
+    typeof d.value === "number" &&
+    (d.serial === undefined || (Number.isInteger(d.serial) && d.serial >= 1 && d.serial <= TRUMP_LIMIT))
   );
 }
 
@@ -446,5 +705,5 @@ export function savedValue(d: SavedDrop): number {
   return skin ? dropValue(skin, d.wear, d.shimmer) : 0;
 }
 
-/** Schnellverkauf-Erlös in Cent */
-export const sellValue = (d: SavedDrop): number => Math.max(1, Math.round(savedValue(d) * SELL_RATE));
+/** Schnellverkauf-Erlös in Cent (Trumpf: 0 – nicht verkaufbar) */
+export const sellValue = (d: SavedDrop): number => (isTrump(d.skin) ? 0 : Math.max(1, Math.round(savedValue(d) * SELL_RATE)));

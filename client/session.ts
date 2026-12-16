@@ -170,6 +170,10 @@ function handleHub(msg: HubMessage): void {
     if (location.pathname !== "/freunde") resetPopup(msg.from);
   } else if (msg.type === "resetWarning") {
     resetWarning();
+  } else if (msg.type === "trump") {
+    const text = `🎉 ${msg.from.displayName} hat eine Trumpfwaffe gezogen: ${msg.item} (Nr. ${msg.serial} von ${msg.limit})!`;
+    const wait = Math.min(15_000, Math.max(0, (Number(msg.showAt) || 0) - Date.now()));
+    setTimeout(() => toast(text, 6000), wait);
   } else if (msg.type === "groupDeleted") {
     toast(`${msg.by} hat die Gruppe „${msg.groupName}“ gelöscht`);
   } else if (msg.type === "joinAnswer") {

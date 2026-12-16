@@ -82,6 +82,7 @@ export function renderPrivacy(root: HTMLElement): () => void {
             "bis ein Freund bestätigt oder die Anfrage verfällt",
           "Spiel-Sammlungen, die du selbst erspielst (z. B. dein Inventar mit seltenen Drops in „Kistenrausch“)",
           "dein Münzstand in „Kistenrausch“ (heute ausgegebene Tagesmünzen und Münzen aus Verkäufen)",
+          "wenn du in „Kistenrausch“ eine ◆ Trumpfwaffe ziehst: welche Nummer an dein Konto ging und wann (deine Freunde bekommen dazu eine kurze Meldung)",
         ),
         p(
           "Ob du gerade online bist und welches Spiel du gerade spielst (ohne Raumcode), sehen nur deine Freunde und Mitglieder deiner Gruppen; deine Siege nur Mitglieder deiner Gruppen. Fragt jemand, ob er mitspielen darf, sieht der Host des Raums dessen Namen und Profilbild. ",

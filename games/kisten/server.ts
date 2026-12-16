@@ -2,7 +2,7 @@
  * „Kistenrausch“ – Kisten-Öffnen-Simulator (Server-Logik).
  *
  * Modi (Host wählt in Phase "prep"):
- *   taeglich – Tageskisten: jedes Konto hat 100 Münzen pro Tag. Geöffnet wird NICHT über den Raum,
+ *   taeglich – Tageskisten: jedes Konto hat 200 Münzen pro Tag. Geöffnet wird NICHT über den Raum,
  *              sondern über das Konto (Directory: POST /api/me/kisten/open) – dort liegt das Guthaben,
  *              dort landet jedes Item im Inventar (Schnellverkauf/Glücksrad ebenfalls übers Konto). Der Raum ist nur der gemeinsame Tisch
  *              (Live-Feed per Relay, reine Anzeige). Host beendet.
@@ -235,7 +235,7 @@ export default defineGame<State, Move, View>({
     rules: [
       "Kiste öffnen → die Walze dreht sich und bleibt auf deinem Drop stehen.",
       "Seltenheit: Standard, Selten, Episch, Legendär und ganz selten ★ Mythisch (Messer & Handschuhe).",
-      "Tageskisten: 100 🪙 pro Tag fürs Konto – alles kommt in dein 🎒 Inventar. Schnell verkaufen 💰 oder im 🎡 Glücksrad verwerten.",
+      "Tageskisten: 200 🪙 pro Tag fürs Konto – alles kommt in dein 🎒 Inventar. Schnell verkaufen 💰 oder im 🎡 Glücksrad verwerten.",
       "Duell: Runde für Runde öffnet jeder selbst dieselbe Kiste. Der höchste Gesamtwert gewinnt alle Waffen der Partie fürs Inventar.",
       "Frei: Spielgeld zum Ausprobieren – hier wird nichts gespeichert.",
     ],
@@ -404,7 +404,7 @@ export default defineGame<State, Move, View>({
     if (state.phase !== "done") return null;
     const mode = state.settings.mode;
     if (mode === "taeglich") {
-      return { winners: [], title: "Bis morgen! 👋", message: "Morgen gibt's wieder 100 🪙 für die Tageskisten." };
+      return { winners: [], title: "Bis morgen! 👋", message: "Morgen gibt's wieder 200 🪙 für die Tageskisten." };
     }
     const totals: Record<string, number> =
       mode === "duell"

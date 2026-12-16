@@ -22,7 +22,15 @@ import {
   rollOfRarity,
   sellValue,
   skinById,
+  TRUMPS,
+  TRUMP_LIMIT,
+  TRUMP_RARITY,
+  TRUMP_VALUE,
+  isSavedDrop,
+  isTrump,
+  trumpDrop,
 } from "../games/kisten/items";
+import { caseSvg, itemSvg } from "../games/kisten/client-art";
 import type { GameContext } from "../games/types";
 
 const tests: { name: string; fn: () => void }[] = [];
@@ -101,10 +109,45 @@ test("Katalog: jede Kiste hat alle fünf Seltenheiten, IDs eindeutig", () => {
   for (const c of CASES) {
     const t = caseContents(c.id);
     for (let r = 0; r < 5; r++) assert(t[r].length > 0, `${c.id} ohne Seltenheit ${r}`);
-    eq(t[4].length, 15, `${c.id} Mythisch-Pool`);
+    eq(t[4].length, 24, `${c.id} Mythisch-Pool`);
+    assert(!t.flat().some((x) => x.rarity === TRUMP_RARITY), `${c.id}: Trumpf gehört in keine Kiste`);
   }
   const sum = RARITIES.reduce((a, r) => a + r.chance, 0);
   assert(Math.abs(sum - 1) < 1e-9, `Chancen summieren zu ${sum}`);
+});
+
+test("Katalog 2.0: 11 Kisten, neue Modelle in Kisten, jedes Bild lässt sich zeichnen", () => {
+  eq(CASES.length, 11);
+  for (const m of ["wolf", "hornisse", "baer", "dachs", "armbrust", "katana", "kralle", "beil"]) {
+    assert(SKINS.some((s) => s.model === m && s.rarity < TRUMP_RARITY), `Modell ${m} kommt in keiner Kiste vor`);
+  }
+  for (const s of SKINS) {
+    const svg = itemSvg(s, { seed: 123, wear: 0.5, shimmer: true });
+    assert(svg.startsWith("<svg") && !svg.includes("undefined") && !svg.includes("NaN"), `Bild kaputt: ${s.id}`);
+  }
+  for (const c of CASES) {
+    const svg = caseSvg(c);
+    assert(!svg.includes("undefined") && !svg.includes("NaN"), `Kiste kaputt: ${c.id}`);
+  }
+});
+
+test("Trumpf: drei Waffen, fester Wert, unverkäuflich, Nummer geprüft", () => {
+  eq(TRUMPS.length, 3);
+  for (const t of TRUMPS) {
+    assert(isTrump(t.id) && skinById(t.id) === t && t.rarity === TRUMP_RARITY);
+    const d = trumpDrop(t.id, 2, "neon", seeded(5), 1, 0);
+    eq(d.value, TRUMP_VALUE);
+    assert(d.shimmer && d.wear < 0.07 && d.serial === 2 && d.case === "neon");
+    const { id: _id, ...saved } = d;
+    assert(isSavedDrop(saved));
+    eq(sellValue(saved), 0, "Trumpf nicht verkaufbar");
+    assert(!isSavedDrop({ ...saved, serial: TRUMP_LIMIT + 1 }), "Nummer über Limit");
+    assert(!isSavedDrop({ ...saved, serial: 1.5 }), "Nummer keine ganze Zahl");
+  }
+  // normale Kisten ziehen nie Trumpf
+  const rnd = seeded(9);
+  for (let i = 0; i < 20_000; i++) assert(!isTrump(rollDrop("pharao", rnd, i, 0).skin));
+  eq(RARITIES[TRUMP_RARITY].chance, 0);
 });
 
 test("Zustand: Grenzen", () => {
@@ -365,7 +408,7 @@ test("Frei und Tageskisten-Raum speichern nichts", () => {
 });
 
 test("Tageskisten: Tag und Mitternacht in deutscher Zeit", () => {
-  eq(DAILY_BUDGET, 10000);
+  eq(DAILY_BUDGET, 20000, "200 Münzen pro Tag");
   // 8.12.2026 23:30 MEZ = 22:30 UTC
   const t = Date.UTC(2026, 11, 8, 22, 30);
   eq(berlinDay(t), "2026-12-08");

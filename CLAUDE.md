@@ -267,7 +267,7 @@ games/
                         client-sound.ts = Rascheln/Stempel/Ticken/Buzzer (Web Audio, abschaltbar); Kachelbild: public/stadtland/thumb.svg
   kisten/               „Kistenrausch“ (Kisten-Öffnen-Simulator, 1–8): Phase "prep" (Host: Modus, Runden, Kiste,
                         Budget, Tempo) → einer von drei Modi → "done":
-                        "taeglich" = Tageskisten: 100 🪙 pro Konto und Tag (daily.ts, Tag = Mitternacht Berlin) + Sparkonto
+                        "taeglich" = Tageskisten: 200 🪙 pro Konto und Tag (daily.ts, Tag = Mitternacht Berlin) + Sparkonto
                         aus Schnellverkäufen (verfällt nicht; ausgegeben wird zuerst das Tagesbudget). Geöffnet wird NICHT im
                         Raum, sondern übers Konto: `GET /api/me/kisten`, `POST /api/me/kisten/open {case}` (Directory würfelt
                         mit crypto, JEDES Item → game_items, max. INVENTORY_MAX 500), `…/sell {ids}` (90 %, Wert immer neu aus
@@ -279,7 +279,14 @@ games/
                         → Inventar; über der Obergrenze wird automatisch verkauft); "frei" = Spielgeld, nichts gespeichert
                         Bühne (client.ts): feste Höhe, Ebenen Kiste/Walze/Gewinn werden nur überblendet (kein Springen);
                         client-inventory.ts = 🎒 Inventar (Auswahl, Verkaufen, Glücksrad), client-ui.ts = gemeinsame Bausteine
-                        items.ts = Katalog (5 Kisten, Skins, Seltenheiten, Zustand, Werte, rollDrop) – Server UND Client;
+                        items.ts = Katalog (11 Kisten, 19 Modelle, 26 Muster, Skins, Seltenheiten, Zustand, Werte, rollDrop) – Server UND Client;
+                        Skin-IDs (`<kiste>.<modell>.<name>`) liegen in Inventaren → nie umbenennen/löschen, nur ergänzen;
+                        ◆ Trumpf (Seltenheit 5, TRUMPS): 3 Waffen, je max. TRUMP_LIMIT (3) auf dem Server, Chance
+                        TRUMP_CHANCE (1 : 50.000) NUR bei Tageskisten (Directory würfelt, Tabelle `trump_items` = vergebene
+                        Nummern, Schema v10; frei wird eine Nummer nur durch Konto-Löschen); unverkäuflich, nicht ins
+                        Glücksrad, nicht wegwerfbar; Kontakte bekommen Hub-Ereignis `trump` (Toast nach der Walze);
+                        Duell/Frei ziehen nie Trumpf. Schema v10 hat außerdem einmalig 1.000 🪙 an Konto „jk420“ gebucht;
+                        ⏩ Überspringen = der große Knopf selbst (wird während der Walze zu „Überspringen“);
                         client-art.ts = Waffen-Silhouetten + prozedurale Muster als SVG (Blob-URLs, gecacht; Skin-Farben
                         sind Bildinhalt → feste Hex-Werte); client-reel.ts = Walze (rAF, Ease-out, Tick-Sound);
                         client-sound.ts = Klänge + Vibration; Inventar lesen = /api/me/items?game=kisten;

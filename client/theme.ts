@@ -8,14 +8,22 @@
  * - Bei jedem Wechsel feuert `window` das Ereignis "themechange" – Canvas-Spiele lesen
  *   dann ihre Farben neu (siehe games/krater/client.ts).
  *
- * ⚠ Die Auto-Regel steht zusätzlich als kleines Inline-Skript in public/index.html,
+ * - „Akku sparen“ (<html data-calm>, localStorage `jmp.calm`): Hintergrund-Animationen angehalten.
+ *   Umschalten durch langes Drücken auf den Tag/Nacht-Knopf (`calmOnLongPress`).
+ *
+ * ⚠ Die Auto-Regel (und data-calm) steht zusätzlich als kleines Inline-Skript in public/index.html,
  *   damit beim Laden nichts aufblitzt. Bei Änderungen beide Stellen anpassen.
  */
 
 export type ThemePref = "auto" | "day" | "night";
 export type Theme = "day" | "night";
 
+import { toast } from "./dom";
+
 const KEY = "jmp.theme";
+const CALM_KEY = "jmp.calm";
+/** So lange gedrückt halten, um „Akku sparen“ umzuschalten */
+const LONG_PRESS_MS = 550;
 /** Ab dieser Stunde dunkel (Jan … Dez) */
 const DARK_FROM = [17, 18, 19, 20, 21, 21, 21, 21, 20, 19, 17, 17];
 /** Bis zu dieser Stunde dunkel (Jan … Dez) */
@@ -77,6 +85,7 @@ export function applyTheme(): void {
 /** Einmal beim Start: anwenden und im Auto-Modus jede Minute prüfen. */
 export function initTheme(): void {
   applyTheme();
+  applyCalm();
   setInterval(applyTheme, 60_000);
   document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && applyTheme());
 }
@@ -84,4 +93,63 @@ export function initTheme(): void {
 /** Zwischen Tag und Nacht umschalten (fest), z. B. per Knopf. */
 export function toggleTheme(): void {
   setThemePref(currentTheme() === "night" ? "day" : "night");
+}
+
+// ------------------------------------------------------------ Akku sparen
+
+export function isCalm(): boolean {
+  try {
+    return localStorage.getItem(CALM_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function setCalm(on: boolean): void {
+  try {
+    if (on) localStorage.setItem(CALM_KEY, "1");
+    else localStorage.removeItem(CALM_KEY);
+  } catch {
+    /* privater Modus */
+  }
+  applyCalm();
+}
+
+function applyCalm(): void {
+  const root = document.documentElement;
+  if (isCalm()) root.dataset.calm = "1";
+  else delete root.dataset.calm;
+}
+
+/**
+ * Langes Drücken auf `el` schaltet „Akku sparen“ um (kurzes Tippen bleibt, was es war).
+ * Der Klick nach einem langen Druck wird verschluckt.
+ */
+export function calmOnLongPress(el: HTMLElement): void {
+  let timer = 0;
+  let fired = false;
+  const cancel = () => clearTimeout(timer);
+  el.addEventListener("pointerdown", () => {
+    fired = false;
+    cancel();
+    timer = window.setTimeout(() => {
+      fired = true;
+      const on = !isCalm();
+      setCalm(on);
+      navigator.vibrate?.(30);
+      toast(on ? "🔋 Akku sparen an – der Hintergrund steht still" : "✨ Akku sparen aus – alles bewegt sich wieder");
+    }, LONG_PRESS_MS);
+  });
+  for (const type of ["pointerup", "pointerleave", "pointercancel"]) el.addEventListener(type, cancel);
+  el.addEventListener("contextmenu", (e) => e.preventDefault()); // kein Menü beim langen Drücken
+  el.addEventListener(
+    "click",
+    (e) => {
+      if (!fired) return;
+      fired = false;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    },
+    true,
+  );
 }

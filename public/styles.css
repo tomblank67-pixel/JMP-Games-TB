@@ -1509,3 +1509,28 @@ html[data-theme="night"] .tile-meta {
 @media (prefers-reduced-motion: reduce) {
   .join-requests-card { animation: none; }
 }
+
+/* =====================================================================
+   AKKU SPAREN
+   Bewegte Deko zwingt das Handy, 60–120× pro Sekunde neu zu zeichnen (inkl. Milchglas-Unschärfe).
+   - Während einer Partie (body.in-game) steht der Hintergrund still.
+   - „Akku sparen“ (<html data-calm>, lange auf ☀️/🌙 drücken, client/theme.ts): überall still.
+   Angehalten statt entfernt → alles bleibt sichtbar, nur ohne Bewegung.
+   ===================================================================== */
+body.in-game .scene *,
+body.in-game .brand-mt > span,
+html[data-calm] .scene *,
+html[data-calm] .brand-mt > span,
+html[data-calm] .coming-soon-icon {
+  animation-play-state: paused !important;
+}
+.theme-btn {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.theme-btn-option {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}

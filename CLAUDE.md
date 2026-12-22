@@ -403,7 +403,11 @@ lädt die UI per `import(\`../games/${id}/client.ts\`)`. Ein `client.ts` darf au
   Blur + `--shadow`), damit Text immer lesbar bleibt. Text, der direkt auf dem Himmel
   steht, kurz halten.
 - Während einer laufenden Partie setzt der Rahmen `body.in-game` → die Szene wird
-  abgedimmt. Spiele müssen dafür nichts tun.
+  abgedimmt und ihre Animationen angehalten (Akku!). Spiele müssen dafür nichts tun.
+- **Akku sparen:** Bewegte Deko hinter Milchglas zwingt das Handy zum Dauer-Neuzeichnen (60–120×/s).
+  Langes Drücken auf ☀️/🌙 (Kopfzeile oder /konto, `calmOnLongPress` in client/theme.ts) schaltet
+  `<html data-calm>` (localStorage `jmp.calm`, auch im Inline-Skript in index.html) → Szene, Logo und
+  „Weitere Spiele folgen“ stehen still. Neue Dauer-Animationen in globalem CSS dort mit anhalten.
 - **Tag-/Nachtmodus** (`client/theme.ts`): `<html data-theme="day|night">`. Standard
   „Automatisch“ (abends dunkel, je nach Monat), umschaltbar per ☀️/🌙 auf der Startseite
   und unter /konto (`localStorage` `jmp.theme`). Nachts: Sterne, Mond, Glühwürmchen statt

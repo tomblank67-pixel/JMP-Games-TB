@@ -54,7 +54,7 @@ export function renderPrivacy(root: HTMLElement): () => void {
           "dein Spielername",
           "ein zufälliges, geheimes Spieler-Token – damit du nach einem Neuladen wieder auf deinem Platz sitzt",
           "eine zufällige Besucher-ID – damit die Online-Anzeige mehrere Tabs nur einmal zählt",
-          "Einstellungen wie Tag-/Nachtmodus, Sortierung und Spiel-Einstellungen (z. B. Fahrzeug und Ton in „Querbeet“)",
+          "Einstellungen wie Tag-/Nachtmodus, „Akku sparen“, Sortierung und Spiel-Einstellungen (z. B. Fahrzeug und Ton in „Querbeet“)",
           "während „Passwort vergessen“ läuft: Code und ein geheimer Schlüssel der Anfrage (danach gelöscht)",
           "eine kleine „Keine Verbindung“-Seite im Browser-Cache, damit ohne Internet keine leere Seite erscheint",
         ),

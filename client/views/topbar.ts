@@ -20,7 +20,7 @@ function logo(): SVGSVGElement {
   return tpl.content.firstElementChild as SVGSVGElement;
 }
 import { getOnlineCount, getSession, onOnlineCount, onSession, pendingCount } from "../session";
-import { currentTheme, toggleTheme } from "../theme";
+import { calmOnLongPress, currentTheme, toggleTheme } from "../theme";
 
 export interface Topbar {
   el: HTMLElement;
@@ -69,6 +69,7 @@ export function topbar(opts: { back?: string; title?: string; inGame?: boolean }
     themeBtn.textContent = night ? "☀️" : "🌙";
     themeBtn.setAttribute("aria-label", night ? "Tagmodus" : "Nachtmodus");
   };
+  if (themeBtn) calmOnLongPress(themeBtn); // lange drücken = Akku sparen an/aus
   renderTheme();
   window.addEventListener("themechange", renderTheme);
 

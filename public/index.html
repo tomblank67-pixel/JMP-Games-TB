@@ -28,6 +28,9 @@
           t = p === "night" || p === "day" ? p : h >= from || h < until ? "night" : "day";
         } catch (e) {}
         document.documentElement.dataset.theme = t;
+        try {
+          if (localStorage.getItem("jmp.calm") === "1") document.documentElement.dataset.calm = "1"; // Akku sparen
+        } catch (e) {}
       })();
     </script>
     <link rel="stylesheet" href="/styles.css" />

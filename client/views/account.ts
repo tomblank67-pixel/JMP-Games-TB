@@ -15,7 +15,7 @@ import { h, modal, replace, toast } from "../dom";
 import { navigate } from "../main";
 import { checkReset, deleteAccount, login, logout, onSession, register, sessionReady, type Session } from "../session";
 import { getName, getPendingReset, setPendingReset, type PendingReset } from "../storage";
-import { getThemePref, setThemePref, type ThemePref } from "../theme";
+import { calmOnLongPress, getThemePref, setThemePref, type ThemePref } from "../theme";
 import { avatarChoice, avatarImg } from "./avatar";
 import { siteFooter, topbar } from "./topbar";
 
@@ -290,11 +290,12 @@ export function renderAccount(root: HTMLElement): () => void {
     const draw = () =>
       replace(
         group,
-        options.map(([value, label]) =>
-          h(
+        options.map(([value, label]) => {
+          const btn = h(
             "button",
             {
               type: "button",
+              class: "theme-btn-option",
               "aria-pressed": String(getThemePref() === value),
               onclick: () => {
                 setThemePref(value);
@@ -302,8 +303,10 @@ export function renderAccount(root: HTMLElement): () => void {
               },
             },
             label,
-          ),
-        ),
+          );
+          calmOnLongPress(btn); // wie oben ☀️/🌙: lange drücken = Akku sparen
+          return btn;
+        }),
       );
     draw();
     return h(
@@ -312,6 +315,7 @@ export function renderAccount(root: HTMLElement): () => void {
       h("h2", { class: "h2" }, "Darstellung"),
       group,
       h("p", { class: "muted small" }, "Automatisch: abends wird es dunkel – im Winter früher, im Sommer später."),
+      h("p", { class: "muted small" }, "🔋 Akku sparen: lange auf ☀️/🌙 drücken – dann steht der Hintergrund still. Nochmal lange drücken schaltet es wieder aus."),
     );
   }
 

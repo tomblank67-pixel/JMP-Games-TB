@@ -347,6 +347,17 @@ games/
                         Glücks-Kisten (luckyAt, Inhalt aus hr() → für alle gleich; Effekte in car.fx, z. B. Schild = shieldHit());
                         client.ts = Seite (Modus/Runden, Garage, Rangliste) + bildschirmfüllendes Rennen (fixed Overlay);
                         Auswahl Fahrzeug/Lackierung/Ton in localStorage `jmp.querbeet`; Kachelbild: public/querbeet/thumb.svg
+  fuchs/                „Fuchs im Anflug“ (Reaktionsspiel, 1–4 + Bots, echtes 3D per WebGL2 ohne Bibliothek; eigene Figuren/Namen):
+                        Ein Fuchs kreist im Fass-Flieger um die Windmühle; Wippe (Bratpfanne) im richtigen Moment = weg mit ihm.
+                        Ablauf prep (Host-Einstellungen, „Bereit“) → fly → board → fly → … → done; kickMove = Bot übernimmt.
+                        logic.ts = Flugbahn als REINE Funktion der Serverzeit: Abschnitte (`Seg`) stehen beim Entstehen komplett fest
+                        (Ziel, Ankunft T, Bot-Druck), Zufall nur aus seed + Abschnittsnummer → Server und alle Browser rechnen
+                        mit `advance()` dasselbe voraus, übers Netz gehen nur Tastendrücke (Move press {at}). Der Server lässt `at`
+                        bis GRACE rückwirkend gelten (Latenz-Ausgleich); Treffer werden erst danach endgültig. Änderungen an logic.ts
+                        betreffen daher immer Server UND Anzeige. Eigener Druck wirkt sofort (Vorhersage in client.ts, `pending`).
+                        client-gl.ts = Mini-Renderer (Modell-Baukasten `Build`, Schattenkarte, Himmel, Partikel, Tag/Nacht),
+                        client-models.ts = alle Modelle aus Code (Farben = Bildinhalt), client-scene.ts = Kamera, Animation, Effekte,
+                        senkt bei langsamen Geräten die Auflösung; client-sound.ts = Klänge; Kachelbild: public/fuchs/thumb.webp (gerendert)
   alpin/                „Alpine Rush“ (3D-Skirennen mit Three.js, 1–8, alle gleichzeitig auf DERSELBEN Piste): Ablauf
                         prep (Pisten-Abstimmung `vote`, Host: 1/3/5/∞ Rennen) → race → board → … → done; Cup-Punkte nach Platz.
                         Muster wie Querbeet: jeder Browser fährt seine eigene Physik, Mitspieler per Relay (~8/s, ≤ 100 Byte,

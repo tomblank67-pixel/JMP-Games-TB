@@ -29,6 +29,7 @@ import stadtland from "./stadtland/server";
 import kisten from "./kisten/server";
 import sau from "./sau/server";
 import querbeet from "./querbeet/server";
+import alpin from "./alpin/server";
 
 export const GAMES: AnyGame[] = [
   vorlage,
@@ -51,6 +52,7 @@ export const GAMES: AnyGame[] = [
   kisten,
   sau,
   querbeet,
+  alpin,
   // weitere Spiele hier eintragen
 ];
 

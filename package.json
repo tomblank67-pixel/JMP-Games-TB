@@ -12,11 +12,12 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p client/tsconfig.json --noEmit",
     "check": "npm run typecheck && wrangler deploy --dry-run --outdir=.wrangler/dry-run",
     "smoke": "node scripts/smoke-test.mjs",
-    "test": "esbuild tests/*.test.ts --bundle --platform=node --format=esm --outdir=.test-build --log-level=warning && node .test-build/schiffe.test.js && node .test-build/tom.test.js && node .test-build/pong.test.js && node .test-build/quoridor.test.js && node .test-build/madn.test.js && node .test-build/stadtbaron.test.js && node .test-build/krater.test.js && node .test-build/wortspione.test.js && node .test-build/imposter.test.js && node .test-build/schach.test.js && node .test-build/letzte-karte.test.js && node .test-build/kuizzler.test.js && node .test-build/strich.test.js && node .test-build/tomtelefono.test.js && node .test-build/waswolf.test.js && node .test-build/stadtland.test.js && node .test-build/kisten.test.js && node .test-build/sau.test.js && node .test-build/querbeet.test.js",
+    "test": "esbuild tests/*.test.ts --bundle --platform=node --format=esm --outdir=.test-build --log-level=warning && node .test-build/schiffe.test.js && node .test-build/tom.test.js && node .test-build/pong.test.js && node .test-build/quoridor.test.js && node .test-build/madn.test.js && node .test-build/stadtbaron.test.js && node .test-build/krater.test.js && node .test-build/wortspione.test.js && node .test-build/imposter.test.js && node .test-build/schach.test.js && node .test-build/letzte-karte.test.js && node .test-build/kuizzler.test.js && node .test-build/strich.test.js && node .test-build/tomtelefono.test.js && node .test-build/waswolf.test.js && node .test-build/stadtland.test.js && node .test-build/kisten.test.js && node .test-build/sau.test.js && node .test-build/querbeet.test.js && node .test-build/alpin.test.js",
     "smoke:schiffe": "node scripts/smoke-schiffe.mjs"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261203.1",
+    "@types/three": "^0.188.0",
     "esbuild": "^0.28.2",
     "typescript": "^7.0.2",
     "wrangler": "^4.171.0"
@@ -25,6 +26,7 @@
     "node": ">=20"
   },
   "dependencies": {
+    "three": "^0.188.0",
     "uqr": "^0.1.3"
   }
 }

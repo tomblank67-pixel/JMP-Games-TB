@@ -130,9 +130,10 @@ Browser (Vanilla TS)                  Cloudflare Worker (src/index.ts)
   `StoredPlayer.userId` wie bei den Siegen und ruft `Directory.saveGameItems` (im Hintergrund). Lesen/Löschen: `GET /api/me/items?game=<id>`,
   `POST /api/me/items/delete {id}`. Gäste: Einträge werden verworfen. Beispiel: Inventar in `games/kisten`.
   Kistenrausch-Münzen: Tabelle `daily_wallets` (Schema v7: Tageszähler pro Konto + Spiel; v8: Spalte `bank`).
+  Alpine Rush: Tabelle `best_times` (Bestzeit pro Konto und Piste, Schema v15).
   Querbeet: Tabelle `daily_scores` (Tagesbestwerte, Schema v11); `garages` (v11, früher Münzen) ist seit v12 leer und ungenutzt.
 - **Konto löschen:** `POST /api/me/delete {confirm:"SCHADE"}` (Wort statt Passwort, `DELETE_CONFIRM_WORD`) → löscht Nutzer, Sessions, Freunde,
-  Anfragen, Siege, Passwort-Anfragen, Spiel-Sammlungen, Tageskisten-Zähler, Querbeet-Tagesbestwerte, Mitgliedschaften (leere Gruppen weg, sonst übernimmt das älteste Mitglied),
+  Anfragen, Siege, Passwort-Anfragen, Spiel-Sammlungen, Tageskisten-Zähler, Querbeet-Tagesbestwerte, Alpine-Rush-Bestzeiten, Mitgliedschaften (leere Gruppen weg, sonst übernimmt das älteste Mitglied),
   schließt die Hubs des Kontos und benachrichtigt die Kontakte.
 - **Meme-Kiste:** EINE gemeinsame Sammlung (Tabellen `kiste_memes`, `kiste_cards`, Schema v10) für
   „Unter aller Sau“ – geöffnet wird sie NUR im Spiel (Knopf 📦, `games/sau/client-kiste.ts`; keine eigene Seite, kein
@@ -346,6 +347,25 @@ games/
                         Glücks-Kisten (luckyAt, Inhalt aus hr() → für alle gleich; Effekte in car.fx, z. B. Schild = shieldHit());
                         client.ts = Seite (Modus/Runden, Garage, Rangliste) + bildschirmfüllendes Rennen (fixed Overlay);
                         Auswahl Fahrzeug/Lackierung/Ton in localStorage `jmp.querbeet`; Kachelbild: public/querbeet/thumb.svg
+  alpin/                „Alpine Rush“ (3D-Skirennen mit Three.js, 1–8, alle gleichzeitig auf DERSELBEN Piste): Ablauf
+                        prep (Pisten-Abstimmung `vote`, Host: 1/3/5/∞ Rennen) → race → board → … → done; Cup-Punkte nach Platz.
+                        Muster wie Querbeet: jeder Browser fährt seine eigene Physik, Mitspieler per Relay (~8/s, ≤ 100 Byte,
+                        ungeprüft, allein wird NICHTS gesendet) halbtransparent und vorausberechnet; Züge progress (alle 5 s,
+                        Lebenszeichen), finish (Zeit/Tore/Stil, clampFinish: Serveruhr läuft mit), quit (= kickMove).
+                        Nach dem ersten Zieleinlauf haben die anderen CLOSE_MS. Verpasstes Tor = +1 s.
+                        rules.ts = Pisten-Infos, Limits (NUR das importiert der Worker); track.ts = Piste aus festem seed: Mittellinie
+                        ist eine Funktion cx(d), Höhe überall per Formel height(x,d) → Physik, Landschaft und Mitspieler nutzen
+                        dieselbe; Änderungen an track.ts/physics.ts ändern Bestzeiten + Geister → Länge/Tore in rules.ts nachziehen (Test
+                        prüft das); physics.ts = feste 60er-Schritte. Three.js steckt nur in client-race.ts & Co. und wird per
+                        import() nachgeladen (client.ts importiert daraus nur Typen!); client-scene.ts = Welt (Abschnitte à 100 m,
+                        Instancing, Schnee-/Himmel-Shader per onBeforeCompile, gemalte Schatten in der Ferne), client-geo.ts = Formen,
+                        client-skier.ts = Figur (1 Mesh, 15 Knochen, Posen), client-fx.ts = Schneestaub/Spuren/Flocken/Windlinien,
+                        client-theme.ts = Lichtstimmungen (Bildinhalt → feste Hex-Werte), client-sound.ts = Web Audio.
+                        Grafikstufe (−1…2) passt sich der Bildrate an (`jmp.alpin`); Bildschleife läuft nur während der Fahrt;
+                        destroy() gibt Szene + WebGL-Kontext frei. Neue Geometrien/Materialien in client-scene.ts immer durch keep().
+                        Bestzeit + Aufzeichnung (Geist im Alleinspiel) im Browser `jmp.alpin.best.<piste>`; Konto: takeSaves {piste, ms}
+                        → Tabelle `best_times` (Schema v15), `GET /api/me/alpin` = Bestzeiten (ich, Freunde, Gruppen).
+                        Bilder: public/alpin/<piste>.webp (Vorschau) + thumb.webp; tests/alpin-pilot.ts = Autopilot nur für Tests
 client/                 Frontend (Vanilla TypeScript, wird mit esbuild gebündelt)
   main.ts               Router: /, /spiel/<id>/<CODE>, /gruppe/<id>, /freunde, /konto
   session.ts            Login-Zustand, Hub-WebSocket, Einladungs-Popups (onSession abonnieren)
@@ -445,7 +465,8 @@ lädt die UI per `import(\`../games/${id}/client.ts\`)`. Ein `client.ts` darf au
 - Rückmeldungen per `api.toast()`; Fehler vom Server erscheinen automatisch als Toast.
 - UI-Texte auf Deutsch, kurz, du-Form.
 - Kein Framework, keine schweren Libraries. Neue npm-Abhängigkeiten nur nach Rückfrage.
-  (Aktuell im Frontend: nur `uqr` für QR-Codes, lazy geladen.)
+  (Aktuell im Frontend: `uqr` für QR-Codes und `three` für 3D-Spiele, beide lazy geladen –
+  `three` nie in Dateien importieren, die beim Seitenstart oder in anderen Spielen geladen werden.)
 - Seiten, die Login-Daten anzeigen, abonnieren `onSession()` und geben die Abmelde-Funktion
   in ihrem Cleanup zurück; den aktuellen Stand immer über `getSession()`/`sessionReady()` holen.
 - Was die Spiel-UI NICHT machen muss: Login, Freunde, Einladen, Gruppe – das macht der Rahmen.

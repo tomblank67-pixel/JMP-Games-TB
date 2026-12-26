@@ -70,6 +70,7 @@ import { albumBonus, canClaim, summarize } from "../games/kisten/album";
 import { DAILY_BUDGET, DAILY_MIN_GAP_MS, berlinDay, nextReset, spend, type DailyInfo } from "../games/kisten/daily";
 import { WHEEL_CONSOLATION_CASE, WHEEL_MAX_ITEMS, WHEEL_MIN_ITEMS, WHEEL_MIN_STAKE, WHEEL_PRIZE_CASE, wheelOutcome } from "../games/kisten/wheel";
 import { isDay } from "../games/querbeet/rules";
+import { isPisteId, PISTEN } from "../games/alpin/rules";
 
 /** Name der einzigen Directory-Instanz */
 export const DIRECTORY_NAME = "global";
@@ -402,7 +403,20 @@ export class Directory extends DurableObject<Env> {
         this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema', '14')");
       });
     }
-    // Spätere Änderungen: `if (version < 15) { … ; schema = 15 }` – nie alte Blöcke ändern.
+    if (version < 15) {
+      // Alpine Rush: Bestzeit pro Konto und Piste
+      this.ctx.storage.transactionSync(() => {
+        this.sql.exec(`CREATE TABLE IF NOT EXISTS best_times (
+          game_id TEXT NOT NULL,
+          track TEXT NOT NULL,
+          user_id TEXT NOT NULL,
+          ms INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL,
+          PRIMARY KEY (game_id, track, user_id))`);
+        this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema', '15')");
+      });
+    }
+    // Spätere Änderungen: `if (version < 16) { … ; schema = 16 }` – nie alte Blöcke ändern.
   }
 
   // ================================================================ Spielstatistik (RPC)
@@ -435,6 +449,7 @@ export class Directory extends DurableObject<Env> {
     this.ctx.storage.transactionSync(() => {
       if (gameId === "kisten") return this.saveKistenPrizes(items);
       if (gameId === "querbeet") return this.saveQuerbeet(items);
+      if (gameId === "alpin") return this.saveAlpin(items);
       this.insertGameItems(gameId, items);
     });
   }
@@ -523,7 +538,44 @@ export class Directory extends DurableObject<Env> {
     return json({ day, daily });
   }
 
+  // ================================================================ Alpine Rush: Bestzeiten
 
+  /** Ergebnisse aus dem Raum (takeSaves → {piste, ms}): nur die schnellste Zeit pro Piste bleibt */
+  private saveAlpin(items: { userId: string; data: string }[]): void {
+    for (const it of items.slice(0, 200)) {
+      if (typeof it?.userId !== "string" || typeof it.data !== "string" || it.data.length > 2048) continue;
+      let d: { piste?: unknown; ms?: unknown } = {};
+      try {
+        d = JSON.parse(it.data) as typeof d;
+      } catch {
+        continue;
+      }
+      if (!isPisteId(d.piste) || typeof d.ms !== "number" || !(d.ms >= PISTEN[d.piste].minMs) || d.ms > 3_600_000) continue;
+      if (!this.sql.exec("SELECT 1 FROM users WHERE id = ?", it.userId).toArray().length) continue;
+      this.sql.exec(
+        `INSERT INTO best_times (game_id, track, user_id, ms, updated_at) VALUES ('alpin', ?, ?, ?, ?)
+         ON CONFLICT(game_id, track, user_id) DO UPDATE SET ms = excluded.ms, updated_at = excluded.updated_at WHERE excluded.ms < best_times.ms`,
+        d.piste,
+        it.userId,
+        Math.round(d.ms),
+        Date.now(),
+      );
+    }
+  }
+
+  /** Bestzeiten pro Piste (ich, Freunde, Mitglieder meiner Gruppen) */
+  private alpinInfo(userId: string): Response {
+    const circle = [userId, ...this.contactsOf(userId)];
+    const rows = this.sql
+      .exec(
+        `SELECT u.*, b.track, b.ms FROM best_times b JOIN users u ON u.id = b.user_id
+          WHERE b.game_id = 'alpin' AND b.user_id IN (${circle.map(() => "?").join(",")})
+          ORDER BY b.ms LIMIT 400`,
+        ...circle,
+      )
+      .toArray();
+    return json({ times: rows.map((r) => ({ ...toUser(r as UserRow), piste: String(r.track), ms: Number(r.ms), me: r.id === userId })) });
+  }
 
   // ================================================================ Kistenrausch: Münzen + Inventar
   // Münzen gehören zum Konto, nicht zum Raum → Öffnen, Schnellverkauf und Glücksrad laufen hier
@@ -929,6 +981,7 @@ export class Directory extends DurableObject<Env> {
       if (method === "GET" && path === "/api/me/kisten/album") return json({ skins: this.albumSkins(me.id), ...this.kistenInfo(me.id) });
       if (method === "POST" && path === "/api/me/kisten/album/claim") return this.albumClaim(me, body);
       if (method === "GET" && path === "/api/me/querbeet") return this.querbeetInfo(me.id);
+      if (method === "GET" && path === "/api/me/alpin") return this.alpinInfo(me.id);
       if (method === "GET" && path === "/api/me/items") return this.gameItems(me, url.searchParams.get("game"));
       if (method === "POST" && path === "/api/me/items/delete") return this.gameItemDelete(me, body);
       if (method === "POST" && path === "/api/me/delete") return await this.deleteAccount(me, body);
@@ -1061,6 +1114,7 @@ export class Directory extends DurableObject<Env> {
       this.sql.exec("DELETE FROM daily_wallets WHERE user_id = ?", me.id);
       this.sql.exec("DELETE FROM garages WHERE user_id = ?", me.id);
       this.sql.exec("DELETE FROM daily_scores WHERE user_id = ?", me.id);
+      this.sql.exec("DELETE FROM best_times WHERE user_id = ?", me.id);
       this.sql.exec("DELETE FROM kisten_album WHERE user_id = ?", me.id);
       this.sql.exec("DELETE FROM kisten_album_rewards WHERE user_id = ?", me.id);
       // Trumpf-Nummern des Kontos werden wieder frei (das Item ist ja mit weg)

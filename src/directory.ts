@@ -416,7 +416,25 @@ export class Directory extends DurableObject<Env> {
         this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema', '15')");
       });
     }
-    // Spätere Änderungen: `if (version < 16) { … ; schema = 16 }` – nie alte Blöcke ändern.
+    if (version < 16) {
+      // Einmalig: Konto „Raucher37115“ bekommt 1.000 Münzen (100.000 Cent) aufs Kistenrausch-Sparkonto (falls es existiert).
+      this.ctx.storage.transactionSync(() => {
+        const user = this.sql
+          .exec(
+            "SELECT id FROM users WHERE username = 'raucher37115' OR lower(display_name) = 'raucher37115' ORDER BY username = 'raucher37115' DESC LIMIT 1",
+          )
+          .toArray()[0];
+        if (user) {
+          this.sql.exec(
+            `INSERT INTO daily_wallets (user_id, game_id, day, spent, bank) VALUES (?, 'kisten', '', 0, 100000)
+             ON CONFLICT(user_id, game_id) DO UPDATE SET bank = bank + 100000`,
+            String(user.id),
+          );
+        }
+        this.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema', '16')");
+      });
+    }
+    // Spätere Änderungen: `if (version < 17) { … ; schema = 17 }` – nie alte Blöcke ändern.
   }
 
   // ================================================================ Spielstatistik (RPC)

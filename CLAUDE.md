@@ -302,7 +302,7 @@ games/
                         (`POST /api/me/kisten/album/claim {reward}`, Tabelle `kisten_album_rewards`); ★ Mythisch/◆ Trumpf =
                         Bonus-Seiten ohne Pflicht. `DailyInfo.album` = Kurzfassung, `GET /api/me/kisten/album` = alle Skin-IDs,
                         Öffnen/Glücksrad liefern `fresh` → „📖 NEU im Album“ unterm Gewinn;
-                        Duell/Frei ziehen nie Trumpf. Schema v13 hat außerdem einmalig 1.000 🪙 an Konto „jk420“ gebucht;
+                        Duell/Frei ziehen nie Trumpf. Schema v13 hat außerdem einmalig 1.000 🪙 an Konto „jk420“ gebucht, v16 ebenso an „Raucher37115“;
                         ⏩ Überspringen = der große Knopf selbst (wird während der Walze zu „Überspringen“);
                         client-art.ts = Waffen-Silhouetten + prozedurale Muster als SVG (Blob-URLs, gecacht; Skin-Farben
                         sind Bildinhalt → feste Hex-Werte); client-trump-art.ts = lebende SMIL-Effekte der 3 Trumpfwaffen (aus bei

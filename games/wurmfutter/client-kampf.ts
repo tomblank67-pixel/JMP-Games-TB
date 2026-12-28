@@ -116,7 +116,7 @@ export function starteKampf(root, netz, o) {
   function effekt(e) {
       if (e.k === "kill") {
         gezeigt[e.v] = w.f[e.v].st === "dead" ? w.f[e.v].life : w.f[e.v].life - 1; const col = figs[e.v].c0, m = figs[e.v], win = e.by >= 0 ? figs[e.by] : null, wet = e.how === "water";
-        rags.push(FIGUR.ragdoll(m, { face: m.face < 0 ? -1 : 1, vx: e.vx || 0 }, e.how === "luster" ? "slam" : e.how, e.dir)); rags[rags.length - 1].wait = w.f.length > 2 && !wet ? w.stop : 0;
+        rags.push(FIGUR.ragdoll(m, { face: m.face < 0 ? -1 : 1, vx: e.vx || 0 }, e.how === "luster" ? "slam" : e.how === "feuer" ? "kick" : e.how, e.dir)); rags[rags.length - 1].wait = w.f.length > 2 && !wet ? w.stop : 0;
         score(e.by); strecke();
         if (wet) { buzz(30); if (MAP.id === "sch") { BUEHNE.burst(e.x, 40, 1, col, 26, 0.7); BUEHNE.burst(e.x, 40, -1, col, 26, 0.7); } return; }
         const lampe = e.how === "luster", slam = e.how === "slam" || lampe, crash = e.how === "crash", big = e.how === "kick" ? 0.8 : slam ? 1.2 : 1;
@@ -125,6 +125,7 @@ export function starteKampf(root, netz, o) {
         const wx = clamp(e.x + e.dir * 46, 20, MAP.w - 20); BUEHNE.wallSplat(wx, e.y - 8, 31 + Math.random() * 13, col, e.dir);
         BUEHNE.eyes(e.x, w.f[e.v].y - 78, crash ? -e.dir : e.dir);
         if (crash) { BUEHNE.impact(e.x + e.dir * 16, w.f[e.v].y - 34, e.dir, col); BUEHNE.burst(e.x, e.y, -e.dir, col, 50, 1.1); say(e.x - e.dir * 20, w.f[e.v].y - 112, "KLATSCH!", 1.4); }
+        if (e.how === "feuer") { BUEHNE.lava(e.x); say(e.x, w.f[e.v].y - 116, "GEGRILLT!", 1.3); }
         if (e.how === "bohr") say(e.x, w.f[e.v].y - 116, "DURCHBOHRT!", 1.3);
         const rag = rags[rags.length - 1].m; if (rag.hair === "cap") { rag.hair = "glatze"; BUEHNE.capFly(e.x, w.f[e.v].y - 84, crash ? -e.dir : e.dir); }
         if (win) for (let i = 0; i < 6; i++) win.stains.push({ x: -8 + Math.random() * 18, y: 0.05 + Math.random(), r: 1.6 + Math.random() * 3.6, a: Math.random() * 3, c: col.splat });
@@ -137,11 +138,14 @@ export function starteKampf(root, netz, o) {
       else if (e.k === "break") { BUEHNE.sparks(e.x, e.y, 34); BUEHNE.star(e.x, e.y, 54, 8); cam.shake = Math.max(cam.shake, 9); sound("break", e.x); buzz([20, 20, 30]); say(e.x, e.y - 58, "Schild kaputt!"); }
       else if (e.k === "land") { const f = figs[e.v], p = clamp(e.p / 12, 0.2, 1); f.sq.vy -= 9 * p; f.sq.vx += 8 * p; BUEHNE.dust(e.x, e.y, 3 + p * 6, e.y === 0 && SIM.isWet(e.x, w.map)); BUEHNE.boing(3 + 4 * p, e.x, e.y); sound("land", e.x); }
       else if (e.k === "jump" || e.k === "spring") { figs[e.v].sq.vy += 5; figs[e.v].sq.vx -= 4; BUEHNE.dust(e.x, e.y, 4, e.y === 0 && SIM.isWet(e.x, w.map)); if (e.k === "spring") BUEHNE.boing(9, e.x, e.y); sound(e.k, e.x); }
-      else if (e.k === "splash") { if (MAP.id === "all") BUEHNE.drift(e.x); else if (MAP.id !== "sch") BUEHNE.water(e.x); say(e.x, -40, { bad: "Platsch!", all: "Und tschüss!", sch: "Aufgespießt!" }[MAP.id] || "Blubb!"); cam.shake = Math.max(cam.shake, 5); sound({ all: "drift", sch: "stachel" }[MAP.id] || "splash", e.x); }
+      else if (e.k === "splash") { if (MAP.id === "all") BUEHNE.drift(e.x); else if (MAP.id === "drache") BUEHNE.lava(e.x); else if (MAP.id !== "sch") BUEHNE.water(e.x); say(e.x, -40, { bad: "Platsch!", all: "Und tschüss!", sch: "Aufgespießt!", drache: "Zisch!" }[MAP.id] || "Blubb!"); cam.shake = Math.max(cam.shake, 5); sound({ all: "drift", sch: "stachel", drache: "glut" }[MAP.id] || "splash", e.x); }
       else if (e.k === "spawn") { BUEHNE.dry(e.v, w.f.length > 2); sound("spawn", ort(e)); }
       else if (e.k === "catch") { BUEHNE.star(e.x, e.y, 46, 7); say(e.x, e.y - 70, "Geschnappt!"); cam.punch = Math.max(cam.punch, 0.5); sound("catch", e.x); buzz([20, 20, 60]); ghost = []; }
       else if (e.k === "kette") { BUEHNE.sparks(e.x, e.y, 16); BUEHNE.star(e.x, e.y, 24, 4); sound("kette", e.x); say(e.x, e.y - 40, "Achtung!"); buzz(18); }
       else if (e.k === "luster") { BUEHNE.star(e.x, -14, 60, 5); BUEHNE.sparks(e.x, -14, 26); BUEHNE.crater(e.x, 0); for (const d of [-52, -20, 20, 52]) BUEHNE.dust(e.x + d, -4, 5); cam.shake = Math.max(cam.shake, 16); sound("luster", e.x); buzz([50, 20, 40]); }
+      else if (e.k === "wach") { sound("grollen"); cam.shake = Math.max(cam.shake, 5); say(w.f[ME].x, w.f[ME].y - 128, "Er wacht auf!", 1.15); buzz([20, 30, 20]); }
+      else if (e.k === "glut") { sound("glut"); say(w.f[ME].x, w.f[ME].y - 128, ["Feuer unten!", "Feuer Mitte!", "Feuer oben!"][e.z], 1.4); buzz([40, 40, 40]); }
+      else if (e.k === "feuer") { sound("bruell"); sound("feuer"); cam.shake = Math.max(cam.shake, 15); if (!calm) flash = Math.max(flash, 0.25); buzz([80, 30, 60]); }
       else if (e.k === "glocke") { sound("glocke"); say(w.f[ME].x, w.f[ME].y - 128, "Welle! Hoch!", 1.25); buzz([30, 60, 30]); }
       else if (e.k === "woge") sound("woge");
       else if (e.k === "winde") sound("winde", e.x);
@@ -197,6 +201,8 @@ export function starteKampf(root, netz, o) {
     }
     if (MAP.id === "sch") { const t = w.tick % 1500; if (t === 420) { if (!calm) BUEHNE.blitz(); } else if (t === 480) sound("donner"); else if (t === 1150) sound("wolf"); }      // Gewitter in der Ferne, Wölfe
     if (MAP.id === "geist") { const t = w.tick % 1380; if (t === 700) { if (!calm) BUEHNE.blitz(); } else if (t === 775) sound("donner", undefined, 0.8); if (w.tick % 640 === 90) sound("knarz"); const q = extraWelle(); if (q && !calm) cam.shake = Math.max(cam.shake, 2.4); }
+    if (w.dr && w.dr.t > SIM.DRACHE.wach + SIM.DRACHE.glut && !calm) cam.shake = Math.max(cam.shake, 4);
+    if (MAP.id === "drache" && !(w.dr && w.dr.t) && w.tick % 1100 === 500) sound("grollen", undefined, 0.35);
     if (MAP.id === "wald" && w.tick % 2700 === 1500) sound("wolf", undefined, 0.7);
     for (const p of pops) p.t++; pops = pops.filter((p) => p.t < 48);
   }
@@ -374,8 +380,8 @@ export function starteKampf(root, netz, o) {
     if (!paused) w.f.forEach((f, i) => { if (f.st !== "dead") FIGUR.animate(figs[i], f, w.f[f.tg], H, dt, pos[i].x, pos[i].y, clock, w.freeze > 0 || f.fz > 0); });
     const extraAn = w.extra !== false, v = view(paused ? 0 : dt, pos), s = canvas.width / v.w;
     g.setTransform(s, 0, 0, s, -(v.x - v.w / 2) * s, -v.y * s);
-    BUEHNE.back(g, v, clock, w.tick, w.pilz); BUEHNE.deck(g, v, clock, extraAn ? w.tick : 0); BUEHNE.sides(g, v);
-    const tk = w.tick + (w.freeze ? 0 : q); if (MAP.woge && extraAn) BUEHNE.woge(g, v, clock, tk);
+    BUEHNE.back(g, v, clock, w.tick, w.pilz, w); BUEHNE.deck(g, v, clock, extraAn ? w.tick : 0); BUEHNE.sides(g, v);
+    const tk = w.tick + (w.freeze ? 0 : q); if (MAP.woge && extraAn) BUEHNE.woge(g, v, clock, tk); if (w.dr) BUEHNE.feuer(g, v, clock, w.dr);
     // Lasso-Wurf: Umgebung wird dunkel, Wurfbahn leuchtet
     const sw = wirft(), ernst = sw >= 0 && (w.f.length === 2 || sw === ME || w.f[sw].sl.v === ME); dim += ((ernst ? 1 : 0) - dim) * Math.min(1, dt * (sw >= 0 ? 9 : 7));
     if (dim > 0.02) { g.fillStyle = `rgba(12,8,46,${0.62 * dim})`; g.fillRect(v.x - v.w / 2 - 20, v.y - 20, v.w + 40, v.h + 40); }
@@ -404,7 +410,7 @@ export function starteKampf(root, netz, o) {
     }
     for (const r of rags) FIGUR.ragDraw(g, r);
     [...w.f.keys()].filter((i) => i !== ME).reverse().concat(ME).forEach((i) => { if ((w.f[i].st !== "dead" || gezeigt[i] < w.f[i].life) && !(w.f[i].st === "win" && w.mode === "rennen" && w.over.t > 40)) { if (w.f[i].safe && (clock * 16 | 0) % 2) g.globalAlpha = 0.55; FIGUR.drawLive(g, figs[i]); g.globalAlpha = 1; } });
-    if (MAP.woge && extraAn) BUEHNE.woge(g, v, clock, tk, true);
+    if (MAP.woge && extraAn) BUEHNE.woge(g, v, clock, tk, true); if (w.dr) BUEHNE.feuer(g, v, clock, w.dr, true);
     seil(pos, clock); welle(pos);
     w.f.forEach((f, i) => { shield(i, pos[i], clock); wirkung(i, pos[i], clock); });
     mark(ME, clock); if (w.f.length > 2 || vorlauf > 0) ich(pos[ME], clock); w.f.forEach((_, i) => namensschild(i, pos[i]));

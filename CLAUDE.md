@@ -393,10 +393,11 @@ games/
                         `SIM.top`), Absturz nur ganz außen (`offen`). Hexenwald: Zauberpilz (PILZ: alle 15 s bereit, 8 s Wirkung: langsam / müder Arm / Dauer-Schild /
                         Gnom); Gnom (BOHR) = ohne Waffe und Schild, beim Bohren unverwundbar, nur ein Block stoppt ihn.
                         Geisterschiff (`geist`): Riesenwelle alle 30 s (WOGE; `woge(tick)` hängt nur an der Zeit, Glocke 3 s vorher), wirft alle unten um.
-                        Tod durch die Karte selbst: `f.nat` setzen → Punkt nur für den, der das Opfer kurz vorher getroffen hat (`byT`), kein Minuspunkt.
+                        Drachenhöhle (`drache`): Zustand `dr` {n Kills, t Uhr, z Etage}; nach DRACHE.duell/viele Kills glüht eine der drei Etagen (`etage(y)`), dann brennt sie.
+                        Kulissen, die den Spielzustand brauchen, lesen `K.welt`. Tod durch die Karte selbst: `f.nat` setzen → Punkt nur für den, der das Opfer kurz vorher getroffen hat (`byT`), kein Minuspunkt.
                         rules.ts = Einstellungen/Aufstellung (NUR das importiert der Worker); client-kampf.ts = Eingabe, Kamera, Effekte, Bild;
                         client-figur.ts = Knetfiguren, client-buehne.ts = Orte + Farbspritzer,
-                        client-orte.ts = Weltraum + Hexenwald, client-geist.ts = Geisterschiff (eigene Dateien, weil groß), client-feld.ts = Steuerfeld im Hochformat (pro Karte ein ruhendes Bild,
+                        client-orte.ts = Weltraum + Hexenwald, client-geist.ts = Geisterschiff, client-drache.ts = Drachenhöhle (eigene Dateien, weil groß), client-feld.ts = Steuerfeld im Hochformat (pro Karte ein ruhendes Bild,
                         neue Karte → dort in MALEN ergänzen), client-sound.ts = Klänge (eine Datei klang.mp3 mit
                         Ausschnitten, freie CC0-Aufnahmen); Schrift „Lilita One“ (OFL) liegt lokal; Ton-Schalter in `jmp.wurmfutter`;
                         Bilder: public/wurmfutter/<karte>.webp + thumb.webp; tests/wurmfutter.test.ts prüft Balance NICHT, aber Netz mit Verzögerung/Ausfall

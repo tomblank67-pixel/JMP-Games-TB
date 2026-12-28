@@ -83,6 +83,14 @@ const MALEN = {
     for (let i = 0; i < 16; i++) { g.strokeStyle = "rgba(170,245,215,.26)"; g.lineWidth = 1.6; g.beginPath(); g.arc(w * (i % 2 ? 0.93 : 0.1) + (z(i * 3) - 0.5) * 46, h * (0.3 + i * 0.034), 2 + z(i) * 4, 0, 7); g.stroke(); }
     g.strokeStyle = "#1a5a52"; g.lineWidth = 6; g.lineCap = "round"; for (const [x, l] of [[0.955, 0.26], [0.925, 0.18], [0.985, 0.2], [0.2, 0.12]]) { g.beginPath(); g.moveTo(w * x, h); g.bezierCurveTo(w * x - 12, h * (1 - l * 0.4), w * x + 12, h * (1 - l * 0.7), w * x - 3, h * (1 - l)); g.stroke(); }
   },
+  /* Drachenhöhle: Fels mit Lavaadern, Goldmünzen und ein Drachenei */
+  drache(g, w, h) {
+    fuell(g, w, h, "#47203a", "#331630", "#1f0c22"); schicht(g, w, h, h * 0.38, 7, "#3a1932", 2); schicht(g, w, h, h * 0.72, 8, "#28102a", 4.4);
+    for (let i = 0; i < 26; i++) { const x = z(i) * w, y = z(i * 3) * h; g.fillStyle = i % 2 ? "rgba(150,74,86,.2)" : "rgba(16,4,18,.28)"; g.beginPath(); g.ellipse(x, y, 6 + z(i * 5) * 13, 4 + z(i * 7) * 6, z(i) * 0.8 - 0.4, 0, 7); g.fill(); }
+    const adern = [[[0.02, 0], [0.05, 0.18], [0.015, 0.34], [0.05, 0.6], [0.02, 0.8]], [[0.5, 0], [0.47, 0.12], [0.53, 0.24], [0.49, 0.36]], [[0.98, 0], [0.955, 0.13], [0.99, 0.28], [0.96, 0.46]], [[0.15, 1], [0.24, 0.93], [0.36, 0.96], [0.47, 0.9], [0.6, 0.97], [0.66, 1]]]; g.lineCap = g.lineJoin = "round"; for (const [q, c] of [[20, "rgba(255,110,40,.13)"], [9, "#6b1f22"], [4.4, "#e8622a"], [1.6, "#ffd27a"]]) { g.strokeStyle = c; g.lineWidth = q; for (const A of adern) { g.beginPath(); A.forEach(([x, y], i) => g[i ? "lineTo" : "moveTo"](w * x, h * y)); g.stroke(); } }
+    g.save(); g.translate(w * 0.51, h * 0.8); g.rotate(0.12); g.fillStyle = "#1a0a14"; g.beginPath(); g.ellipse(0, 0, 22, 28, 0, 0, 7); g.fill(); g.fillStyle = "#8c3447"; g.beginPath(); g.ellipse(0, 0, 19, 25, 0, 0, 7); g.fill(); g.fillStyle = "#b34a53"; g.beginPath(); g.ellipse(-3, -5, 13, 17, 0, 0, 7); g.fill(); g.fillStyle = "rgba(60,14,34,.45)"; for (const [x, y] of [[-6, -10], [6, -6], [-2, 2], [9, 7], [-10, 8], [2, 14]]) { g.beginPath(); g.arc(x, y, 4.4, 0.2, 2.94); g.fill(); } g.restore();
+    for (let i = 0; i < 22; i++) { const l = i < 13, x = w * (l ? 0.03 + z(i * 3) * 0.13 : 0.45 + z(i * 3) * 0.13), y = h * (l ? 0.9 + z(i * 5) * 0.08 : 0.89 + z(i * 5) * 0.07); oval(g, x, y + 1.6, 7, 3.6, z(i) - 0.5, "#6b3a1c"); oval(g, x, y, 6.6, 3.3, z(i) - 0.5, z(i * 7) > 0.5 ? "#d8a544" : "#b9802f"); }
+  },
   /* Rennen: Hier unten wohnt der Wurm */
   rennen(g, w, h) {
     fuell(g, w, h, "#2b3568", "#212a58", "#171d42"); schicht(g, w, h, h * 0.34, 6, "#252e60", 1.5); schicht(g, w, h, h * 0.72, 7, "#1b2350", 3.8);

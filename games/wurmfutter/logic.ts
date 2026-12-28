@@ -129,6 +129,19 @@ export const SIM = (() => {
         { x0: 1160, x1: 1340, y: -118 }, { x0: 1090, x1: 1410, y: -232 }, { x0: 1195, x1: 1305, y: -345 },
       ],
     },
+    // Drachenhöhle: Goldberg in der Mitte, Lavaspalten, genau drei Etagen (Boden, Mitte, Oben). drache = nach einigen Kills brennt eine davon
+    drache: {
+      id: "drache", w: 1700, tief: 44, drache: 1, start: [580, 1120], pits: [[336, 424], [1276, 1364]], wet: [],
+      solids: [{ x0: 715, x1: 985, y: -50 }, { x0: 775, x1: 925, y: -100 }],
+      plats: [...mirror([{ x0: 0, x1: 235, y: -112 }, { x0: 440, x1: 620, y: -118 }, { x0: 120, x1: 330, y: -226 }, { x0: 535, x1: 715, y: -232 }], 1700)],
+    },
+    drache4: {
+      id: "drache", w: 2500, tief: 44, drache: 1, start: [570, 1930, 1050, 1450], pits: [[336, 424], [2076, 2164], [830, 918], [1582, 1670]], wet: [],
+      solids: [{ x0: 1100, x1: 1400, y: -50 }, { x0: 1165, x1: 1335, y: -100 }],
+      plats: [
+        ...mirror([{ x0: 0, x1: 235, y: -112 }, { x0: 440, x1: 660, y: -118 }, { x0: 890, x1: 1050, y: -118 }, { x0: 120, x1: 340, y: -226 }, { x0: 560, x1: 770, y: -232 }, { x0: 900, x1: 1095, y: -232 }], 2500),
+      ],
+    },
     // Fünf Räume nebeneinander, links und rechts gespiegelt (gleich schwer für beide)
     rennen: {
       id: "rennen", w: 5000, room: 1000, goal: 130, start: [2300, 2700],
@@ -170,6 +183,9 @@ export const SIM = (() => {
   const WOGE = { per: 1800, warn: 180, tempo: 14, hoch: 62, lang: 150, schub: 8 };
   /* Wo ist die Welle? Hängt nur an der Zeit: x = Vorderkante, d = Richtung (abwechselnd). null = Ruhe */
   const woge = (t, W) => { const q = t % WOGE.per, n = Math.floor(t / WOGE.per), x = q * WOGE.tempo - 120; return n && x < W + WOGE.lang + 120 ? { d: n % 2 ? 1 : -1, x: n % 2 ? x : W - x, q } : null; };
+  /* Drache: wacht nach so vielen Kills auf (Duell / mehr Leute), dann glüht das Maul (glut) auf einer Etage, dann brennt sie (feuer) */
+  const DRACHE = { duell: 5, viele: 9, wach: 50, glut: 130, feuer: 48 };
+  const etage = (y) => (y > -78 ? 0 : y > -170 ? 1 : 2);
   const DASH = { up: 11.6, side: 12.5, hold: 9 };
   const WPN = ["degen", "bogen", "lasso", "stoss"];
 
@@ -191,6 +207,7 @@ export const SIM = (() => {
       tick: 0, freeze: 0, stop, seed, map, mode, goal, wpn, extra, team: team || wpn.map((_, i) => i), score: wpn.map(() => 0), prio: -1, room: 2, over: null,
       f: wpn.slice(0, n).map((_, i) => fighter(S[i], n === 2 ? (i ? -1 : 1) : S[i] < mid ? 1 : -1)), swords: [], ev: [],
       pilz: extra && MAPS[map].plats.some((p) => p.zauber) ? PILZ.start : -1,      // Schritte bis zur nächsten Wirkung, 0 = bereit, -1 = gibt es nicht
+      dr: extra && MAPS[map].drache ? { n: 0, t: 0, z: -1 } : null,      // Drache: Kills seit dem letzten Feuer, Uhr seit dem Aufwachen, Etage
       lu: extra && MAPS[map].luster ? MAPS[map].luster.map((q) => ({ x: q.x, y: q.y, vy: 0, st: "hang", t: 0, by: -1 })) : [],
     };
     w.f.forEach((f, i) => { f.i = i; f.tg = i ? 0 : 1; f.wpn = pick(w, i); });
@@ -263,6 +280,7 @@ export const SIM = (() => {
     const k = by < 0 ? null : w.f[by];
     dropSword(w, f, dir * 2.5, -5);
     go(f, "dead"); f.fz = 0;
+    if (w.dr && !w.dr.t && how !== "feuer") w.dr.n++;
     if (k) w.score[by]++; else if (!f.bc && !f.nat) w.score[v] = Math.max(0, w.score[v] - 1);          // zu viert: selbst schuld kostet einen Punkt (die Abrissbirne nicht)
     if (w.mode === "rennen") w.prio = k.st === "dead" ? -1 : by;                  // Sieger hat Vorfahrt
     if (duo) w.freeze = how === "water" ? 0 : how === "slam" || how === "luster" ? Math.round(w.stop * 1.7) : w.stop; else if (how !== "water" && how !== "arrow" && how !== "throw" && k) pause(w, w.stop, k);
@@ -783,6 +801,16 @@ export const SIM = (() => {
     }
   }
 
+  /* Drachenfeuer: tötet alle, deren Füße auf der brennenden Etage sind */
+  function drachenfeuer(w) {
+    const d = w.dr, D = DRACHE; if (!d.t) { if (d.n < (w.f.length === 2 ? D.duell : D.viele)) return; w.ev.push({ k: "wach", x: MAP.w / 2 }); }
+    if (++d.t === D.wach) {          // meistens dahin, wo gerade jemand steht
+      const da = w.f.filter(alive), a = rnd(w), b = rnd(w); d.z = da.length && a < 0.65 ? etage(da[Math.floor(b * da.length)].y) : Math.floor(b * 3); w.ev.push({ k: "glut", z: d.z, x: MAP.w / 2 });
+    }
+    const t = d.t - D.wach - D.glut; if (t < 0) return; if (!t) w.ev.push({ k: "feuer", z: d.z, x: MAP.w / 2 });
+    if (t < D.feuer) { for (const f of w.f) if (alive(f) && !f.safe && etage(f.y) === d.z) { f.nat = 1; kill(w, f.i, "feuer", f.vx < 0 ? -1 : 1); } } else { d.t = d.n = 0; d.z = -1; }
+  }
+
   /* Kronleuchter: Wer die Kette trifft, lässt ihn fallen. Nach einer Weile wird er wieder hochgezogen. */
   const LU = { warn: 9, g: 0.78, lie: 330, up: 150 };
   function hitChain(w, q, m) {                    // Wer trifft gerade die Kette? Jede Waffe hat einen Weg
@@ -837,6 +865,7 @@ export const SIM = (() => {
     for (let i = 0; i < w.f.length; i++) update(w, i);
     if (MAP.ball && w.extra !== false) wreck(w);
     if (MAP.woge && w.extra !== false) flut(w);
+    if (w.dr) drachenfeuer(w);
     combat(w); sling(w); swords(w);
     if (w.lu.length) luster(w);
     if (w.mode === "rennen") race(w);
@@ -974,17 +1003,26 @@ export const SIM = (() => {
         }
         return true;
       };
-      // Riesenwelle kommt: rechtzeitig nach oben und dort bleiben, bis sie durch ist
+      // Riesenwelle oder Drachenfeuer kommt: rechtzeitig auf eine sichere Etage und dort bleiben, bis es vorbei ist
+      let sicher = null;
       if (MAP.woge && w.extra !== false) {
         const p = w.tick % WOGE.per, q = woge(w.tick, MAP.w), kommt = p > WOGE.per - WOGE.warn + c.react * 2 || q && (f.x - q.x) * q.d > -WOGE.lang - 20;
-        if (!kommt) flucht = 0; else if (!flucht) flucht = chance(0.3 + c.guard * 0.75) ? 1 : -1;
+        if (kommt) sicher = (y) => y < -WOGE.hoch;
       }
+      if (w.dr && w.dr.z >= 0 && w.dr.t > DRACHE.wach + c.react * 2) { const z = w.dr.z; sicher = (y) => etage(y) !== z; }
+      if (!sicher) flucht = 0; else if (!flucht) flucht = chance(0.3 + c.guard * 0.75) ? 1 : -1;
       // Etagen: hoch springen oder durchfallen lassen
       if (up) up--;
+      if (flucht === 1 && !f.ground && !sicher(0) && (f.st === "free" || LUFT[f.st])) {      // in der Luft auf den nächsten sicheren Sims zusteuern
+        const t = PL.filter((p) => sicher(p.y) && p.y > f.y - 70).sort((a, b) => Math.max(0, a.x0 - f.x, f.x - a.x1) - Math.max(0, b.x0 - f.x, f.x - b.x1))[0]; press = hold = 0; if (t && Math.max(0, t.x0 - f.x, f.x - t.x1) < 200) { air = mv = f.x + f.vx * 5 < t.x0 + 30 ? 1 : f.x + f.vx * 5 > t.x1 - 30 ? -1 : 0; out &= ~D; }
+      }
       if (flucht === 1 && f.ground) {
-        press = hold = cover = low = jumpT = 0; out = 0; const hoch = f.y < -WOGE.hoch;
-        const t = hoch ? PL[f.plat] : PL.filter((p) => p.y < -WOGE.hoch && p.y > f.y - 126).sort((a, b) => Math.max(0, a.x0 - f.x, f.x - a.x1) - Math.max(0, b.x0 - f.x, f.x - b.x1))[0];
-        if (hoch) mv = f.x < t.x0 + 26 ? 1 : f.x > t.x1 - 26 ? -1 : 0; else if (t) { mv = f.x < t.x0 + 16 ? 1 : f.x > t.x1 - 16 ? -1 : 0; if (Math.max(0, t.x0 - f.x, f.x - t.x1) < 40 && !up) up = 24; }
+        const hoch = sicher(f.y); if (!hoch || f.plat >= 0) { press = hold = cover = low = jumpT = 0; out = 0; } else { out &= ~J; if (f.y || w.dr && w.dr.t > DRACHE.wach + DRACHE.glut - 70) mv = 0; }
+        if (!hoch && f.y < -78 && sicher(f.plat >= 0 ? f.y + 112 : 0)) { if (f.plat >= 0 && !pitAt(f.x, 20)) return D | (f.held & J ? 0 : J); mv = pitAt(f.x, 20) ? (f.x < (pitAt(f.x, 20)[0] + pitAt(f.x, 20)[1]) / 2 ? -1 : 1) : mv || to; }
+        else {
+        const t = hoch ? PL[f.plat] : PL.filter((p) => sicher(p.y) && p.y < f.y && p.y > f.y - 126).sort((a, b) => Math.max(0, a.x0 - f.x, f.x - a.x1) - Math.max(0, b.x0 - f.x, f.x - b.x1))[0];
+        if (hoch) up = 0; if (hoch && !t) out &= ~D; else if (hoch) mv = f.x < t.x0 + 26 ? 1 : f.x > t.x1 - 26 ? -1 : 0; else if (t) { mv = f.x < t.x0 + 16 ? 1 : f.x > t.x1 - 16 ? -1 : 0; if (Math.max(0, t.x0 - f.x, f.x - t.x1) < 40 && !up && !(f.held & J)) up = 24; }
+        }
       } else if (!mine && Math.abs(dy) > 48 && live.ground && alive(live) && f.sword && f.ground && d < 700) {
         press = hold = cover = 0;
         if (dy < 0) {
@@ -1055,5 +1093,5 @@ export const SIM = (() => {
       return out;
     };
   }
-  return { PILZ, BOHR, WOGE, woge, LUFT, top, gnom, L, R, U, D, A, J, B, MAPS, H, SHIELD, CD, BOW, ROPE, STOSS, WPN, BOTS, LU, platAt, ballAt, goalDir, create, step, foes, points, bot, alive, land, isWet: (x, map) => MAPS[map].wet.some(([a, b]) => x > a && x < b), inPit, HIT0, HIT1, LUNGE_END, ROLL_END, BREAK_END, DOWN_END };
+  return { PILZ, BOHR, WOGE, woge, DRACHE, etage, LUFT, top, gnom, L, R, U, D, A, J, B, MAPS, H, SHIELD, CD, BOW, ROPE, STOSS, WPN, BOTS, LU, platAt, ballAt, goalDir, create, step, foes, points, bot, alive, land, isWet: (x, map) => MAPS[map].wet.some(([a, b]) => x > a && x < b), inPit, HIT0, HIT1, LUNGE_END, ROLL_END, BREAK_END, DOWN_END };
 })();

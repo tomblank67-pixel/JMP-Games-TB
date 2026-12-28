@@ -1,5 +1,6 @@
 // @ts-nocheck – Zeichen-Code aus dem Prototyp (Farben = Bildinhalt)
 import { FIGUR } from "./client-figur";
+import { drachenhoehle } from "./client-drache";
 import { geisterschiff } from "./client-geist";
 import { hexenwald, weltraum } from "./client-orte";
 import { SIM } from "./logic";
@@ -23,7 +24,7 @@ export const BUEHNE = (() => {
   }
   const wipe = (list) => { for (const l of list) { l.g.save(); l.g.setTransform(1, 0, 0, 1, 0, 0); l.g.clearRect(0, 0, l.c.width, l.c.height); l.g.restore(); } };
 
-  const inHull = (x, y) => (MAP.id === "all" ? ALL.innen(x, y) : MAP.id === "geist" ? GEIST.innen(x, y) : true);        // Rückwand gibt es nur an der Station und am Schiff
+  const inHull = (x, y) => (MAP.id === "all" ? ALL.innen(x, y) : MAP.id === "geist" ? GEIST.innen(x, y) : MAP.id === "drache" ? DRACHE.innen(x, y) : true);        // nicht überall gibt es eine Rückwand
   function wallSplat(x, y, r, col, dir = 0) {
     const g = wall.g; if (!inHull(x, y)) return;
     const shape = (ox, oy, k, c) => {
@@ -256,7 +257,7 @@ export const BUEHNE = (() => {
     drawLayer(g, oldFloor, v); drawLayer(g, floor, v);
   }
   function front(g, v, time) {
-    if (MAP.id === "all" || MAP.id === "kol") return; if (MAP.id === "wald") return WALD.front(g, v, time); if (MAP.id === "geist") return GEIST.front(g, v, time); if (MAP.id === "sch") return frontSch(g, v, time);
+    if (MAP.id === "all" || MAP.id === "kol") return; if (MAP.id === "wald") return WALD.front(g, v, time); if (MAP.id === "geist") return GEIST.front(g, v, time); if (MAP.id === "drache") return DRACHE.front(g, v, time); if (MAP.id === "sch") return frontSch(g, v, time);
     const b = v.y + v.h;
     for (const [P0, P1] of MAP.pits) {
       const bau = MAP.id === "bau" || MAP.id === "rennen" && (P0 < 1000 || P0 > 4000);
@@ -417,8 +418,9 @@ export const BUEHNE = (() => {
   function doorTick(w) { for (let k = 1; k < 5; k++) { const open = w.prio === 0 ? k > w.room : w.prio === 1 ? k <= w.room : false; doors[k] = clamp(doors[k] + (open ? 0.09 : -0.12), 0, 1); } }
   /* ---------- Weltraum und Hexenwald: siehe client-orte.ts ---------- */
   const K = { get MAP() { return MAP; }, get W() { return W; }, get TK() { return TK; }, pilz: -1, wand: (g, v) => { drawLayer(g, oldWall, v); drawLayer(g, wall, v); }, boden: (g, v) => { drawLayer(g, oldFloor, v); drawLayer(g, floor, v); } };
-  const ALL = weltraum(K), WALD = hexenwald(K), GEIST = geisterschiff(K);
+  const ALL = weltraum(K), WALD = hexenwald(K), GEIST = geisterschiff(K), DRACHE = drachenhoehle(K), NEU = [ALL, WALD, GEIST, DRACHE];
   /* Abgedriftet: eine Wolke aus kleinen Ringen, sonst Stille */
+  const lava = (x) => { for (let i = 0; i < 40; i++) add({ k: "spark", x: x + rand(-14, 14), y: 24, vx: rand(-4, 4), vy: rand(-12, -3), r: rand(2, 5), t: 0, life: rand(20, 46) }); drift(x); };
   const drift = (x) => { for (let i = 0; i < 14; i++) add({ k: "dust", x: x + rand(-20, 20), y: rand(20, 70), vx: rand(-1.6, 1.6), vy: rand(-1.2, 1.2), r: rand(3, 7), t: 0, life: rand(24, 50) }); };
   /* ---------- Kolosseum am Abend ---------- */
   let jubel = 0; const cheer = (k) => { jubel = Math.max(jubel, k); };
@@ -607,14 +609,15 @@ export const BUEHNE = (() => {
       g.restore();
     });
   }
-  const THEME = { sch: [backSch, deckSch], kol: [backKol, deckKol], all: [ALL.back, ALL.deck], wald: [WALD.back, WALD.deck], geist: [GEIST.back, GEIST.deck], bad: [backBad, deckBad], bau: [backBau, deckBau], rennen: [backRennen, deckRennen] };
+  const THEME = { sch: [backSch, deckSch], kol: [backKol, deckKol], all: [ALL.back, ALL.deck], wald: [WALD.back, WALD.deck], geist: [GEIST.back, GEIST.deck], drache: [DRACHE.back, DRACHE.deck], bad: [backBad, deckBad], bau: [backBau, deckBau], rennen: [backRennen, deckRennen] };
   // Mauer hinter dem Kartenrand
   function sides(g, v) {
     if (MAP.offen) return;                     // Weltraum, Meer: links und rechts geht es einfach weiter
-    const c = { bad: ["#075562", "#0a6876"], bau: ["#1b1650", "#2c2267"], rennen: ["#14304a", "#1c4460"], wald: ["#0c0920", "#1b1433"], kol: ["#5a3052", "#7b4060"], sch: ["#0a0d1a", "#141a2d"] }[MAP.id], l = v.x - v.w / 2, r = v.x + v.w / 2;
+    const c = { bad: ["#075562", "#0a6876"], bau: ["#1b1650", "#2c2267"], rennen: ["#14304a", "#1c4460"], wald: ["#0c0920", "#1b1433"], kol: ["#5a3052", "#7b4060"], sch: ["#0a0d1a", "#141a2d"], drache: ["#1a0a14", "#2a1026"] }[MAP.id], l = v.x - v.w / 2, r = v.x + v.w / 2;
     for (const [x0, x1, e] of [[l - 2, 0, -9], [MAP.w, r + 2, 0]]) if (x1 > x0) { g.fillStyle = c[1]; g.fillRect(x0, v.y - 5, x1 - x0, v.h + 10); g.fillStyle = c[0]; g.fillRect(e ? -9 : MAP.w, v.y - 5, 9, v.h + 10); }
   }
-  const back = (g, v, time, tk, pilz = -1) => { TK = tk; K.pilz = pilz; THEME[MAP.id][0](g, v, time); };
+  /* welt = Spielzustand für Karten, deren Kulisse mitlebt (Drache, …) */
+  const back = (g, v, time, tk, pilz = -1, welt = null) => { TK = tk; K.pilz = pilz; K.welt = welt; THEME[MAP.id][0](g, v, time); };
   const deck = (g, v, time, tk) => THEME[MAP.id][1](g, v, time, tk);
   function drawLayer(g, L, v) {
     const x0 = clamp(v.x - v.w / 2, 0, W), x1 = clamp(v.x + v.w / 2, 0, W), y0 = clamp(v.y, TOP, 60), y1 = clamp(v.y + v.h, TOP, 60);
@@ -630,8 +633,8 @@ export const BUEHNE = (() => {
     }
     wipe([wall, floor]);
   }
-  const reset = (map, extra = true) => { MAP = SIM.MAPS[map]; leicht = !!MAP.g && extra; TOP = Math.min(-430, (MAP.top || 0) - 90); bits = []; doors.fill(0); worm = null; springs = MAP.plats.map(() => ({ a: 0, v: 0 })); sizeLayers(); ALL.frei(); WALD.frei(); GEIST.frei(); };
+  const reset = (map, extra = true) => { MAP = SIM.MAPS[map]; leicht = !!MAP.g && extra; TOP = Math.min(-430, (MAP.top || 0) - 90); bits = []; doors.fill(0); worm = null; springs = MAP.plats.map(() => ({ a: 0, v: 0 })); sizeLayers(); NEU.forEach((o) => o.frei()); };
   // Raum verlassen: große Bilder freigeben (reset() legt sie neu an)
-  const frei = () => { for (const l of [wall, floor, oldWall, oldFloor]) l.c.width = l.c.height = 0; halle = null; halleW = 0; bits = []; ALL.frei(); WALD.frei(); GEIST.frei(); };
-  return { woge: (g, v, time, tk, vorn) => GEIST.woge(g, v, time, tk, vorn), sporen, frei, blitz, luster, cheer, get leicht() { return leicht; }, drift, sides, feed, wormFront, doorTick, back, deck, front, drawBits, tick, burst, line, ball, eyes, sparks, dust, water, star, crater, impact, puff, capFly, ring, wallSplat, floorSplat, floor, reset, dry, boing };
+  const frei = () => { for (const l of [wall, floor, oldWall, oldFloor]) l.c.width = l.c.height = 0; halle = null; halleW = 0; bits = []; NEU.forEach((o) => o.frei()); };
+  return { lava, feuer: (g, v, time, d, vorn) => DRACHE.feuer(g, v, time, d, vorn), woge: (g, v, time, tk, vorn) => GEIST.woge(g, v, time, tk, vorn), sporen, frei, blitz, luster, cheer, get leicht() { return leicht; }, drift, sides, feed, wormFront, doorTick, back, deck, front, drawBits, tick, burst, line, ball, eyes, sparks, dust, water, star, crater, impact, puff, capFly, ring, wallSplat, floorSplat, floor, reset, dry, boing };
 })();

@@ -414,6 +414,56 @@ test("Geisterschiff: über Bord durch die Welle bringt nur Punkte, wenn jemand v
   }
 });
 
+const cave = (n: number, extra = true): any =>
+  SIM.create({ goal: 0, stop: 8, seed: 5, map: "drache", wpn: Array(n).fill("degen"), extra } as any);
+
+test("Drachenhöhle: jede Standfläche gehört klar zu einer Etage", () => {
+  for (const id of ["drache", "drache4"]) {
+    const M = (SIM.MAPS as any)[id];
+    const y = [...new Set([0, ...M.plats.map((p: any) => p.y), ...M.solids.map((p: any) => p.y)])] as number[];
+    eq([0, 1, 2].map((n) => y.some((q) => SIM.etage(q) === n)), [true, true, true], `${id}: drei Etagen`);
+    for (const p of M.pits) assert(p[1] - p[0] <= 100, `${id}: Lavaspalte schmal`);
+  }
+});
+
+test("Drachenhöhle: nach genug Kills wacht der Drache auf und verbrennt genau eine Etage", () => {
+  const D = SIM.DRACHE;
+  const w = cave(3);
+  for (let t = 0; t < 600; t++) SIM.step(w, [0, 0, 0]);
+  eq(w.dr, { n: 0, t: 0, z: -1 }, "ohne Kills schläft er");
+  w.dr.n = D.viele;
+  const orte = [0, -118, -232];
+  const log: string[] = [];
+  let z = -1;
+  for (let t = 1; t <= D.wach + D.glut + D.feuer + 5; t++) {
+    w.f.forEach((f: any, i: number) => { if (f.st === "free") { f.x = [600, 530, 620][i]; f.y = orte[i]; f.vy = f.vx = 0; f.ground = true; } });
+    SIM.step(w, [0, 0, 0]);
+    for (const e of w.ev) {
+      if (e.k === "wach" || e.k === "glut" || e.k === "feuer") log.push(`${e.k}@${t}`);
+      if (e.k === "glut") z = e.z as number;
+      if (e.k === "kill") log.push(`tot${e.v}:${e.how}:${e.by}`);
+    }
+  }
+  eq(log, ["wach@1", `glut@${D.wach}`, `feuer@${D.wach + D.glut}`, `tot${z}:feuer:-1`], "Ablauf");
+  eq(w.score, [0, 0, 0], "keine Punkte, kein Abzug");
+  eq(w.dr, { n: 0, t: 0, z: -1 }, "danach schläft er wieder");
+  eq(cave(2, false).dr, null, "ohne Extra kein Drache");
+});
+
+test("Drachenhöhle: Bots verlassen die glühende Etage meistens", () => {
+  let tot = 0, runden = 0;
+  for (let s = 1; s <= 24; s++) {
+    const w = cave(4);
+    w.seed = s * 977;
+    const bots = [0, 1, 2, 3].map((i) => SIM.bot("schwer", i, s * 13 + i));
+    for (let t = 0; t < 240; t++) SIM.step(w, bots.map((b) => b(w)));
+    w.dr.n = 9;
+    runden++;
+    for (let t = 0; t < 240; t++) { SIM.step(w, bots.map((b) => b(w))); tot += w.ev.filter((e: any) => e.how === "feuer").length; }
+  }
+  assert(tot < runden * 1.2, `verbrannt: ${tot} in ${runden} Feuern`);
+});
+
 // ------------------------------------------------------------------ Netz
 
 const CREATE = { goal: 0, stop: 8 };
@@ -545,7 +595,7 @@ class Lab {
   }
 }
 
-for (const map of ["bad", "bau", "all", "kol", "sch", "wald", "geist"]) {
+for (const map of ["bad", "bau", "all", "kol", "sch", "wald", "geist", "drache"]) {
   test(`Netz: vier Handys, 40–90 ms Verzögerung, Karte ${map}`, () => {
     const lab = new Lab(4, 4, map, 4711, (r) => 2.5 + r() * 3);
     lab.peers[1].rate = 1.004; // Uhren gehen nie ganz gleich

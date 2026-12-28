@@ -377,6 +377,20 @@ games/
                         Bestzeit + Aufzeichnung (Geist im Alleinspiel) im Browser `jmp.alpin.best.<piste>`; Konto: takeSaves {piste, ms}
                         → Tabelle `best_times` (Schema v15), `GET /api/me/alpin` = Bestzeiten (ich, Freunde, Gruppen).
                         Bilder: public/alpin/<piste>.webp (Vorschau) + thumb.webp; tests/alpin-pilot.ts = Autopilot nur für Tests
+  wurmfutter/           „Wurmfutter“ (Fechten mit Knetmännchen, 1–4 Spieler + Bots, Canvas): Ablauf prep (Host: Modus Arena/Rennen,
+                        1 gegen 1 / zu viert / 2 gegen 2, 5 Karten, Extra, Punkte, Bots; alle: Platz = Farbe/Team, Waffe, Frisur) → play → done;
+                        Rennen nur zu zweit; kickMove `quit` = Bot übernimmt. NETZ = ROLLBACK (client-netz.ts): Alle Browser rechnen mit 60 Schritten/s
+                        denselben Kampf (logic.ts) aus denselben Tasten; per Relay gehen nur Tastendrücke (15×/s + bei Wechsel sofort, allein nichts).
+                        `C` = sichere Welt (bestätigte Tasten), `P` = jetzt (fehlende Tasten geraten, bei Irrtum ab C neu gerechnet). Der Taktgeber
+                        (`leader` im Server-Zustand, `epoch`) bestätigt Tasten (wartet max. 200 ms), steuert Bots und Leute, die weg sind, und meldet
+                        `score`/`ziel`; fällt er aus oder wird sein Tab verborgen, wechselt er per Zug `lead`. Prüfsumme alle 2 s, bei Abweichung
+                        oder nach Neuladen kommt die Welt in Stücken (≤ 4 KB) vom Taktgeber. Den Sieg entscheidet der Server (server.ts).
+                        ⚠ logic.ts muss überall exakt gleich rechnen: kein Math.sin/hypot/pow, kein Zufall/Uhr, Zustand = JSON (Ausnahme bot():
+                        läuft nur beim Taktgeber). Neue Ereignisse, die vom Gegner abhängen, in WAIT (client-netz.ts) eintragen.
+                        rules.ts = Einstellungen/Aufstellung (NUR das importiert der Worker); client-kampf.ts = Eingabe, Kamera, Effekte, Bild;
+                        client-figur.ts = Knetfiguren, client-buehne.ts = Orte + Farbspritzer, client-sound.ts = Klänge (eine Datei klang.mp3 mit
+                        Ausschnitten, freie CC0-Aufnahmen); Schrift „Lilita One“ (OFL) liegt lokal; Ton-Schalter in `jmp.wurmfutter`;
+                        Bilder: public/wurmfutter/<karte>.webp + thumb.webp; tests/wurmfutter.test.ts prüft Balance NICHT, aber Netz mit Verzögerung/Ausfall
 client/                 Frontend (Vanilla TypeScript, wird mit esbuild gebündelt)
   main.ts               Router: /, /spiel/<id>/<CODE>, /gruppe/<id>, /freunde, /konto
   session.ts            Login-Zustand, Hub-WebSocket, Einladungs-Popups (onSession abonnieren)

@@ -31,6 +31,7 @@ import sau from "./sau/server";
 import querbeet from "./querbeet/server";
 import fuchs from "./fuchs/server";
 import alpin from "./alpin/server";
+import wurmfutter from "./wurmfutter/server";
 
 export const GAMES: AnyGame[] = [
   vorlage,
@@ -55,6 +56,7 @@ export const GAMES: AnyGame[] = [
   querbeet,
   fuchs,
   alpin,
+  wurmfutter,
   // weitere Spiele hier eintragen
 ];
 

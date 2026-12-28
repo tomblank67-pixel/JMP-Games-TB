@@ -1,5 +1,5 @@
 /**
- * „Wurmfutter“ – Fechten mit Knetmännchen (1–4 Spieler + Bots), Server-Logik.
+ * „StöffStöff“ – Fechten mit Knetmännchen (1–4 Spieler + Bots), Server-Logik.
  *
  * Ablauf: prep (Host wählt Modus/Karte, alle wählen Waffe + Frisur) → play → done
  *
@@ -108,7 +108,7 @@ function finish(s: State, winners: number[]): void {
 export default defineGame<State, Move, View>({
   meta: {
     id: "wurmfutter",
-    name: "Wurmfutter",
+    name: "StöffStöff",
     description: "Knetmännchen fechten mit Degen, Bogen, Lasso und Stoß-Handschuhen – 1 gegen 1, jeder gegen jeden oder 2 gegen 2.",
     icon: "🤺",
     thumbnail: "/wurmfutter/thumb.webp",

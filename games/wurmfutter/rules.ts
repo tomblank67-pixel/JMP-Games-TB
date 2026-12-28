@@ -1,5 +1,5 @@
 /**
- * „Wurmfutter“ – Einstellungen und Aufstellung (rein, von Server UND Browser genutzt).
+ * „StöffStöff“ – Einstellungen und Aufstellung (rein, von Server UND Browser genutzt).
  * Die Kampf-Regeln selbst stehen in logic.ts und laufen nur im Browser.
  */
 

@@ -1,5 +1,5 @@
 /**
- * „Wurmfutter“ – Netz-Teil: Alle Browser rechnen denselben Kampf (Rollback).
+ * „StöffStöff“ – Netz-Teil: Alle Browser rechnen denselben Kampf (Rollback).
  *
  * Jeder Browser hält zwei Welten:
  *   sicher (`C`, Schritt `tc`) – nur mit endgültigen Tasten gerechnet, überall exakt gleich

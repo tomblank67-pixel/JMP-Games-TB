@@ -1,5 +1,5 @@
 /**
- * „Wurmfutter“ – Seite im Raum: Vorbereitung (Modus, Karte, Plätze, Waffe, Frisur) und
+ * „StöffStöff“ – Seite im Raum: Vorbereitung (Modus, Karte, Plätze, Waffe, Frisur) und
  * bildschirmfüllender Kampf (client-kampf.ts). Verbindet den Netz-Teil (client-netz.ts) mit
  * Relay und Server-Zügen: Der Taktgeber meldet Punkte bzw. Ziel, der Server entscheidet den Sieg.
  */
@@ -466,7 +466,7 @@ export default defineClient<View, Move>((root, api) => {
       return h(
         "div",
         { class: "card stack" },
-        h("div", { class: "h2" }, "🤺 Wurmfutter"),
+        h("div", { class: "h2" }, "🤺 StöffStöff"),
         h("p", null, race ? "Rennen · 1 gegen 1" : [WER_NAME[c.wer], map.name + (map.extra && !c.extra ? ` (ohne ${map.extra})` : ""), punkte(c.punkte)].join(" · ")),
         h("p", { class: "muted small" }, `${nameOf(v.hostId)} stellt die Partie ein. Such dir unten Platz, Waffe und Frisur aus.`),
       );
@@ -474,7 +474,7 @@ export default defineClient<View, Move>((root, api) => {
     return h(
       "div",
       { class: "card stack" },
-      h("div", { class: "h2" }, "🤺 Wurmfutter"),
+      h("div", { class: "h2" }, "🤺 StöffStöff"),
       seg("Modus", [{ v: "arena", text: "Arena" }, { v: "rennen", text: "Rennen", off: n > 2 }], c.modus, (modus) => setConfig({ modus: modus as Config["modus"] })),
       ...(race
         ? [h("p", { class: "muted small" }, "1 gegen 1 durch fünf Räume: Wer trifft, hat Vorfahrt und rennt zum Wurm.")]
@@ -596,7 +596,7 @@ export default defineClient<View, Move>((root, api) => {
     return h(
       "div",
       { class: "card stack" },
-      h("div", { class: "h2" }, "🤺 Wurmfutter"),
+      h("div", { class: "h2" }, "🤺 StöffStöff"),
       v.config.modus === "rennen"
         ? h("p", { class: "muted" }, "Rennen zum Wurm")
         : h("div", { class: "wurmfutter-stand" }, list.map((i) => h("div", { style: `--f: ${FIGUR.COL[farbe(m.figs[i].platz, !!m.team)].base}` }, h("span", null, label(i)), h("span", null, String(pointsOf(v.score, m.team, i)))))),

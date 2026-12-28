@@ -1,5 +1,5 @@
 /**
- * Tests für „Wurmfutter“: Server-Regeln (server.ts, rules.ts), Kampf-Regeln (logic.ts) und
+ * Tests für „StöffStöff“: Server-Regeln (server.ts, rules.ts), Kampf-Regeln (logic.ts) und
  * der Netz-Teil (client-netz.ts) mit künstlicher Verzögerung, Ausfällen und Taktgeber-Wechsel.
  *
  *   npm test
@@ -386,5 +386,5 @@ for (const t of tests) {
     console.error(`✘ ${t.name}\n   ${(e as Error).message}`);
   }
 }
-console.log(failed ? `\n${failed} Test(s) fehlgeschlagen` : `\nAlle ${tests.length} Wurmfutter-Tests bestanden`);
+console.log(failed ? `\n${failed} Test(s) fehlgeschlagen` : `\nAlle ${tests.length} StöffStöff-Tests bestanden`);
 if (failed) (globalThis as unknown as { process: { exit(c: number): void } }).process.exit(1);

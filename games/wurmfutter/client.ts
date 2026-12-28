@@ -67,7 +67,8 @@ button.wurmfutter-platz { cursor: pointer; }
 .wurmfutter-haare canvas { width: 48px; height: 48px; display: block; }
 .wurmfutter-hilfe summary { min-height: var(--tap); display: flex; align-items: center; font-weight: 700; cursor: pointer; }
 .wurmfutter-hilfe summary::after { content: "+"; margin-left: auto; font-size: 1.4rem; } .wurmfutter-hilfe[open] summary::after { content: "–"; }
-.wurmfutter-hilfe dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 14px; margin: 0; font-size: .95rem; }
+.wurmfutter-hilfe-titel { margin: var(--space-3) 0 var(--space-1); font-size: .85rem; font-weight: 700; opacity: .7; }
+.wurmfutter-hilfe dl { display: grid; grid-template-columns: 6.2rem 1fr; gap: 8px 14px; margin: 0; font-size: .95rem; }
 .wurmfutter-hilfe dt { font-weight: 700; } .wurmfutter-hilfe dd { margin: 0; }
 .wurmfutter-stand { display: grid; gap: var(--space-2); }
 .wurmfutter-stand div { display: flex; justify-content: space-between; padding: 8px 12px; border-radius: var(--radius); background: color-mix(in srgb, var(--f) 32%, var(--surface)); font-weight: 700; }
@@ -578,25 +579,35 @@ export default defineClient<View, Move>((root, api) => {
   }
 
   function help(dark = false): HTMLDetailsElement {
-    const rows: [string, string][] = [
-      ["Laufen", touch ? "linker Daumen seitlich" : "A D oder ← →"],
-      ["Angreifen", touch ? "großer Knopf" : "F, J oder X"],
-      ["Springen", touch ? "weißer Knopf" : "G, K oder Leertaste"],
-      ["Blocken", `${touch ? "blauer Knopf" : "H, L oder Umschalt"}, kurz halten. Der zweite Stich bricht das Schild. Genau im richtigen Moment entwaffnest du.`],
-      ["In der Luft", "Angreifen geht auch im Sprung, mit jeder Waffe. Sie zielt dann leicht nach oben oder unten auf den Gegner."],
-      ["Flugkick", "in der Luft nochmal springen. Haut um und bricht jedes Schild. Liegende kannst du sofort nachsetzen."],
-      ["Rolle", "beim Rennen nach unten, geht unter Stichen durch. Liegst du selbst: springen drücken zum Wegrollen."],
-      ["Etagen", "runter + springen lässt dich durchfallen"],
-      ["Degen", "Tippen sticht. Halten und loslassen wirft ihn."],
-      ["Bogen", "Tippen schießt, Halten zielt."],
-      ["Lasso", "Fängt nur ganz am Ende, im hellen Streifen. Auch Springer."],
-      ["Stoß", "Die Schockwelle tötet nur an Wänden, Kisten und Löchern. In der Luft nochmal springen = Dash, danach nochmal = Flugkick."],
-      ["Weltraum", "Du kannst auch im Flug blocken. Über die Planeten kommst du bis ganz nach oben."],
-      ["Schloss", "Triff die Kette, dann fällt der Kronleuchter – auch auf dich."],
-      ["Hexenwald", "Leuchtet der große Pilz, spring drauf. 8 Sekunden lang bist du langsamer, dein Arm wird müde, dein Schild hält länger – oder du wirst zum Gnom."],
-      ["Gnom", "Bohrt sich durch alle im Weg und ist dabei unverwundbar. Nur ein Block hält ihn auf, dann liegt er kurz da."],
+    const gruppen: [string, [string, string][]][] = [
+      ["Knöpfe", [
+        ["Laufen", touch ? "linker Daumen" : "A D oder ← →"],
+        ["Angriff", touch ? "großer Knopf" : "F, J oder X"],
+        ["Sprung", touch ? "weißer Knopf" : "G, K oder Leertaste"],
+        ["Block", `${touch ? "blauer Knopf" : "H, L oder Umschalt"}, nur kurz halten`],
+      ]],
+      ["Tricks", [
+        ["Flugkick", "In der Luft nochmal springen. Haut um und bricht jedes Schild."],
+        ["Entwaffnen", "Block genau in dem Moment, in dem der andere zusticht."],
+        ["Rolle", "Beim Laufen nach unten. So kommst du unter Stichen durch."],
+        ["Aufstehen", "Liegst du am Boden, drück Sprung und roll dich weg."],
+        ["Runter", "Nach unten und Sprung: Du fällst durch die Etage."],
+      ]],
+      ["Waffen", [
+        ["Degen", "Tippen sticht. Halten und loslassen wirft ihn."],
+        ["Bogen", "Tippen schießt sofort. Halten zielt genauer."],
+        ["Lasso", "Fängt nur ganz am Ende, im hellen Streifen."],
+        ["Stoß", "Schubst weg. Tödlich an Wänden, Kisten und Löchern. In der Luft: erst Dash, dann Flugkick."],
+      ]],
+      ["Gut zu wissen", [
+        ["2 gegen 2", "Deinen Partner kannst du umhauen, aber nicht töten."],
+        ["Schloss", "Triff die Kette, dann fällt der Kronleuchter. Auch auf dich!"],
+        ["Hexenwald", "Leuchtet der Pilz, spring drauf. Er macht dich langsamer, dein Schild stärker oder dich zum Gnom."],
+        ["Gnom", "Bohrt sich durch alle durch. Nur ein Block stoppt ihn."],
+      ]],
     ];
-    return h("details", { class: dark ? "wurmfutter-hilfe" : "card wurmfutter-hilfe" }, h("summary", null, "Steuerung & Tipps"), h("dl", null, rows.flatMap(([a, b]) => [h("dt", null, a), h("dd", null, b)])));
+    return h("details", { class: dark ? "wurmfutter-hilfe" : "card wurmfutter-hilfe" }, h("summary", null, "Steuerung & Tipps"),
+      gruppen.map(([titel, rows]) => [h("div", { class: "wurmfutter-hilfe-titel" }, titel), h("dl", null, rows.flatMap(([a, b]) => [h("dt", null, a), h("dd", null, b)]))]).flat());
   }
 
   function renderScore(v: View): HTMLElement {

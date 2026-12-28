@@ -117,6 +117,7 @@ export default defineGame<State, Move, View>({
       "Dein Schild hält zwei Treffer. Langes Blocken macht es müde.",
       "Der Flugkick (in der Luft angreifen) haut nur um. Wer liegt oder keine Waffe hat, ist hin.",
       "Bei 2 gegen 2 kannst du deinen Partner umhauen, aber nicht töten.",
+      "Im Hexenwald auf den leuchtenden Pilz springen: Vielleicht wirst du zum Gnom.",
       "Freie Plätze übernehmen Bots.",
     ],
     minPlayers: 1,

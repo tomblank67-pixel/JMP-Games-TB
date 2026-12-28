@@ -91,6 +91,7 @@ button.wurmfutter-platz { cursor: pointer; }
 .wurmfutter-knopf .weg { display: none; } .wurmfutter-knopf.aus .weg { display: inline; } .wurmfutter-knopf.aus .an { display: none; }
 .wurmfutter-pad { display: none; position: relative; touch-action: none; }
 .wurmfutter-spiel.touch .wurmfutter-pad { display: block; height: min(41%, 300px); padding-bottom: env(safe-area-inset-bottom); }
+.wurmfutter-feld { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
 .wurmfutter-stick, .wurmfutter-daumen { position: absolute; left: 26%; top: 50%; border-radius: 50%; pointer-events: none; transform: translate(-50%, -50%); }
 .wurmfutter-stick { width: 128px; height: 128px; border: 5px solid rgb(255 255 255 / .5); background: rgb(255 255 255 / .12); }
 .wurmfutter-daumen { width: 58px; height: 58px; background: white; box-shadow: 0 5px 0 rgb(0 0 0 / .35); }
@@ -101,10 +102,12 @@ button.wurmfutter-platz { cursor: pointer; }
 .wurmfutter-akt.j { width: 84px; height: 84px; right: 30px; bottom: calc(142px + env(safe-area-inset-bottom)); background: white; }
 .wurmfutter-akt.j.dash { background: var(--w-dash); }
 .wurmfutter-akt.b { --sh: 100%; width: 80px; height: 80px; right: 132px; bottom: calc(62px + env(safe-area-inset-bottom)); background: linear-gradient(0deg, var(--w-schild) var(--sh), var(--w-leer) var(--sh)); }
+.wurmfutter-akt.b.zu { background: var(--w-leer); color: color-mix(in srgb, var(--w-ink) 45%, transparent); }
 .wurmfutter-akt.b.muede { background: linear-gradient(0deg, var(--w-muede) var(--sh), var(--w-leer) var(--sh)); }
-.wurmfutter-spiel.vorbei .wurmfutter-pad > *, .wurmfutter-spiel.menue .wurmfutter-pad { visibility: hidden; }
+.wurmfutter-spiel:is(.vorbei, .menue) .wurmfutter-pad > :not(.wurmfutter-feld) { visibility: hidden; }
 @media (orientation: landscape) {
   .wurmfutter-spiel.touch .wurmfutter-pad { position: absolute; inset: 0; height: auto; padding: 0; }
+  .wurmfutter-feld { display: none; }
   .wurmfutter-stick, .wurmfutter-daumen { left: calc(104px + env(safe-area-inset-left)); top: calc(100% - 96px); }
   .wurmfutter-stick { opacity: .75; }
   .wurmfutter-akt { opacity: .74; }
@@ -258,6 +261,7 @@ export default defineClient<View, Move>((root, api) => {
       h(
         "div",
         { "data-w": "pad", class: "wurmfutter-pad" },
+        h("canvas", { "data-w": "feld", class: "wurmfutter-feld", "aria-hidden": "true" }),
         w("stick", "wurmfutter-stick"),
         w("knob", "wurmfutter-daumen"),
         w("bJ", "wurmfutter-akt j", "div", "Sprung"),
@@ -582,8 +586,10 @@ export default defineClient<View, Move>((root, api) => {
       ["Bogen", "Tippen schießt, Halten zielt."],
       ["Lasso", "Fängt nur ganz am Ende, im hellen Streifen am Boden."],
       ["Stoß", "Die Schockwelle tötet nur an Wänden, Kisten und Löchern. In der Luft nochmal springen = Dash."],
-      ["Weltraum", "Du kannst auch im Flug blocken."],
+      ["Weltraum", "Du kannst auch im Flug blocken. Über die Planeten kommst du bis ganz nach oben."],
       ["Schloss", "Triff die Kette, dann fällt der Kronleuchter – auch auf dich."],
+      ["Hexenwald", "Leuchtet der große Pilz, spring drauf. 8 Sekunden lang bist du langsamer, dein Arm wird müde, dein Schild hält länger – oder du wirst zum Gnom."],
+      ["Gnom", "Bohrt sich durch alle im Weg und ist dabei unverwundbar. Nur ein Block hält ihn auf, dann liegt er kurz da."],
     ];
     return h("details", { class: dark ? "wurmfutter-hilfe" : "card wurmfutter-hilfe" }, h("summary", null, "Steuerung & Tipps"), h("dl", null, rows.flatMap(([a, b]) => [h("dt", null, a), h("dd", null, b)])));
   }

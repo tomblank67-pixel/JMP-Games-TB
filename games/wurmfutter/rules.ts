@@ -6,7 +6,7 @@
 export type Modus = "arena" | "rennen";
 /** duell = 1 gegen 1 · alle = jeder gegen jeden · team = 2 gegen 2 */
 export type Wer = "duell" | "alle" | "team";
-export type Karte = "bad" | "bau" | "all" | "kol" | "sch";
+export type Karte = "bad" | "bau" | "all" | "kol" | "sch" | "wald";
 /** Wer sitzt auf freien Plätzen? leer = niemand (wenn es ohne geht) */
 export type Bots = "leer" | "leicht" | "mittel" | "schwer";
 export type Waffe = "wechsel" | "degen" | "bogen" | "lasso" | "stoss";
@@ -16,7 +16,7 @@ export interface Config {
   modus: Modus;
   wer: Wer;
   karte: Karte;
-  /** Besonderheit der Karte (Abrissbirne, wenig Schwerkraft, Kronleuchter) */
+  /** Besonderheit der Karte (Abrissbirne, wenig Schwerkraft, Kronleuchter, Zauberpilz) */
   extra: boolean;
   /** Punkte bis zum Sieg, 0 = endlos (Host beendet) */
   punkte: number;
@@ -47,9 +47,10 @@ export const PUNKTE = [5, 10, 20, 0];
 export const KARTEN: { id: Karte; name: string; extra: string | null; info: string }[] = [
   { id: "bad", name: "Schwimmbad", extra: null, info: "Sprungbretter und tiefes Wasser" },
   { id: "bau", name: "Baustelle", extra: "Abrissbirne", info: "Gerüste und fahrende Bühnen" },
-  { id: "all", name: "Weltraum", extra: "Wenig Schwerkraft", info: "Hoch springen, im Flug blocken" },
+  { id: "all", name: "Weltraum", extra: "Wenig Schwerkraft", info: "Über Planeten hoch hinaus" },
   { id: "kol", name: "Kolosseum", extra: null, info: "Keine Löcher, nur Kampf" },
   { id: "sch", name: "Schloss", extra: "Kronleuchter", info: "Triff die Kette, dann kracht es" },
+  { id: "wald", name: "Hexenwald", extra: "Zauberpilz", info: "Spring auf den großen Pilz" },
 ];
 export const WAFFEN: { id: Waffe; name: string }[] = [
   { id: "wechsel", name: "Mix" },

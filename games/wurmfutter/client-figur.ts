@@ -31,9 +31,11 @@ export const FIGUR = (() => {
     return {
       i, ci, c0: COL[ci], stains: [], life: -1,
       hip: P(0, -34), chest: P(2, -58), head: P(5, -76), hF: P(22, -41), hB: P(-15, -60), fF: P(13, 0), fB: P(-13, 0),
-      sw: P(0, 0), sq: P(1, 1), rot: P(0, 0), face: 1, gait: 0, cyc: 0, x: 0, y: 0, lx: null, blink: 2, mood: "ruhig", sword: 1, hw: P(0, 0),
+      sw: P(0, 0), sq: P(1, 1), rot: P(0, 0), kipp: P(0, 0), face: 1, gait: 0, cyc: 0, x: 0, y: 0, lx: null, blink: 2, mood: "ruhig", sword: 1, hw: P(0, 0),
     };
   }
+
+  const BOHRT = 9, fwd = (f) => f.vx * f.face;
 
   /* Zielhaltung in Blickrichtung (x nach vorn, y nach oben negativ) */
   function pose(m, f, H, time) {
@@ -154,6 +156,7 @@ export const FIGUR = (() => {
       : f.st === "spawn" || f.st === "win" ? "juhu"
       : !foeUp || T.running ? "irre" : "ruhig";
     m.look = clamp((foe.x - f.x) * f.face / 60, -1, 1); m.lookY = clamp((foe.y - f.y) / 120, -1, 1);
+    m.fx = f.fx; m.fxT = f.fxT; m.time = time; m.ground = f.ground; if (f.fx === "gnom") spring(m.kipp, f.st === "bohr" ? (f.t < BOHRT ? 0.95 : 1.5 + clamp(f.vy * 0.07, -0.3, 0.4)) : clamp(fwd(f) * 0.035, -0.1, 0.28), 0, 900, 0.75, adt);
     m.sword = f.sword ? 1 : 0; m.wpn = f.wpn; m.st = f.st; m.ft = f.t; m.cd = f.cd; m.dash = f.dash;
   }
 
@@ -347,12 +350,46 @@ export const FIGUR = (() => {
     if (gl) glove(g, J.hF.x, J.hF.y, turn(J.hF, sh), load);
   }
 
+  /*
+   * Gnom: klein, langer Kopf, der oben spitz zuläuft (kein Hut!). Der Kopf ist der Bohrer:
+   * Beim Angriff kippt der ganze Körper nach vorn, und die Rillen drehen sich.
+   */
+  function gnomDraw(g, m) {
+    const c = m.c, bohrt = m.st === "bohr", flug = bohrt && m.ft >= BOHRT, s = Math.sin(m.cyc * Math.PI * 2) * m.gait, dreh = bohrt ? m.time * (flug ? 5.5 : 3) : 0, w = Math.sin(m.time * 3.4 + m.i) * 0.8, a = m.kipp.x, hoch = flug ? -9 : bohrt ? -5 : 0;
+    // Füße
+    if (!flug) for (const [x, q, col] of [[-6, -s, c.shade], [6, s, c.base]]) { const fx = x + q * 9, fy = Math.min(0, -Math.max(0, m.ground === false ? 5 : Math.cos(m.cyc * 6.283 + (q === s ? 0 : 3.14)) * 5 * m.gait)); limb(g, { x: x * 0.6, y: -13 }, { x: fx, y: fy - 4 }, 12, 0, 7, c.shade); oval(g, fx + 2.6, fy - 3.6, 8, 4.2, 0, c.deep); oval(g, fx + 2.8, fy - 4.2, 6.6, 3.2, 0, col); }
+    g.save(); g.translate(0, -15 + hoch + w * 0.3); g.rotate(a);
+    if (flug) { for (const q of [-1, 1]) { const y = 21 + Math.sin(m.time * 26 + q) * 3; limb(g, { x: q * 5, y: 5 }, { x: q * 6, y }, 16, 0, 6.5, c.shade); oval(g, q * 6, y + 2, 4.6, 7, 0, c.base); } }
+    if (flug) for (let k = 0; k < 3; k++) { const y = -58 + ((dreh * 26 + k * 22) % 66), r = 9 + (y + 58) * 0.42; g.globalAlpha = 0.85 - (y + 58) / 90; g.strokeStyle = "#fff"; g.lineWidth = 3; g.beginPath(); g.ellipse(0, y, r + 7, 5 + r * 0.16, 0, 0.2, 2.9); g.stroke(); } g.globalAlpha = 1;      // Windringe
+    // Hand hinten, Körper, Hand vorn
+    const hv = bohrt ? [-13, 9] : [-15 - s * 5, -1 + w], hn = bohrt ? [13, 9] : [16 + s * 5, -1 - w]; limb(g, { x: -7, y: -7 }, { x: hv[0], y: hv[1] }, 14, 0.6, 5.6, c.shade); circ(g, hv[0], hv[1], 4.8, c.shade);
+    oval(g, 0, 0, 13, 13.5, 0, c.deep); oval(g, 0.4, -0.6, 11.8, 12.2, 0, c.base); g.fillStyle = "#5b3a26"; g.beginPath(); g.moveTo(-12, 3); g.quadraticCurveTo(0, 8, 12.6, 3); g.lineTo(12, 7.4); g.quadraticCurveTo(0, 12.4, -11.4, 7.4); g.fill(); g.fillStyle = "#ffd257"; g.beginPath(); g.roundRect(0, 4.6, 7, 6, 1.6); g.fill();
+    // Kopf: unten rund, nach oben ein gedrehter Kegel mit leicht krummer Spitze
+    const kx = bohrt ? 0 : -m.hw.x * 0.5 - 3, ky = -61 - (bohrt ? 3 : m.hw.y * 0.3), L = [-15, -18], R = [15.4, -18];
+    for (const q of [-1, 1]) { g.fillStyle = q < 0 ? c.deep : c.shade; g.beginPath(); g.moveTo(q * 11, -25); g.quadraticCurveTo(q * 25, -34 + w, q * 31, -27 + w); g.quadraticCurveTo(q * 22, -17, q * 12, -15); g.fill(); }      // Ohren
+    const kegel = (d) => { g.beginPath(); g.moveTo(L[0] - d, L[1]); g.bezierCurveTo(-18 - d, -37, -8 - d, -40, kx - 1.2 - d * 0.5, ky - d * 1.6); g.quadraticCurveTo(kx, ky - 3 - d * 1.8, kx + 1.2 + d * 0.5, ky - d * 1.6); g.bezierCurveTo(9 + d, -40, 18.4 + d, -37, R[0] + d, R[1]); g.bezierCurveTo(16 + d, -4 + d, -15 - d, -4 + d, L[0] - d, L[1]); g.fill(); };
+    g.fillStyle = c.deep; kegel(1.8); g.fillStyle = c.base; kegel(0); g.save(); kegelPfad(); g.clip();
+    for (let k = 0; k < 4; k++) { const q = ((k + (dreh % 1) + 1) % 4) / 4, y = -37 - q * 25, r = 10 * (1 - q) + 3; g.strokeStyle = c.shade; g.lineWidth = 3.4 * Math.min(1, q * 5 + 0.25) * (1 - q * 0.45); g.beginPath(); g.moveTo(-r - 3 + kx * q, y + 3.5); g.quadraticCurveTo(kx * q, y + 9.5 - q * 4, r + 3 + kx * q, y - 3.5); g.stroke(); }
+    g.strokeStyle = c.light; g.lineWidth = 2; g.beginPath(); g.moveTo(-10.5, -22); g.quadraticCurveTo(-11, -34, -4.6, -40); g.stroke(); g.restore();
+    function kegelPfad() { g.beginPath(); g.moveTo(L[0], L[1]); g.bezierCurveTo(-18, -37, -8, -40, kx - 1.2, ky); g.lineTo(kx + 1.2, ky); g.bezierCurveTo(9, -40, 18.4, -37, R[0], R[1]); g.closePath(); }
+    // Bart, Nase, leuchtende Augen
+    g.fillStyle = "#cfe9dc"; g.beginPath(); g.moveTo(-8, -15); g.quadraticCurveTo(4, -11, 16, -15.5); g.quadraticCurveTo(15, -4, 11, 0); g.lineTo(9, -4); g.quadraticCurveTo(7, 4, 4 + w, 7); g.lineTo(2, -2); g.quadraticCurveTo(-2, 2, -4, 3); g.quadraticCurveTo(-9, -6, -8, -14); g.fill(); g.strokeStyle = "#8fb8aa"; g.lineWidth = 1.2; g.beginPath(); g.moveTo(4, -9); g.lineTo(4, 0); g.moveTo(9, -10); g.lineTo(8.6, -4); g.moveTo(-1.6, -9.6); g.lineTo(-2, -2.6); g.stroke();
+    if (bohrt || m.mood === "wut" || m.mood === "irre") { g.fillStyle = "#4a0f35"; g.beginPath(); g.ellipse(5.4, -11, 5, 2.6, 0, 0, 7); g.fill(); g.fillStyle = "#fff"; g.beginPath(); g.moveTo(2, -12.6); g.lineTo(4.4, -12.9); g.lineTo(3.2, -10); g.moveTo(6.6, -12.9); g.lineTo(9, -12.6); g.lineTo(7.8, -10); g.fill(); }
+    const zu = m.blink < 0; for (const [x, r] of [[0.4, 5.2], [11, 4.6]]) { circ(g, x, -25, r + 1.2, "rgba(23,32,43,.75)"); if (zu) { circ(g, x, -25, r, c.shade); continue; } circ(g, x, -25, r, "#eaffb0"); circ(g, x + (m.look || 0) * 1.5 + 0.4, -25 + (m.lookY || 0), 1.8, "#17202b"); }
+    if (!zu && (bohrt || m.mood === "wut")) for (const [x, r, q] of [[0.4, 5.2, 0.42], [11, 4.6, -0.42]]) { g.save(); g.beginPath(); g.arc(x, -25, r + 1.5, 0, 7); g.clip(); g.translate(x, -25); g.rotate(q); g.fillStyle = c.base; g.fillRect(-9, -11, 18, 9.4); g.fillStyle = c.deep; g.fillRect(-9, -2.4, 18, 1.5); g.restore(); }
+    oval(g, 7, -17.6, 5, 4.2, 0, c.shade); oval(g, 6.3, -18.6, 2.8, 2, -0.4, c.light);
+    limb(g, { x: 8, y: -6 }, { x: hn[0], y: hn[1] }, 14, 0.6, 6, c.shade); circ(g, hn[0], hn[1], 5.2, c.shade); circ(g, hn[0] - 0.4, hn[1] - 0.6, 4.2, c.base);
+    g.restore();
+    if (m.st === "bound") for (const y of [-12, -18, -24]) rope(g, [[-14, y + 2], [0, y + 4], [15, y]], 3);
+  }
+
   function drawLive(g, m) {
     m.c = COL[m.ci];
     g.save(); g.translate(m.x, m.y);
     const fx = Math.abs(m.face) < 0.5 ? 0.5 * (m.face < 0 ? -1 : 1) : m.face;
     g.scale(fx * m.sq.x, m.sq.y);
     if (m.rot.x) { g.translate(0, -15); g.rotate(m.rot.x); g.translate(0, 15); }
+    if (m.fx === "gnom") { gnomDraw(g, m); return g.restore(); }
     const lean = Math.atan2(m.chest.x - m.hip.x, m.hip.y - m.chest.y);
     draw(g, m, m, { headA: lean * 0.45 + clamp(m.head.vx * 0.0012, -0.3, 0.3), sw: m.sword && m.st !== "bound" ? { a: m.sw.x } : null });
     if (m.st === "bound") for (const y of [-35, -42, -49]) rope(g, [[m.hip.x - 15, y + 2], [m.hip.x, y + 5], [m.hip.x + 16, y]], 3.4);
@@ -364,7 +401,7 @@ export const FIGUR = (() => {
   function ragdoll(m, f, how, dir) {
     m.c = COL[m.ci];
     const r = { m: Object.assign({}, m, { dead: true, mood: "schreck", stains: m.stains.slice() }), dir: f.face, how, t: 0, rest: 0, p: {}, headOff: how === "fist" };
-    const push = { stab: [5.6, -4.6], throw: [8.2, -3.6], kick: [10.5, -5.4], fist: [3.4, -3], arrow: [8.6, -3.4], slam: [2.4, -7.5], crash: [-3.6, -4.8], water: [0, -1] }[how];
+    const push = { stab: [5.6, -4.6], throw: [8.2, -3.6], kick: [10.5, -5.4], fist: [3.4, -3], arrow: [8.6, -3.4], bohr: [8.8, -7.2], slam: [2.4, -7.5], crash: [-3.6, -4.8], water: [0, -1] }[how];
     for (const n of ["hip", "chest", "head", "hF", "hB", "fF", "fB"]) {
       const flat = how === "slam";                      // liegt schon, wenn er aufschlägt
       const x = flat ? m.x + dir * (-m[n].y - 42) : m.x + m.face * m[n].x, y = flat ? m.y - 9 - Math.abs(m[n].x) * 0.4 : Math.min(m.y + m[n].y, how === "water" ? 999 : m.y - 1);
@@ -381,7 +418,7 @@ export const FIGUR = (() => {
     let e = 0;
     const floor = (x, py) => {
       let y = MAP.pits.some(([a, b]) => x > a && x < b) ? (leicht ? 999 : 46) : 0; if (leicht && r.how === "water") return 999;
-      for (const p of [...MAP.plats, ...MAP.solids]) if (!p.mv && x > p.x0 && x < p.x1 && py <= p.y + 3) y = Math.min(y, p.y);
+      for (const p of [...MAP.plats, ...MAP.solids]) { const o = p.r ? p.y + (x - (p.x0 + p.x1) / 2) ** 2 / (2 * p.r) : p.y; if (!p.mv && x > p.x0 && x < p.x1 && py <= o + 3) y = Math.min(y, o); }
       return y;
     };
     for (const n in r.p) {

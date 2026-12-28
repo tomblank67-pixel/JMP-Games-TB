@@ -143,6 +143,120 @@ test("Rennen und Übertrag in die nächste Runde", () => {
   assert(START_DELAY_MS > 1000, "Zeit für den Countdown");
 });
 
+// ------------------------------------------------------------------ Karten: Hexenwald und Weltraum
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+const forest = (n = 2, seed = 1, team: number[] | null = null, extra = true): any =>
+  SIM.create({ goal: 0, stop: 8, seed, map: "wald", wpn: Array(n).fill("degen"), team, extra } as any);
+const put = (f: any, x: number, y: number, face: number) => Object.assign(f, { x, y, vx: 0, vy: 0, face, st: "free", t: 0, ground: y >= 0, plat: -1, safe: 0, fz: 0 });
+/** Figur auf den bereiten Pilz fallen lassen, Rückgabe: Ereignis */
+function drop(w: any): any {
+  put(w.f[0], (SIM.MAPS as any)[w.map].w / 2, -110, 1);
+  for (let t = 0; t < 60; t++) {
+    SIM.step(w, w.f.map(() => 0));
+    const e = w.ev.find((q: any) => q.k === "pilz");
+    if (e) return e;
+  }
+  return null;
+}
+const asGnom = (f: any) => Object.assign(f, { fx: "gnom", fxT: SIM.PILZ.dauer, sword: false, cd: 0 });
+
+test("Zauberpilz: lädt 15 Sekunden, trifft nur den Springer, wirkt 8 Sekunden", () => {
+  const w = forest();
+  assert(drop(w) === null, "am Anfang noch nicht bereit");
+  w.pilz = 0;
+  const e = drop(w);
+  assert(e && e.v === 0 && w.f[0].fx && w.f[0].vy < -5, "Wirkung und Sprung nach oben");
+  eq([w.f[1].fx, w.pilz], ["", 15 * 60], "der andere bekommt nichts, Pilz lädt");
+  put(w.f[0], 200, 0, 1);
+  put(w.f[1], 1500, 0, -1);
+  let off = 0;
+  let ready = 0;
+  for (let t = 1; t <= 901; t++) {
+    SIM.step(w, [0, 0]);
+    if (!off && !w.f[0].fx) off = t;
+    if (!ready && w.pilz === 0) ready = t;
+  }
+  assert(Math.abs(off - 480) <= 10 && Math.abs(ready - 900) <= 10, `Wirkung ${off}, bereit ${ready}`);
+  assert(w.f[0].sword, "danach wieder bewaffnet");
+  eq(forest(2, 1, null, false).pilz, -1, "Extra aus = kein Zauberpilz");
+});
+
+test("Zauberpilz: 25 % lahm, 25 % müder Arm, 30 % Schild, 20 % Gnom", () => {
+  const n: Record<string, number> = {};
+  for (let s = 1; s <= 2000; s++) {
+    const w = forest(2, s * 7919);
+    w.pilz = 0;
+    const fx = drop(w).fx;
+    n[fx] = (n[fx] ?? 0) + 1;
+  }
+  for (const [k, q] of [["lahm", 0.25], ["traege", 0.25], ["schild", 0.3], ["gnom", 0.2]] as const) assert(Math.abs(n[k] / 2000 - q) < 0.04, `${k}: ${n[k]}`);
+});
+
+test("Gnom: bohrt sich durch, ist dabei unverwundbar, danach 1,5 s Pause", () => {
+  const w = forest();
+  put(w.f[0], 500, 0, 1);
+  put(w.f[1], 590, 0, -1);
+  asGnom(w.f[0]);
+  let hit = "";
+  for (let t = 0; t < 40; t++) {
+    SIM.step(w, [t === 0 ? SIM.A : 0, t === 4 ? SIM.A : 0]); // der andere sticht mitten hinein
+    for (const e of w.ev) if (e.k === "kill") hit += `${e.v}:${e.how} `;
+  }
+  eq(hit, "1:bohr ", "nur der andere ist hin");
+  const g = forest();
+  put(g.f[0], 300, 0, 1);
+  put(g.f[1], 1500, 0, -1);
+  asGnom(g.f[0]);
+  const starts: number[] = [];
+  for (let t = 0; t < 300; t++) {
+    SIM.step(g, [t % 6 === 0 ? SIM.A : 0, 0]);
+    if (g.ev.some((e: any) => e.k === "bohrflug")) starts.push(t);
+  }
+  assert(starts.length >= 2 && starts[1] - starts[0] >= 90, `Pause: ${starts}`);
+});
+
+test("Gnom: am Schild prallt er ab und ist dann angreifbar", () => {
+  const w = forest();
+  put(w.f[0], 500, 0, 1);
+  put(w.f[1], 600, 0, -1);
+  asGnom(w.f[0]);
+  const seen: string[] = [];
+  for (let t = 0; t < 60 && !seen.includes("prall"); t++) {
+    SIM.step(w, [t === 0 ? SIM.A : 0, SIM.B]);
+    for (const e of w.ev) seen.push(e.k);
+  }
+  assert(seen.includes("prall") && !seen.includes("kill"), "abgeprallt, niemand tot");
+  eq(w.f[0].st, "down", "liegt");
+  assert(w.f[1].sh > 0 && w.f[1].st === "block", "ein Schild hält das aus");
+});
+
+test("Gnom: den Partner haut er nur um", () => {
+  const w = forest(4, 3, [0, 0, 1, 1]);
+  put(w.f[0], 600, 0, 1);
+  put(w.f[1], 690, 0, -1);
+  put(w.f[2], 2300, 0, -1);
+  put(w.f[3], 2350, 0, -1);
+  asGnom(w.f[0]);
+  const seen: string[] = [];
+  for (let t = 0; t < 40; t++) {
+    SIM.step(w, [t === 0 ? SIM.A : 0, 0, 0, 0]);
+    for (const e of w.ev) if (e.v === 1) seen.push(e.k);
+  }
+  assert(seen.includes("knock") && !seen.includes("kill"), `Partner: ${seen}`);
+});
+
+test("Weltraum: die Station hat keine Löcher, unter jeder Startfläche ist Boden", () => {
+  for (const id of ["all", "all4"]) {
+    const M = (SIM.MAPS as any)[id];
+    eq(M.pits.length, 2, `${id}: nur außen geht es runter`);
+    const [a, b] = [M.pits[0][1], M.pits[1][0]];
+    assert(b - a > M.w * 0.5, `${id}: Station ist mindestens halb so breit wie die Karte`);
+    for (const x of M.start) assert(x > a + 40 && x < b - 40, `${id}: Start auf der Station`);
+    assert(M.plats.filter((p: any) => p.r).length >= 6, `${id}: Planeten zum Draufspringen`);
+  }
+});
+
 // ------------------------------------------------------------------ Netz
 
 const CREATE = { goal: 0, stop: 8 };
@@ -274,7 +388,7 @@ class Lab {
   }
 }
 
-for (const map of ["bad", "bau", "all", "kol", "sch"]) {
+for (const map of ["bad", "bau", "all", "kol", "sch", "wald"]) {
   test(`Netz: vier Handys, 40–90 ms Verzögerung, Karte ${map}`, () => {
     const lab = new Lab(4, 4, map, 4711, (r) => 2.5 + r() * 3);
     lab.peers[1].rate = 1.004; // Uhren gehen nie ganz gleich

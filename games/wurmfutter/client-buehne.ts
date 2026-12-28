@@ -1,5 +1,6 @@
 // @ts-nocheck – Zeichen-Code aus dem Prototyp (Farben = Bildinhalt)
 import { FIGUR } from "./client-figur";
+import { hexenwald, weltraum } from "./client-orte";
 import { SIM } from "./logic";
 
 /* Orte (Schwimmbad, Baustelle, Rennstrecke), Farbspritzer und Teilchen */
@@ -16,14 +17,12 @@ export const BUEHNE = (() => {
   };
   const wall = layer(), floor = layer(), oldWall = layer(), oldFloor = layer();   // frisch / getrocknet
   function sizeLayers() {
-    W = MAP.w; DS = W > 3000 ? 1 : W > 2000 ? 1.25 : 1.6;
+    W = MAP.w; DS = W > 2600 ? 1 : W > 1800 ? 1.25 : 1.6;
     for (const l of [wall, floor, oldWall, oldFloor]) { l.c.width = Math.round(W * DS); l.c.height = Math.round((60 - TOP) * DS); l.g.setTransform(DS, 0, 0, DS, 0, -TOP * DS); }
   }
   const wipe = (list) => { for (const l of list) { l.g.save(); l.g.setTransform(1, 0, 0, 1, 0, 0); l.g.clearRect(0, 0, l.c.width, l.c.height); l.g.restore(); } };
 
-  /* Raumstation: Rückwand gibt es nur hinter den Modulen */
-  const module = () => { const k = [0, ...MAP.pits.flat(), W], L = []; for (let i = 0; i < k.length; i += 2) L.push([k[i] + (i ? 14 : -40), k[i + 1] - (k[i + 1] < W ? 14 : -40)]); return L; };
-  const HULL = -178, inHull = (x, y) => MAP.id !== "all" || y > HULL + 14 && module().some(([a, b]) => x > a + 8 && x < b - 8);
+  const inHull = (x, y) => MAP.id !== "all" || ALL.innen(x, y);        // Weltraum: Rückwand gibt es nur an der Station
   function wallSplat(x, y, r, col, dir = 0) {
     const g = wall.g; if (!inHull(x, y)) return;
     const shape = (ox, oy, k, c) => {
@@ -90,7 +89,7 @@ export const BUEHNE = (() => {
   const capFly = (x, y, dir) => add({ k: "cap", x, y, vx: dir * rand(2, 5), vy: rand(-11, -8), a: 0, dir, t: 0, life: 400 });
   function ground(x, py) {
     let y = overPit(x) ? 400 : 0;
-    for (const p of [...MAP.plats, ...MAP.solids]) if (!p.mv && x > p.x0 && x < p.x1 && py <= p.y + 1) y = Math.min(y, p.y);
+    for (const p of [...MAP.plats, ...MAP.solids]) if (!p.mv && x > p.x0 && x < p.x1 && py <= SIM.top(p, x) + 1) y = Math.min(y, SIM.top(p, x));
     return y;
   }
   /* Schwerelos: Tropfen, Augen und Brocken bremsen ab, wabern und treiben davon */
@@ -106,10 +105,14 @@ export const BUEHNE = (() => {
     }
     return false;
   }
+  /* Sporenwolke des Zauberpilzes: steigt kurz auf und verzieht sich */
+  const SPOREN = { lahm: ["#8a63c9", "#5f3f9e", "#b7a0e0"], traege: ["#c98b4e", "#8f5a34", "#e6bd8c"], schild: ["#6fe0ff", "#3f9fe0", "#d5f7ff"], gnom: ["#ff8be9", "#b45cff", "#ffe0fa"] };
+  function sporen(x, y, art, n = 46, weit = 1) { const C = SPOREN[art] || SPOREN.gnom; for (let i = 0; i < n; i++) add({ k: "spore", x: x + rand(-46, 46) * weit, y: y + rand(-6, 14), vx: rand(-3.2, 3.2) * weit, vy: rand(-7.5, -0.6) * weit, r: rand(5, 19) * (0.5 + weit * 0.5), c: C[i % 3], t: 0, life: rand(34, 78), a: rand(0.3, 0.62) }); }
   const line = (x, y, len) => add({ k: "line", x, y, len, t: 0, life: 11, vx: 0, vy: 0 });
   function tick(frozen) {
     for (const b of bits) {
       if (frozen && b.k !== "star" && b.k !== "ring") { continue; }
+      if (b.k === "spore") { b.t++; b.vx *= 0.93; b.vy = b.vy * 0.93 - 0.035; b.x += b.vx + Math.sin(b.t * 0.08 + b.r) * 0.35; b.y += b.vy; b.r *= 1.008; if (b.t > b.life) b.gone = 1; continue; }
       if (leicht && schwebt(b)) continue;
       b.t++;
       if (b.k === "ring") { if (b.t > b.life) b.gone = 1; continue; }
@@ -145,6 +148,7 @@ export const BUEHNE = (() => {
   function drawBits(g, behind) {
     for (const b of bits) {
       if (behind !== (b.k === "star" || b.k === "ring" || b.k === "line" || b.k === "puff")) continue;
+      if (b.k === "spore") { const q = b.t / b.life; g.globalAlpha = b.a * Math.min(1, b.t / 5) * (1 - q * q); circ(g, b.x, b.y, b.r, b.c); g.globalAlpha = 1; continue; }
       if (b.k === "line") { g.globalAlpha = 0.6 * (1 - b.t / b.life); g.strokeStyle = "#fff"; g.lineWidth = 3.4 * (1 - b.t / b.life); g.lineCap = "round"; g.beginPath(); g.moveTo(b.x, b.y); g.lineTo(b.x - b.len, b.y); g.stroke(); g.globalAlpha = 1; continue; }
       if (b.k === "ring") { const q = 1 - (1 - b.t / b.life) ** 2; g.globalAlpha = 1 - b.t / b.life; for (const [c, w] of [["#17353d", 13], ["#fff", 7]]) { g.strokeStyle = c; g.lineWidth = w * (1 - q * 0.7); g.beginPath(); g.ellipse(b.x, b.y, b.r * q, b.r * q * 0.2, 0, 0, 7); g.stroke(); } g.globalAlpha = 1; continue; }
       if (b.k === "cap") { g.save(); g.translate(b.x, b.y); g.scale(b.dir, 1); g.rotate(b.a * b.dir); g.translate(0, 12); FIGUR.cap(g); g.restore(); continue; }
@@ -251,7 +255,7 @@ export const BUEHNE = (() => {
     drawLayer(g, oldFloor, v); drawLayer(g, floor, v);
   }
   function front(g, v, time) {
-    if (MAP.id === "all" || MAP.id === "kol") return; if (MAP.id === "sch") return frontSch(g, v, time);
+    if (MAP.id === "all" || MAP.id === "kol") return; if (MAP.id === "wald") return WALD.front(g, v, time); if (MAP.id === "sch") return frontSch(g, v, time);
     const b = v.y + v.h;
     for (const [P0, P1] of MAP.pits) {
       const bau = MAP.id === "bau" || MAP.id === "rennen" && (P0 < 1000 || P0 > 4000);
@@ -410,55 +414,9 @@ export const BUEHNE = (() => {
     if (up > 0) wormDraw(g, worm.x, 150 * up, Math.max(0.04, bite), worm.x < 2500 ? 1 : -1, true);
   }
   function doorTick(w) { for (let k = 1; k < 5; k++) { const open = w.prio === 0 ? k > w.room : w.prio === 1 ? k <= w.room : false; doors[k] = clamp(doors[k] + (open ? 0.09 : -0.12), 0, 1); } }
-  /* ---------- Raumstation ---------- */
-  const sterne = Array.from({ length: 150 }, (_, i) => ({ x: (i * 263) % 1000 / 1000, y: (i * 149) % 997 / 997, s: 1 + (i * 7) % 5 * 0.45, f: 0.05 + (i % 3) * 0.05, p: i }));
-  function backAll(g, v, time) {
-    const l = v.x - v.w / 2, r = v.x + v.w / 2, t = v.y, b = v.y + v.h, mid = W / 2, o = (v.x - mid);
-    const sky = g.createLinearGradient(0, t, 0, b); sky.addColorStop(0, "#0a0d2e"); sky.addColorStop(0.55, "#251a5c"); sky.addColorStop(1, "#4a2a78"); g.fillStyle = sky; g.fillRect(l, t, v.w, v.h);
-    // Nebel und Sterne
-    for (const [x, y, rx, ry, a, c] of [[-420, -330, 420, 90, -0.2, "rgba(214,92,190,.13)"], [380, -120, 460, 110, 0.18, "rgba(80,150,255,.13)"], [60, 90, 520, 100, -0.1, "rgba(214,92,190,.12)"]]) oval(g, mid + x + o * 0.85, y, rx, ry, a, c);
-    for (const s of sterne) { const w = v.w * 1.3, x = l - v.w * 0.15 + (((s.x * w - o * s.f) % w) + w) % w, y = t + ((s.y * v.h * 1.2 - v.y * s.f) % (v.h * 1.2) + v.h * 1.2) % (v.h * 1.2); g.globalAlpha = 0.55 + 0.45 * Math.sin(time * 1.4 + s.p * 2.1); circ(g, x, y, s.s, s.p % 9 ? "#dfe6ff" : "#ffe3a1"); } g.globalAlpha = 1;
-    // großer Ringplanet, kleiner Mond
-    const px = mid + 250 + o * 0.86, py = -330 + v.y * 0.1; g.save(); g.translate(px, py); g.rotate(-0.32);
-    const ring = (a0, a1) => { for (const [k, c, q] of [[1, "#ffcf8a", 13], [1.17, "#e98a6b", 7]]) { g.strokeStyle = c; g.lineWidth = q; g.beginPath(); g.ellipse(0, 0, 176 * k, 40 * k, 0, a0, a1); g.stroke(); } };
-    ring(Math.PI, Math.PI * 2); circ(g, 0, 0, 104, "#ff8f5c"); g.save(); g.beginPath(); g.arc(0, 0, 104, 0, 7); g.clip(); for (const [y, h, c] of [[-70, 24, "#ffb27a"], [-26, 15, "#e8693f"], [6, 30, "#ffb27a"], [56, 20, "#e8693f"]]) { g.fillStyle = c; g.beginPath(); g.ellipse(0, y, 130, h * 0.5, 0, 0, 7); g.fill(); } oval(g, 44, 34, 112, 118, 0.3, "rgba(70,20,80,.28)"); circ(g, 0, 0, 0, "#fff"); g.restore(); ring(0, Math.PI); g.restore();
-    circ(g, mid - 520 + o * 0.8, -420, 34, "#7fd6d0"); circ(g, mid - 510 + o * 0.8, -412, 9, "#57b3b0"); circ(g, mid - 534 + o * 0.8, -430, 6, "#57b3b0");
-    // Verbindungsrohre zwischen den Modulen, ganz hinten
-    g.fillStyle = "#26335e"; g.fillRect(-60, -98, W + 120, 26); g.fillStyle = "#31416f"; g.fillRect(-60, -98, W + 120, 10); g.fillStyle = "#1c2748"; for (let x = 20; x < W; x += 58) if (x > l - 10 && x < r + 10) g.fillRect(x, -101, 7, 32);
-    // Module: Rückwand mit Paneelen, Bullaugen und Streifen
-    module().forEach(([x0, x1], n) => {
-      if (x1 < l || x0 > r) return; const w = x1 - x0;
-      g.fillStyle = "#1c2748"; g.beginPath(); g.roundRect(x0 - 5, HULL - 5, w + 10, 190, 26); g.fill(); g.fillStyle = "#43568a"; g.beginPath(); g.roundRect(x0, HULL, w, 184, 22); g.fill();
-      g.fillStyle = "#53689f"; g.beginPath(); g.roundRect(x0 + 6, HULL + 6, w - 12, 22, 14); g.fill();
-      g.strokeStyle = "rgba(24,34,68,.5)"; g.lineWidth = 2; g.beginPath(); for (let x = x0 + 74; x < x1 - 30; x += 94) { g.moveTo(x, HULL + 32); g.lineTo(x, -4); } g.moveTo(x0 + 4, -46); g.lineTo(x1 - 4, -46); g.stroke();
-      g.fillStyle = "#ff8a4d"; g.fillRect(x0 + 2, -42, w - 4, 8);
-      for (let x = x0 + 121, k = 0; x < x1 - 40; x += 188, k++) { circ(g, x, -104, 34, "#1c2748"); circ(g, x, -104, 30, "#c9d8f5"); circ(g, x, -104, 23, "#141a45"); for (let q = 0; q < 4; q++) circ(g, x - 13 + (q * 17 + n * 7 + k * 5) % 27, -114 + (q * 11 + k * 3) % 24, 1.3, "#fff"); g.fillStyle = "rgba(255,255,255,.2)"; g.beginPath(); g.moveTo(x - 17, -92); g.lineTo(x + 1, -126); g.lineTo(x + 10, -123); g.lineTo(x - 8, -86); g.fill(); }
-      for (let x = x0 + 40; x < x1 - 20; x += 188) { const on = Math.sin(time * 2.4 + x) > 0; circ(g, x, HULL + 17, 5, "#1c2748"); circ(g, x, HULL + 17, 3.2, on ? "#7dffb0" : "#3f8f74"); }
-    });
-    const m = module()[Math.floor(module().length / 2)], cx = Math.min(m[1] - 90, (m[0] + m[1]) / 2 + 47); if (cx > l - 120 && cx < r + 120) { g.save(); g.translate(cx, -70); g.rotate(-0.03); g.fillStyle = "#1c2748"; g.beginPath(); g.roundRect(-62, -23, 128, 52, 7); g.fill(); g.fillStyle = "#fff3d6"; g.beginPath(); g.roundRect(-64, -26, 128, 52, 7); g.fill(); g.fillStyle = "#1c2748"; g.textAlign = "center"; g.font = "16px 'Wurm Lilita', Impact, sans-serif"; g.fillText("Bitte nicht", 0, -5); g.fillStyle = "#e0456a"; g.fillText("abdriften!", 0, 15); g.restore(); }
-    // Farbe klebt nur an den Modulen
-    g.save(); g.beginPath(); for (const [x0, x1] of module()) g.roundRect(x0, HULL, x1 - x0, 184, 22); g.clip(); drawLayer(g, oldWall, v); drawLayer(g, wall, v); g.restore();
-  }
-  function plate(g, p, time, rot) {
-    const w = p.x1 - p.x0, m = (p.x0 + p.x1) / 2; g.globalAlpha = 0.3 + 0.1 * Math.sin(time * 5 + p.x0); oval(g, m, p.y + 26, w * 0.36, 15, 0, "#6fe9ff"); g.globalAlpha = 1;
-    g.fillStyle = "#1c2748"; g.beginPath(); g.moveTo(p.x0 + 14, p.y + 8); g.lineTo(p.x1 - 14, p.y + 8); g.lineTo(p.x1 - 34, p.y + 23); g.lineTo(p.x0 + 34, p.y + 23); g.fill(); g.fillStyle = "#6fe9ff"; g.fillRect(m - w * 0.2, p.y + 19, w * 0.4, 3.4);
-    g.fillStyle = "#1c2748"; g.beginPath(); g.roundRect(p.x0 - 6, p.y - 4, w + 12, 17, 8); g.fill(); g.fillStyle = rot ? "#ff8a4d" : "#8fa5d6"; g.beginPath(); g.roundRect(p.x0 - 4, p.y - 2, w + 8, 13, 6); g.fill(); g.fillStyle = rot ? "#ffc09a" : "#eaf1ff"; g.beginPath(); g.roundRect(p.x0 - 4, p.y - 3, w + 8, 7, 4); g.fill();
-  }
-  function deckAll(g, v, time) {
-    const l = v.x - v.w / 2, r = v.x + v.w / 2, k = [0, ...MAP.pits.flat(), W];
-    for (let i = 0; i < k.length; i += 2) {
-      const a = i ? k[i] : -60, b = k[i + 1] < W ? k[i + 1] : W + 60; if (b < l || a > r) continue; const w = b - a, m = (a + b) / 2;
-      for (const x of [a + w * 0.22, b - w * 0.22]) { const f = 26 + Math.sin(time * 22 + x) * 5; g.fillStyle = "rgba(111,233,255,.35)"; g.beginPath(); g.moveTo(x - 17, 88); g.quadraticCurveTo(x, 104 + f * 1.8, x + 17, 88); g.fill(); g.fillStyle = "#e8fdff"; g.beginPath(); g.moveTo(x - 9, 88); g.quadraticCurveTo(x, 94 + f, x + 9, 88); g.fill(); g.fillStyle = "#1c2748"; g.beginPath(); g.moveTo(x - 15, 60); g.lineTo(x + 15, 60); g.lineTo(x + 23, 90); g.lineTo(x - 23, 90); g.fill(); }
-      g.fillStyle = "#1c2748"; g.beginPath(); g.roundRect(a - 4, -4, w + 8, 76, [6, 6, 34, 34]); g.fill(); g.fillStyle = "#5a6fa8"; g.beginPath(); g.roundRect(a, 0, w, 67, [2, 2, 30, 30]); g.fill(); g.fillStyle = "#475a8f"; g.beginPath(); g.roundRect(a, 36, w, 31, [0, 0, 30, 30]); g.fill();
-      g.fillStyle = "#2c3a68"; for (let x = a + 44; x < b - 60; x += 74) { g.beginPath(); g.roundRect(x, 27, 40, 11, 5); g.fill(); }
-      g.fillStyle = "#c3d2f2"; g.fillRect(a, -5, w, 18); g.fillStyle = "#f1f6ff"; g.fillRect(a, -5, w, 5); g.fillStyle = "#7f94c8"; g.fillRect(a, 13, w, 4);
-      for (const [x, d] of [[k[i], 1], [k[i + 1], -1]]) if (x > 0 && x < W) for (let q = 0; q < 3; q++) { g.fillStyle = q % 2 ? "#1c2748" : "#ffc93d"; g.fillRect(d > 0 ? x + q * 8 : x - q * 8 - 8, -5, 8, 18); }
-    }
-    for (const p of MAP.plats) if (!p.mv && p.x1 > l - 20 && p.x0 < r + 20) plate(g, p, time, false);
-    for (const p of MAP.solids) { const w = p.x1 - p.x0; g.fillStyle = "#1c2748"; g.beginPath(); g.roundRect(p.x0 - 3, p.y - 3, w + 6, -p.y + 3, 8); g.fill(); g.fillStyle = "#e9a23b"; g.beginPath(); g.roundRect(p.x0, p.y, w, -p.y, 6); g.fill(); g.fillStyle = "#ffcf6b"; g.beginPath(); g.roundRect(p.x0 + 3, p.y + 2, w - 6, 10, 4); g.fill(); g.fillStyle = "#1c2748"; g.beginPath(); g.roundRect(p.x0 + 12, p.y + 19, w - 24, 24, 4); g.fill(); g.fillStyle = "#7dffb0"; for (let q = 0; q < 3; q++) g.fillRect(p.x0 + 17, p.y + 24 + q * 6, (w - 34) * (0.45 + 0.5 * Math.abs(Math.sin(time * 1.3 + q * 2))), 2.6); }
-    drawLayer(g, oldFloor, v); drawLayer(g, floor, v);
-    for (const q of MAP.plats) if (q.mv) { const p = SIM.platAt(q, TK); plate(g, p, time, true); const m = (p.x0 + p.x1) / 2; circ(g, m, p.y + 4, 4.4, "#1c2748"); circ(g, m, p.y + 4, 2.8, Math.sin(time * 6) > 0 ? "#ff5a5a" : "#7c2f3e"); }
-  }
+  /* ---------- Weltraum und Hexenwald: siehe client-orte.ts ---------- */
+  const K = { get MAP() { return MAP; }, get W() { return W; }, get TK() { return TK; }, pilz: -1, wand: (g, v) => { drawLayer(g, oldWall, v); drawLayer(g, wall, v); }, boden: (g, v) => { drawLayer(g, oldFloor, v); drawLayer(g, floor, v); } };
+  const ALL = weltraum(K), WALD = hexenwald(K);
   /* Abgedriftet: eine Wolke aus kleinen Ringen, sonst Stille */
   const drift = (x) => { for (let i = 0; i < 14; i++) add({ k: "dust", x: x + rand(-20, 20), y: rand(20, 70), vx: rand(-1.6, 1.6), vy: rand(-1.2, 1.2), r: rand(3, 7), t: 0, life: rand(24, 50) }); };
   /* ---------- Kolosseum am Abend ---------- */
@@ -648,13 +606,14 @@ export const BUEHNE = (() => {
       g.restore();
     });
   }
-  const THEME = { sch: [backSch, deckSch], kol: [backKol, deckKol], all: [backAll, deckAll], bad: [backBad, deckBad], bau: [backBau, deckBau], rennen: [backRennen, deckRennen] };
+  const THEME = { sch: [backSch, deckSch], kol: [backKol, deckKol], all: [ALL.back, ALL.deck], wald: [WALD.back, WALD.deck], bad: [backBad, deckBad], bau: [backBau, deckBau], rennen: [backRennen, deckRennen] };
   // Mauer hinter dem Kartenrand
   function sides(g, v) {
-    const c = { bad: ["#075562", "#0a6876"], bau: ["#1b1650", "#2c2267"], rennen: ["#14304a", "#1c4460"], all: ["#1c2748", "#2b3a66"], kol: ["#5a3052", "#7b4060"], sch: ["#0a0d1a", "#141a2d"] }[MAP.id], l = v.x - v.w / 2, r = v.x + v.w / 2;
+    if (MAP.id === "all") return;                     // Weltraum: links und rechts geht es einfach weiter
+    const c = { bad: ["#075562", "#0a6876"], bau: ["#1b1650", "#2c2267"], rennen: ["#14304a", "#1c4460"], wald: ["#0c0920", "#1b1433"], kol: ["#5a3052", "#7b4060"], sch: ["#0a0d1a", "#141a2d"] }[MAP.id], l = v.x - v.w / 2, r = v.x + v.w / 2;
     for (const [x0, x1, e] of [[l - 2, 0, -9], [MAP.w, r + 2, 0]]) if (x1 > x0) { g.fillStyle = c[1]; g.fillRect(x0, v.y - 5, x1 - x0, v.h + 10); g.fillStyle = c[0]; g.fillRect(e ? -9 : MAP.w, v.y - 5, 9, v.h + 10); }
   }
-  const back = (g, v, time, tk) => { TK = tk; THEME[MAP.id][0](g, v, time); };
+  const back = (g, v, time, tk, pilz = -1) => { TK = tk; K.pilz = pilz; THEME[MAP.id][0](g, v, time); };
   const deck = (g, v, time) => THEME[MAP.id][1](g, v, time);
   function drawLayer(g, L, v) {
     const x0 = clamp(v.x - v.w / 2, 0, W), x1 = clamp(v.x + v.w / 2, 0, W), y0 = clamp(v.y, TOP, 60), y1 = clamp(v.y + v.h, TOP, 60);
@@ -670,8 +629,8 @@ export const BUEHNE = (() => {
     }
     wipe([wall, floor]);
   }
-  const reset = (map, extra = true) => { MAP = SIM.MAPS[map]; leicht = !!MAP.g && extra; TOP = Math.min(-430, (MAP.top || 0) - 90); bits = []; doors.fill(0); worm = null; springs = MAP.plats.map(() => ({ a: 0, v: 0 })); sizeLayers(); };
+  const reset = (map, extra = true) => { MAP = SIM.MAPS[map]; leicht = !!MAP.g && extra; TOP = Math.min(-430, (MAP.top || 0) - 90); bits = []; doors.fill(0); worm = null; springs = MAP.plats.map(() => ({ a: 0, v: 0 })); sizeLayers(); ALL.frei(); WALD.frei(); };
   // Raum verlassen: große Bilder freigeben (reset() legt sie neu an)
-  const frei = () => { for (const l of [wall, floor, oldWall, oldFloor]) l.c.width = l.c.height = 0; halle = null; halleW = 0; bits = []; };
-  return { frei, blitz, luster, cheer, get leicht() { return leicht; }, drift, sides, feed, wormFront, doorTick, back, deck, front, drawBits, tick, burst, line, ball, eyes, sparks, dust, water, star, crater, impact, puff, capFly, ring, wallSplat, floorSplat, floor, reset, dry, boing };
+  const frei = () => { for (const l of [wall, floor, oldWall, oldFloor]) l.c.width = l.c.height = 0; halle = null; halleW = 0; bits = []; ALL.frei(); WALD.frei(); };
+  return { sporen, frei, blitz, luster, cheer, get leicht() { return leicht; }, drift, sides, feed, wormFront, doorTick, back, deck, front, drawBits, tick, burst, line, ball, eyes, sparks, dust, water, star, crater, impact, puff, capFly, ring, wallSplat, floorSplat, floor, reset, dry, boing };
 })();

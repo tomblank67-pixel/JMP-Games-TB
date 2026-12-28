@@ -16,6 +16,7 @@ export const SIM = (() => {
   const L = 1, R = 2, U = 4, D = 8, A = 16, J = 32, B = 64;
   /* plats: von unten durchspringbar · solids: feste Hindernisse · mv: fährt hin und her · ball: Abrissbirne */
   const mirror = (list, w) => list.flatMap((p) => Array.isArray(p) ? [p, [w - p[1], w - p[0]]] : p.x !== undefined ? [p, { ...p, x: w - p.x }] : [p, { ...p, x0: w - p.x1, x1: w - p.x0 }]);
+  const planet = (x, y, r, b) => ({ x0: x - b, x1: x + b, y, r });      // oben rund: b = halbe Breite zum Stehen
   const MAPS = {
     bad: {
       id: "bad", w: 1700, start: [560, 735], pits: [[795, 895]], wet: [[500, 690], [1010, 1120]], solids: [{ x0: 418, x1: 466, y: -52 }, { x0: 1150, x1: 1198, y: -52 }],
@@ -46,18 +47,38 @@ export const SIM = (() => {
       ],
       ball: { x: 1220, y: -640, len: 580, r: 27, amp: 0.3, per: 300 },
     },
-    // Raumstation: einzelne Module mit Lücken, geringe Schwerkraft (g), höchste Plattform = top
+    // Weltraum: eine große Station in der Mitte (offen = links und rechts nur Leere), kleine Planeten (r = Radius, oben rund) führen
+    // nach oben zur Aussichtsplattform. Alle Abstände gehen auch ohne die geringe Schwerkraft (g).
     all: {
-      id: "all", w: 1800, g: 0.6, top: -360, start: [740, 1060], pits: mirror([[400, 620]], 1800), wet: [],
-      solids: mirror([{ x0: 130, x1: 190, y: -54 }], 1800),
-      plats: [...mirror([{ x0: 230, x1: 380, y: -120 }, { x0: 445, x1: 575, y: -230 }, { x0: 600, x1: 730, y: -112 }], 1800), { x0: 800, x1: 1000, y: -215 }, { x0: 820, x1: 980, y: -350, mv: [230, 0, 760] }],
+      id: "all", w: 2000, g: 0.6, top: -460, offen: true, start: [780, 1220], pits: [[-200, 480], [1520, 2200]], wet: [], solids: [{ x0: 972, x1: 1028, y: -50 }],
+      plats: [
+        ...mirror([{ x0: 590, x1: 770, y: -115 }, planet(335, -62, 88, 58), planet(150, -170, 72, 47), planet(375, -282, 62, 41), planet(625, -345, 70, 46)], 2000),
+        { x0: 770, x1: 1230, y: -230, dach: 1 }, { x0: 940, x1: 1060, y: -345, mv: [150, 0, 620] }, { x0: 790, x1: 1210, y: -460 },
+      ],
     },
     all4: {
-      id: "all", w: 2400, g: 0.6, top: -390, start: [620, 1780, 1110, 1290], pits: mirror([[310, 500], [890, 1060]], 2400), wet: [],
-      solids: mirror([{ x0: 90, x1: 150, y: -54 }], 2400),
+      id: "all", w: 2800, g: 0.6, top: -575, offen: true, start: [760, 2040, 1180, 1620], pits: [[-200, 610], [2190, 3000]], wet: [], solids: mirror([{ x0: 1010, x1: 1066, y: -50 }], 2800),
       plats: [
-        ...mirror([{ x0: 170, x1: 300, y: -120 }, { x0: 340, x1: 470, y: -235 }, { x0: 520, x1: 670, y: -112 }, { x0: 700, x1: 870, y: -225 }, { x0: 925, x1: 1025, y: -115, mv: [0, 40, 360] }], 2400),
-        { x0: 1060, x1: 1340, y: -225 }, { x0: 820, x1: 970, y: -360, mv: [170, 0, 700] }, { x0: 1430, x1: 1580, y: -360, mv: [-170, 0, 700] },
+        ...mirror([{ x0: 730, x1: 930, y: -115 }, { x0: 960, x1: 1240, y: -230, dach: 1 }, planet(450, -62, 92, 60), planet(235, -172, 78, 51), planet(465, -284, 66, 43), planet(740, -304, 60, 42), planet(620, -410, 58, 38), planet(945, -400, 66, 43), planet(1090, -490, 54, 36)], 2800),
+        { x0: 1300, x1: 1500, y: -115 }, { x0: 1340, x1: 1460, y: -345, mv: [150, 0, 620] }, { x0: 1170, x1: 1630, y: -460 },
+      ],
+    },
+    // Hexenwald: keine Löcher. In der Mitte steht der Zauberpilz (zauber), rundherum Äste und Baumpilze
+    wald: {
+      id: "wald", w: 1700, top: -345, start: [560, 1140], pits: [], wet: [],
+      solids: mirror([{ x0: 420, x1: 476, y: -50 }], 1700),
+      plats: [
+        { ...planet(850, -60, 130, 60), zauber: 1 },
+        ...mirror([{ x0: 90, x1: 320, y: -112 }, { x0: 530, x1: 680, y: -118 }, { x0: 290, x1: 470, y: -228 }, { x0: 520, x1: 690, y: -345 }], 1700), { x0: 730, x1: 970, y: -236 },
+      ],
+    },
+    wald4: {
+      id: "wald", w: 2500, top: -350, start: [560, 1940, 1010, 1490], pits: [], wet: [],
+      solids: mirror([{ x0: 700, x1: 756, y: -50 }], 2500),
+      plats: [
+        { ...planet(1250, -60, 130, 60), zauber: 1 },
+        ...mirror([{ x0: 80, x1: 320, y: -112 }, { x0: 460, x1: 630, y: -118 }, { x0: 860, x1: 1040, y: -118 }, { x0: 250, x1: 440, y: -228 }, { x0: 620, x1: 850, y: -236 }, { x0: 440, x1: 610, y: -345 }, { x0: 900, x1: 1070, y: -350 }], 2500),
+        { x0: 1100, x1: 1400, y: -236 },
       ],
     },
     // Kolosseum: offener Sand ohne Löcher, links und rechts je eine Tribüne als Treppe, dazwischen Säulenreste
@@ -107,6 +128,8 @@ export const SIM = (() => {
   };
   let MAP = MAPS.bad, PL = [], PO = [], GF = 1, GU = 0.52, GD = 0.64;            // GF = Schwerkraft der Karte, GU/GD = beim Steigen/Fallen
   // Weiches Hin und Her von -1 bis 1, ohne Math.sin (muss auf jedem Handy exakt gleich rechnen)
+  /* Höhe einer Plattform an der Stelle x (Planeten sind oben rund) */
+  const top = (p, x) => (p.r ? p.y + (x - (p.x0 + p.x1) / 2) * (x - (p.x0 + p.x1) / 2) / (2 * p.r) : p.y);
   const swing = (t, per) => { let q = (t % per) / per; q = q < 0.5 ? q * 2 : 2 - q * 2; return q * q * (3 - 2 * q) * 2 - 1; };
   const platAt = (p, t) => { if (!p.mv) return p; const k = swing(t, p.mv[2]); return { x0: p.x0 + p.mv[0] * k, x1: p.x1 + p.mv[0] * k, y: p.y + p.mv[1] * k, mv: p.mv, spring: p.spring }; };
   const ballAt = (b, t) => { const a = b.amp * swing(t, b.per), a2 = a * a; return { x: b.x + b.len * a * (1 - a2 / 6 + a2 * a2 / 120), y: b.y + b.len * (1 - a2 / 2 + a2 * a2 / 24) }; };
@@ -124,6 +147,10 @@ export const SIM = (() => {
   const KICKBREAK = 16;                          // Flugkick aufs Schild: länger taumeln als nach Stichen
   const SAFE = 28;                               // kurz unverwundbar nach dem Landen, endet beim eigenen Angriff
   const STOSS = { at: 9, speed: 15, range: 195, end: 27, power: 14, lift: 2.4, crash: 5 };       // Welle ab Schritt 9; crash = Mindesttempo für den Aufprall
+  /* Zauberpilz: alle 15 s bereit. Wer draufspringt, bekommt 8 s lang eine Wirkung. Reihenfolge = Chancen */
+  const PILZ = { pause: 900, start: 300, dauer: 480, hoch: 9.4, art: [["lahm", 0.25], ["traege", 0.25], ["schild", 0.3], ["gnom", 0.2]] };
+  /* Gnom: Bohrangriff in leichtem Bogen, etwa so weit wie das Lasso. Dabei unverwundbar, nur ein Schild stoppt ihn. */
+  const BOHR = { at: 9, end: 36, speed: 10.8, lift: 4.3, g: 0.32, cd: 90, reach: 32, box: 48 };
   const DASH = { up: 11.6, side: 12.5, hold: 9 };
   const WPN = ["degen", "bogen", "lasso", "stoss"];
 
@@ -132,7 +159,7 @@ export const SIM = (() => {
     prev: 0, held: 0, bA: 0, bJ: 0, bD: 0, sprung: false, airT: 0, hitDone: false, life: 0, hold: 0,
     sh: 100, shT: 0, shP: 0, tired: false, steep: false, dive: 6.5, kv: 2.2, kicked: false, dj: false, dash: 0, dax: 0, day: 0, bc: 0, base: 0,
     wpn: "degen", cd: 0, cdM: 1, tip: 0, sl: null, safe: 0,
-    i: 0, tg: 0, fz: 0, hm: 0, by: -1, byT: 0, soft: false,
+    i: 0, tg: 0, fz: 0, hm: 0, by: -1, byT: 0, soft: false, fx: "", fxT: 0,
   });
   /*
    * mode: "arena" (Punkte bis goal, 0 = endlos) oder "rennen" (Spieler 0 will nach rechts, 1 nach links, nur zu zweit)
@@ -144,6 +171,7 @@ export const SIM = (() => {
     const S = MAPS[map].start, mid = MAPS[map].w / 2, w = {
       tick: 0, freeze: 0, stop, seed, map, mode, goal, wpn, extra, team: team || wpn.map((_, i) => i), score: wpn.map(() => 0), prio: -1, room: 2, over: null,
       f: wpn.slice(0, n).map((_, i) => fighter(S[i], n === 2 ? (i ? -1 : 1) : S[i] < mid ? 1 : -1)), swords: [], ev: [],
+      pilz: extra && MAPS[map].plats.some((p) => p.zauber) ? PILZ.start : -1,      // Schritte bis zur nächsten Wirkung, 0 = bereit, -1 = gibt es nicht
       lu: extra && MAPS[map].luster ? MAPS[map].luster.map((q) => ({ x: q.x, y: q.y, vy: 0, st: "hang", t: 0, by: -1 })) : [],
     };
     w.f.forEach((f, i) => { f.i = i; f.tg = i ? 0 : 1; f.wpn = pick(w, i); });
@@ -167,13 +195,16 @@ export const SIM = (() => {
   function pause(w, n, ...who) { if (w.f.length === 2) w.freeze = n; else for (const f of who) if (f) f.fz = Math.max(f.fz, n); }
   const blame = (f, by) => { f.by = by; f.byT = 200; };        // wer zuletzt getroffen hat, bekommt den Punkt, wenn es danach schiefgeht
   const pick = (w, i) => (w.wpn[i] === "wechsel" ? WPN[Math.floor(rnd(w) * WPN.length)] : w.wpn[i]);
-  const cool = (f, n) => { f.cd = f.cdM = n; };
+  const cool = (f, n) => { f.cd = f.cdM = f.fx === "traege" ? Math.round(n * 1.5) + 6 : n; };
+  const gnom = (f) => f.fx === "gnom";
   const goalDir = (i) => (i ? -1 : 1);
   const rnd = (w) => { w.seed = (Math.imul(w.seed, 1664525) + 1013904223) >>> 0; return w.seed / 4294967296; };
   const sign = (v) => (v > 0 ? 1 : v < 0 ? -1 : 0);
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   const pitAt = (x, m = 0) => MAP.pits.find(([a, b]) => x > a - m && x < b + m);
   const inPit = (x) => !!pitAt(x);
+  const leer = (p) => !!p && (p[0] <= 0 || p[1] >= MAP.w);                    // Leere am Kartenrand: kein anderes Ufer
+  const ufer = (p, x, m) => (p[0] <= 0 ? p[1] + m : p[1] >= MAP.w ? p[0] - m : x < (p[0] + p[1]) / 2 ? p[0] - m : p[1] + m);
   const isWet = (x) => MAP.wet.some(([a, b]) => x > a && x < b);
   const alive = (f) => f.st !== "dead" && f.st !== "spawn" && f.st !== "win";
 
@@ -191,7 +222,8 @@ export const SIM = (() => {
     let hit = null;
     for (let i = 0; i < PL.length; i++) {
       const p = PL[i];
-      if (x > p.x0 && x < p.x1 && py <= Math.max(p.y, PO[i].y) + 0.01 && y >= p.y - 0.01 && (!hit || p.y < hit[0])) hit = [p.y, i];
+      if (x <= p.x0 || x >= p.x1) continue; const h = p.r ? top(p, x) : p.y;
+      if (py <= (p.r ? h + 6 : Math.max(p.y, PO[i].y) + 0.01) && y >= h - 0.01 && (!hit || h < hit[0])) hit = [h, i];
     }
     for (const p of MAP.solids) if (x > p.x0 - 8 && x < p.x1 + 8 && py <= p.y + 0.01 && y >= p.y - 0.01 && (!hit || p.y < hit[0])) hit = [p.y, -2];
     if (!hit && !inPit(x) && py <= 0.01 && y >= -0.01) return [0, -1];
@@ -207,7 +239,7 @@ export const SIM = (() => {
 
   function kill(w, v, how, dir, by = -1) {
     const f = w.f[v], duo = w.f.length === 2;
-    if (!alive(f) || w.over) return;
+    if (!alive(f) || w.over || f.st === "bohr" && how !== "water") return;
     if (by < 0) by = duo ? 1 - v : f.byT && f.by !== v && foes(w, v, f.by) ? f.by : -1;
     const k = by < 0 ? null : w.f[by];
     dropSword(w, f, dir * 2.5, -5);
@@ -258,7 +290,7 @@ export const SIM = (() => {
       x = o.x + (right < 340 ? -1 : left < 340 ? 1 : o.x < MAP.w / 2 ? 1 : -1) * 290;
     }
     const pit = pitAt(x, 25);
-    if (pit) x = x < (pit[0] + pit[1]) / 2 ? pit[0] - 45 : pit[1] + 45;
+    if (pit) x = ufer(pit, x, 45);
     const n = fighter(clamp(x, 60, MAP.w - 60), o.x > x ? 1 : -1);
     n.wpn = pick(w, i);
     n.i = i; n.tg = f.tg; n.prev = f.prev; n.held = f.held; n.life = f.life + 1;
@@ -272,6 +304,7 @@ export const SIM = (() => {
     f.tg = o.i;
     if (f.fz) { f.fz--; return; }
     if (f.byT) f.byT--;
+    if (f.fxT && alive(f) && !--f.fxT) f.fxT = f.st === "bohr" ? 1 : wirkt(w, f, "");
     f.t++;
     if (f.st === "win") return;
     if (f.st === "dead") { if (f.t >= (w.mode === "rennen" ? 58 : many ? 54 : 72) && !w.over) respawn(w, i); return; }
@@ -297,10 +330,10 @@ export const SIM = (() => {
           else if (++f.away < 10) { f.face = to; sp = GUARD + 0.3; }
           else f.face = dir;
         } else { f.away = 0; if (dir) f.face = dir; }
-        if (!f.sword) sp *= 1.08;
+        if (!f.sword) sp *= gnom(f) ? 1.16 : 1.08; if (f.fx === "lahm") sp *= 0.68;
         steer(dir * sp);
       } else if (f.dash) { f.dash--; if (!f.day) f.vy = Math.min(f.vy, -0.52); }      // im Dash trägt der Schub, nicht der Daumen
-      else steer(dir * 6.5, dir ? 0.42 : 0.07);
+      else steer(dir * (f.fx === "lahm" ? 4.6 : 6.5), dir ? 0.42 : 0.07);
 
       const gap = f.y === 0 && dir && MAP.pits.some(([a, b]) => (dir > 0 ? f.x <= a && a - f.x < 145 : f.x >= b && f.x - b < 145));
       if (f.bD && f.ground && dir && Math.abs(f.vx) > 2.6 && !gap) startRoll(dir);
@@ -310,7 +343,7 @@ export const SIM = (() => {
         else {
           const sprung = f.plat >= 0 && MAP.plats[f.plat].spring;
           f.vy = sprung ? -15.8 : -11.8; f.sprung = !!sprung;
-          if (dir) f.vx = dir * (Math.abs(f.vx) > 4.4 ? 7.2 : 5.6);          // mit Anlauf deutlich weiter
+          if (dir) f.vx = dir * (Math.abs(f.vx) > 4.4 ? 7.2 : 5.6) * (f.fx === "lahm" ? 0.72 : 1);          // mit Anlauf deutlich weiter
           f.ground = false; f.plat = -1; f.coy = 0; f.bJ = 0; f.airT = 0;
           w.ev.push({ k: sprung ? "spring" : "jump", v: i, x: f.x, y: f.y });
         }
@@ -322,6 +355,9 @@ export const SIM = (() => {
         f.vy = f.day < 0 ? -(f.dax ? 10 : DASH.up) : f.day > 0 ? 13 : -1.6;
         if (dir) f.face = dir;
         w.ev.push({ k: "dash", v: i, x: f.x, y: f.y - 30, dx: f.dax, dy: f.day });
+      } else if (f.bA && !f.cd && gnom(f)) {
+        f.bA = 0; if (dir) f.face = dir; else if (near) f.face = to;
+        go(f, "bohr"); w.ev.push({ k: "bohr", v: i, x: f.x, y: f.y - 20 });
       } else if (f.bA && !f.cd) {
         if (!f.ground && f.kicked) f.bA = 0;                 // nur ein Kick pro Sprung
         else if (!f.ground && f.airT > 3) {
@@ -346,16 +382,20 @@ export const SIM = (() => {
     } else if (f.st === "block") {
       if (f.ground) steer(dir * 1.3); else steer(dir * 5, 0.12); f.shT = SHIELD.rest;      // schwerelos auch im Flug
       if (near) f.face = to;
-      if (f.shP) f.shP--; else f.sh -= SHIELD.hold;
+      if (f.shP) f.shP--; else f.sh -= f.fx === "schild" ? SHIELD.hold * 0.38 : SHIELD.hold;
       if (f.sh <= 0) { f.sh = 0; f.tired = true; go(f, "free"); w.ev.push({ k: "tired", v: i, x: f.x, y: f.y - 60 }); }
       else if (!(held & B) || f.bA || f.bJ || !f.ground && GF === 1) go(f, "free");       // aus der Deckung sofort kontern
+    } else if (f.st === "bohr") {                     // ducken, dann mit dem Kopf voran
+      if (f.t < BOHR.at) { f.vx *= 0.6; if (!f.ground) f.vy = Math.min(f.vy, 0.6); if (dir && f.t < 6) f.face = dir; }
+      else if (f.t === BOHR.at) { f.vx = f.face * BOHR.speed; f.vy = -BOHR.lift; f.ground = false; f.plat = -1; w.ev.push({ k: "bohrflug", v: i, x: f.x, y: f.y - 20 }); }
+      else { f.vx = f.face * BOHR.speed; if (f.t > BOHR.end) { go(f, "free"); cool(f, BOHR.cd); f.vx *= 0.5; } }
     } else if (f.st === "break") { steer(0, 0.35); if (f.t > BREAK_END) go(f, "free"); }
     else if (f.st === "kick") {                       // kurz ausholen, dann waagerecht losfliegen
       if (f.t < 5) { f.vx *= 0.75; f.vy = -1; }
       else if (f.t === 5) { f.vx = f.face * (f.steep ? f.dive : 11.5); f.kv = aim(f, o); f.vy = f.steep ? 9 : f.kv; w.ev.push({ k: "fly", v: i }); }
       else if (dir === -f.face && f.t > 9) { go(f, "free"); cool(f, CD.kick); f.vx *= 0.35; f.airT = 0; }      // gegenlenken = Notbremse
-      else if (f.t > 38 && !inPit(f.x)) { go(f, "free"); cool(f, CD.kick); }
-      if (!f.steep && f.t > 5 && f.vy > 0 && f.y > -34 && f.y < 6 && pitAt(f.x + f.vx)) f.vy = -0.2;      // der Schwung trägt über Gruben
+      else if (f.t > 38 && (!inPit(f.x) || leer(pitAt(f.x)))) { go(f, "free"); cool(f, CD.kick); }
+      if (!f.steep && f.t > 5 && f.vy > 0 && f.y > -34 && f.y < 6 && pitAt(f.x + f.vx) && !leer(pitAt(f.x + f.vx))) f.vy = -0.2;      // der Schwung trägt über Gruben
     } else if (f.st === "lunge") {
       if (f.t < 5) steer(0, 0.6);
       if (f.t === 5) f.vx = f.face * 7;
@@ -418,7 +458,7 @@ export const SIM = (() => {
 
     // Bewegung
     const py = f.y, fly = f.st === "flung" && Math.abs(f.vx) >= STOSS.crash ? sign(f.vx) : 0;
-    if (!f.ground) { f.vy = Math.min(f.vy + (f.st === "kick" ? (f.steep ? 0.4 : 0.2 * GF) : f.vy < 0 ? GU : GD), 14); f.y += f.vy; f.airT++; }
+    if (!f.ground) { f.vy = Math.min(f.vy + (f.st === "kick" ? (f.steep ? 0.4 : 0.2 * GF) : f.st === "bohr" ? (f.t < BOHR.at ? 0 : BOHR.g) : f.vy < 0 ? GU : GD), 14); f.y += f.vy; f.airT++; }
     const ox = f.x;
     if (f.ground && f.plat >= 0 && PL[f.plat].mv) { f.x += PL[f.plat].x0 - PO[f.plat].x0; f.y = PL[f.plat].y; }   // mitfahren
     f.x = clamp(f.x + f.vx, 26, MAP.w - 26);
@@ -427,7 +467,8 @@ export const SIM = (() => {
       if ((f.x - door) * d > 0 && (ox - door) * d <= 0) { f.x = door; f.vx = 0; }
     }
     for (const p of MAP.solids) if (f.y > p.y + 6 && f.x > p.x0 - 14 && f.x < p.x1 + 14) { f.x = ox < (p.x0 + p.x1) / 2 ? p.x0 - 14 : p.x1 + 14; f.vx = 0; }
-    if (fly && !f.vx || fly && (f.x <= 26 || f.x >= MAP.w - 26)) {        // gegen Kiste, Wand oder geschlossene Tür geknallt
+    if (f.st === "bohr" && f.t > BOHR.at && !f.vx) { go(f, "stun"); cool(f, BOHR.cd); f.vx = -f.face * 3; w.ev.push({ k: "clink", x: f.x + f.face * 14, y: f.y - 20 }); }      // an Stumpf oder Fels abgeprallt
+    if (fly && !f.vx || fly && !MAP.offen && (f.x <= 26 || f.x >= MAP.w - 26)) {        // gegen Kiste, Wand oder geschlossene Tür geknallt
       w.ev.push({ k: "crash", x: f.x + fly * 14, y: f.y - H, dir: fly }); if (f.soft) { f.soft = false; go(f, "down"); f.vx = -fly * 2; f.vy = -3; f.ground = false; f.plat = -1; w.ev[w.ev.length - 1] = { k: "knock", x: f.x, y: f.y - 45, dir: fly, v: i, by: -1, hard: true }; return; }      // vom Partner geschubst: tut nur weh
       kill(w, i, "crash", fly); return;
     }
@@ -442,7 +483,8 @@ export const SIM = (() => {
       else if (f.y > 4) f.x = clamp(f.x, pit[0] + 12, pit[1] - 12);
     } else if (f.y > 4 && py > 0.01) { const q = pitAt(f.x, 60); if (q) f.x = clamp(f.x, q[0] + 12, q[1] - 12); }      // steckt schon unter der Kante
     const sp = f.st === "spawn" && pitAt(f.x, 20);
-    if (sp) { f.x = f.x < (sp[0] + sp[1]) / 2 ? sp[0] - 20 : sp[1] + 20; f.vx = 0; }      // nie hinein abspringen
+    if (sp) { f.x = ufer(sp, f.x, 20); f.vx = 0; }      // nie hinein abspringen
+    if (f.ground && f.plat >= 0 && PL[f.plat].r && f.x > PL[f.plat].x0 && f.x < PL[f.plat].x1) f.y = top(PL[f.plat], f.x);      // über die Rundung laufen
     const s = f.vy >= 0 || f.ground ? support(f.x, f.y, Math.min(py, f.y)) : null;
     if (f.ground) {
       if (!s) { f.ground = false; f.plat = -1; f.coy = 7; f.vy = 0; f.airT = 0; }
@@ -451,6 +493,13 @@ export const SIM = (() => {
       w.ev.push({ k: "land", v: i, x: f.x, y: s[0], p: f.vy });
       f.y = s[0]; f.plat = s[1]; f.vy = 0; f.ground = true; f.sprung = false;
       if (f.st === "kick") { go(f, "land"); cool(f, CD.kick); f.vx *= 0.75; }
+      if (f.st === "bohr" && f.t > BOHR.at) { go(f, "land"); cool(f, BOHR.cd); f.vx *= 0.6; }
+      if (w.pilz === 0 && s[1] >= 0 && MAP.plats[s[1]].zauber && f.st !== "spawn" && f.st !== "bound") {      // auf dem Zauberpilz gelandet
+        let q = rnd(w), n = 0; while (n < PILZ.art.length - 1 && q >= PILZ.art[n][1]) q -= PILZ.art[n++][1];
+        w.pilz = PILZ.pause; f.fxT = PILZ.dauer; wirkt(w, f, PILZ.art[n][0]); go(f, f.st === "down" || f.st === "flung" ? "down" : "free");
+        f.vy = -PILZ.hoch; f.ground = false; f.plat = -1; f.sprung = true; f.airT = 0; f.kicked = false;
+        w.ev.push({ k: "pilz", v: i, x: f.x, y: f.y, fx: f.fx });
+      }
       if (f.st === "spawn") { go(f, "free"); f.safe = many ? 44 : SAFE; f.face = o.x > f.x ? 1 : -1; }
     }
     if (f.ground) { f.base = f.y; f.kicked = f.dj = false; f.dash = 0; }                         // letzte Standhöhe (für die Kamera)
@@ -461,6 +510,16 @@ export const SIM = (() => {
     else if (f.y > (MAP.tief || 78)) { w.ev.push({ k: "splash", x: f.x }); kill(w, i, "water", 0); }
   }
 
+  /* Wirkung an oder aus. Ein Gnom hat weder Waffe noch Schild und bekommt danach seine Waffe zurück. */
+  function wirkt(w, f, art) {
+    if (gnom(f) && art !== "gnom") f.sword = true;
+    if (!art) w.ev.push({ k: "fxende", v: f.i, x: f.x, y: f.y - 40, fx: f.fx });
+    f.fx = art;
+    if (art === "gnom") { f.sword = false; f.cd = 20; f.cdM = BOHR.cd; }
+    if (art === "schild") { f.sh = 100; f.tired = false; f.shT = 0; }
+    return 0;
+  }
+
   /* Wo kommt eine Figur in der Luft herunter? Für Kamera und Landemarke. */
   function land(w, i) {
     load(w);
@@ -468,8 +527,8 @@ export const SIM = (() => {
     let { x, y, vx, vy } = f;
     if (f.st === "kick" && !kick) { vx = f.face * (f.steep ? f.dive : 11.5); vy = f.steep ? 9 : f.kv; }
     for (let k = 0; k < (GF < 1 ? 220 : 120); k++) {
-      const py = y; vy = Math.min(vy + (f.st === "kick" ? (f.steep ? 0.4 : 0.2 * GF) : vy < 0 ? GU : GD), 14);
-      if (f.st === "kick" && !f.steep && vy > 0 && y > -34 && y < 6 && pitAt(x + vx)) vy = -0.2;
+      const py = y; vy = Math.min(vy + (f.st === "kick" ? (f.steep ? 0.4 : 0.2 * GF) : f.st === "bohr" ? (f.t < BOHR.at ? 0 : BOHR.g) : vy < 0 ? GU : GD), 14);
+      if (f.st === "kick" && !f.steep && vy > 0 && y > -34 && y < 6 && pitAt(x + vx) && !leer(pitAt(x + vx))) vy = -0.2;
       y += vy; x = clamp(x + vx, 26, MAP.w - 26);
       const s = vy > 0 && support(x, y, py);
       if (s) return { x, y: s[0], pit: false };
@@ -478,16 +537,20 @@ export const SIM = (() => {
     return { x, y: 0, pit: false };
   }
 
-  const box = (f) => (f.st === "roll" ? 32 : f.st === "down" ? 26 : 78);
+  const box = (f) => (f.st === "roll" ? (gnom(f) ? 24 : 32) : f.st === "down" ? 26 : gnom(f) ? BOHR.box : 78);
   const facing = (a, b) => a.face === -b.face && (b.x - a.x) * a.face > 0;
   const covers = (a, b) => b.st === "block" && facing(a, b);
 
   /* Was passiert, wenn a gerade b bedroht? */
   function threat(a, b) {
-    if (!alive(a) || !alive(b) || a.hitDone || b.safe || b.st === "bound" || a.fz) return null;
+    if (!alive(a) || !alive(b) || a.hitDone || b.safe || b.st === "bound" || b.st === "bohr" || a.fz) return null;
+    if (a.st === "bohr") {                                                       // der Bohrer nimmt jeden mit, der im Weg ist
+      if (a.t <= BOHR.at || Math.abs(b.x - a.x) > BOHR.reach || a.y - 36 > b.y || a.y - 2 < b.y - box(b)) return null;
+      return covers(a, b) ? (b.t <= 7 ? "parry" : "blocked") : "bohr";
+    }
     const ahead = (b.x - a.x) * a.face, lying = b.st === "down" && Math.abs(a.y - b.y) < 34;
     if (a.st === "lunge" && a.sword && a.t >= HIT0 && a.t <= HIT1) {
-      if (ahead < -4 || ahead - 11 > REACH) return null;
+      if (ahead < -4 || ahead - (gnom(b) ? 4 : 11) > REACH) return null;
       const sy = a.y - H;
       if (!lying && (sy < b.y - box(b) || sy > b.y)) return null;             // Rolle geht drunter durch
       if (covers(a, b)) return b.t <= 7 ? "parry" : "blocked";
@@ -518,6 +581,12 @@ export const SIM = (() => {
   /* Treffer auf die Deckung: Stich kostet die Hälfte, der Flugkick alles */
   function shield(w, b, vi, a) {
     blame(b, a.i);
+    if (a.st === "bohr") {                               // Gnom prallt am Schild ab und liegt kurz da
+      if (b.t > 7) b.sh -= SHIELD.hit; b.shP = 30; b.vx = a.face * 5; pause(w, 7, a, b); const d = a.face; go(a, "down"); cool(a, BOHR.cd); a.vx = -d * 4.6; a.vy = -5.4; a.ground = false; a.plat = -1; blame(a, b.i);
+      w.ev.push({ k: "prall", v: vi, by: a.i, x: b.x - d * 24, y: b.y - 30 });
+      if (b.sh <= 0) { b.sh = 30; b.shT = 60; b.tired = true; go(b, "stun"); w.ev.push({ k: "break", v: vi, x: b.x - d * 24, y: b.y - 46 }); }
+      return;
+    }
     const kick = a.st === "kick", dir = a.face, x = b.x - dir * 24, y = b.y - 46;
     b.sh -= kick ? 100 : SHIELD.hit; b.shP = 30; b.vx = dir * (kick ? 5 : 3.6);
     if (kick) { a.st = "free"; a.vy = -4.6; a.vx = -dir * 0.6; a.airT = -10; } else { const far = a.st === "cast" || a.st === "blast", n = a.st === "cast" ? CD.lasso : a.st === "blast" ? CD.stoss : CD.stab; if (a.st === "blast") b.vx = dir * 7; go(a, "stun"); cool(a, n); if (!far) a.vx = -dir * 3.2; }
@@ -528,7 +597,7 @@ export const SIM = (() => {
     } else { pause(w, 4, a, b); w.ev.push({ k: "block", v: vi, x, y }); }
   }
   /* Partner: Stich, Kick und Welle hauen nur um. Lasso, Faust auf Liegende und Klinge auf Klinge zählen nicht. */
-  const mild = (r) => (r === "stab" || r === "kknock" || r === "knock" || r === "blast" ? r : null);
+  const mild = (r) => (r === "stab" || r === "kknock" || r === "knock" || r === "blast" || r === "bohr" ? r : null);
   function combat(w) {
     const N = w.f.length, T = w.f.map((a) => w.f.map((b) => { if (a === b) return null; const r = threat(a, b); return r && !foes(w, a.i, b.i) ? (a.st === "lunge" && a.t < HIT1 ? null : mild(r)) : r; }));      // der Stich gilt erst dem Gegner, zuletzt dem Partner
     let klirr = false;
@@ -542,12 +611,14 @@ export const SIM = (() => {
     for (let i = 0; i < N; i++) {
       const a = w.f[i], order = [];
       for (let j = 0; j < N; j++) if (T[i][j]) order.push(j);
-      if (order.length > 1) { const d = (j) => Math.abs(w.f[j].x - a.x) + (foes(w, i, j) ? 0 : 60); order.sort((x, y) => d(x) - d(y)); if (a.st !== "blast") order.length = 1; }      // ein Stich trifft nur einen
+      if (order.length > 1) { const d = (j) => Math.abs(w.f[j].x - a.x) + (foes(w, i, j) ? 0 : 60); order.sort((x, y) => d(x) - d(y)); if (a.st !== "blast" && a.st !== "bohr") order.length = 1; }      // ein Stich trifft nur einen
       for (const j of order) {
         const r = T[i][j], b = w.f[j], own = !foes(w, i, j);
         if (N > 2 && !alive(b) || a.st === "stun") continue;
+        if (r === "bohr") { if (a.st !== "bohr") continue; if (!own) kill(w, j, "bohr", a.face, i); else if (b.st !== "down") knock(w, j, a.face, 4.4, 4, "fist", i); continue; }
         if (r === "blast" && N > 2) a.hm |= 1 << j; else a.hitDone = true;
-        if (r === "parry") {
+        if (a.st === "bohr") shield(w, b, j, a);
+        else if (r === "parry") {
           pause(w, 5, a, b); w.ev.push({ k: "parry", x: b.x - a.face * 26, y: a.y - H, v: i, by: j });
           dropSword(w, a, -a.face * 3, -8); go(a, "stun"); cool(a, 22); a.vx = -a.face * 5; b.sh = Math.min(100, b.sh + 20); blame(a, j);
         } else if (r === "blast") {
@@ -580,7 +651,7 @@ export const SIM = (() => {
   /* Zu viert: Wer durch die Gegend fliegt, reißt die anderen um wie Kegel */
   function kegel(w, b, by, reach, power) {
     for (const o of w.f) {
-      if (o === b || o.i === by || !foes(w, by, o.i) || !alive(o) || o.safe || o.st === "down" || o.st === "bound" || o.st === "flung" || o.st === "roll") continue;
+      if (o === b || o.i === by || !foes(w, by, o.i) || !alive(o) || o.safe || o.st === "down" || o.st === "bound" || o.st === "flung" || o.st === "roll" || o.st === "bohr") continue;
       const dx = o.x - b.x; if (Math.abs(dx) > reach || Math.abs(o.y - b.y) > 46) continue;
       knock(w, o.i, sign(dx) || 1, power, 4, "kegel", by);
     }
@@ -591,8 +662,9 @@ export const SIM = (() => {
       const q = a.sl; if (a.st !== "swing" || !q) continue;
       const b = w.f[q.v]; if (b.st !== "bound") continue;
       let ex = clamp(a.x - q.d * ROPE.r, 40, MAP.w - 40), ey = 0;
-      const pit = a.y > -20 && pitAt(ex, 24); if (pit) ex = Math.abs(ex - pit[0]) < Math.abs(ex - pit[1]) ? pit[0] - 26 : pit[1] + 26;
-      for (const p of [...PL, ...MAP.solids]) if (ex > p.x0 && ex < p.x1 && p.y >= a.y - 12) ey = Math.min(ey, p.y);
+      const pit = a.y > -20 && pitAt(ex, 24); if (pit) ex = ufer(pit, ex, 26);
+      if (a.plat >= 0) { const p = PL[a.plat], m = Math.min(30, (p.x1 - p.x0) / 2 - 4); if (pitAt(ex, 24)) ex = clamp(ex, p.x0 + m, p.x1 - m); }      // über der Leere: auf der eigenen Plattform aufschlagen
+      for (const p of [...PL, ...MAP.solids]) if (ex > p.x0 && ex < p.x1 && p.y >= a.y - 12) ey = Math.min(ey, top(p, ex));
       const u = clamp((a.t - ROPE.arc0) / (ROPE.arc1 - ROPE.arc0), 0, 1);
       const k = u < 0.55 ? 0.5 * (1 - (1 - u / 0.55) * (1 - u / 0.55)) : 0.5 + 0.5 * ((u - 0.55) / 0.45) * ((u - 0.55) / 0.45);    // hoch, oben kurz hängen, runterkrachen
       const c = 1 - 2 * k, x0 = a.x + q.x0;
@@ -617,7 +689,7 @@ export const SIM = (() => {
       if (s.st === "rest" && s.wpn === "pfeil" && s.t > 150) s.gone = true;
       if (s.st === "rest") {
         if (s.plat >= 0 && PL[s.plat].mv) { s.x += PL[s.plat].x0 - PO[s.plat].x0; s.y = PL[s.plat].y; }
-        if (s.wpn !== "pfeil") for (const f of w.f) if (!f.sword && f.st === "free" && f.ground && Math.abs(f.x - s.x) < 24 && Math.abs(f.y - s.y) < 14 && !s.gone && s.t > 6) {
+        if (s.wpn !== "pfeil") for (const f of w.f) if (!f.sword && !gnom(f) && f.st === "free" && f.ground && Math.abs(f.x - s.x) < 24 && Math.abs(f.y - s.y) < 14 && !s.gone && s.t > 6) {
           f.sword = true; f.wpn = s.wpn; s.gone = true; w.ev.push({ k: "pickup", v: w.f.indexOf(f) });
         }
         continue;
@@ -626,7 +698,8 @@ export const SIM = (() => {
       if (s.st === "drop") { s.vy += GU; s.a += 0.42 * (s.vx < 0 ? -1 : 1); } else if (s.t > (GF < 1 ? 44 : 24)) s.vy += 0.12;
       s.x += s.vx; s.y += s.vy;
       const wall = MAP.solids.find((p) => s.x > p.x0 && s.x < p.x1 && s.y > p.y + 8);
-      if (wall || s.x < 16 || s.x > MAP.w - 16) {
+      if (!wall && MAP.offen) { if (s.x < -60 || s.x > MAP.w + 60) s.gone = true; }      // fliegt ins All hinaus
+      else if (wall || s.x < 16 || s.x > MAP.w - 16) {
         s.x = wall ? (s.vx > 0 ? wall.x0 - 2 : wall.x1 + 2) : clamp(s.x, 16, MAP.w - 16);
         if (s.st === "fly") w.ev.push({ k: "clink", w: s.wpn, x: s.x, y: s.y });
         s.vx *= -0.25; s.st = "drop";
@@ -635,7 +708,8 @@ export const SIM = (() => {
       for (const b of w.f) if (s.st === "fly" && b.i !== s.own && b.st === "blast" && b.t > STOSS.at && b.face === -s.dir && Math.abs(s.x - b.x) < b.tip + 20 && (s.x - b.x) * b.face > 0 && Math.abs(s.y - b.y + H) < 34) { s.st = "drop"; s.vx = -s.dir * 7; s.vy = -6; w.ev.push({ k: "clink", w: s.wpn, x: s.x, y: s.y }); }
       for (const b of w.f) {
         const vi = b.i; if (s.st !== "fly" || s.gone || vi === s.own) continue;
-        if (alive(b) && !b.safe && !(w.f.length > 2 && b.st === "bound") && Math.abs(s.x - b.x) < (s.wpn === "pfeil" && b.st === "lunge" && b.face === -s.dir ? 52 : 24) && s.y > b.y - box(b) && s.y < b.y) {
+        if (alive(b) && !b.safe && !(w.f.length > 2 && b.st === "bound") && Math.abs(s.x - b.x) < (s.wpn === "pfeil" && b.st === "lunge" && b.face === -s.dir ? 52 : gnom(b) ? 17 : 24) && s.y > b.y - box(b) && s.y < b.y) {
+          if (b.st === "bohr") { s.st = "drop"; s.vx = s.dir * -4; s.vy = -7; w.ev.push({ k: "clink", w: s.wpn, x: s.x, y: s.y }); continue; }      // prallt am Bohrer ab
           if (!foes(w, vi, s.own)) { if (b.st === "down") continue; s.st = "drop"; s.vx = s.dir * -2; s.vy = -5; knock(w, vi, s.dir, 4, 2.6, "fist", s.own); }      // der eigene Partner: haut ihn nur um
           else if (s.wpn === "pfeil" && b.st === "lunge" && b.sword && b.t >= 3 && b.t <= HIT1 && b.face === -s.dir) {      // Pfeil weggeschlagen
             s.st = "drop"; s.vx = s.dir * -4; s.vy = -7; pause(w, 4, b); w.ev.push({ k: "clash", x: s.x, y: s.y, v: vi, by: s.own });
@@ -717,7 +791,7 @@ export const SIM = (() => {
     if (w.over) w.over.t++;
     for (const f of w.f) sense(f, w.over ? 0 : inp[f.i] || 0);
     if (w.freeze > 0) { w.freeze--; return w; }
-    w.tick++;
+    w.tick++; if (w.pilz > 0 && !--w.pilz) w.ev.push({ k: "pilzda", x: MAP.w / 2 });
     load(w);
     for (let i = 0; i < w.f.length; i++) update(w, i);
     if (MAP.ball && w.extra !== false) wreck(w);
@@ -736,7 +810,7 @@ export const SIM = (() => {
   };
   function bot(level, i, seed) {
     const c = BOTS[level], r = { seed: seed || 7 }, seen = [];
-    let cover = 0, rest = 0, up = 0, retreat = 0, press = 0, hold = 0, watched = -99, roam = 1, jumpT = 0, wait = 0, low = 0, air = 9, arrow = null, dodge = 0, plan = 0, heat = 0, f0 = 0, lastL = -99, leap = -99, tgt = -1, think = 0;
+    let cover = 0, rest = 0, up = 0, retreat = 0, press = 0, hold = 0, watched = -99, roam = 1, jumpT = 0, wait = 0, low = 0, air = 9, arrow = null, dodge = 0, plan = 0, heat = 0, f0 = 0, lastL = -99, leap = -99, tgt = -1, think = 0, lust = 0;
     return (w) => {
       if (!c || w.over) return 0;
       load(w);
@@ -759,8 +833,9 @@ export const SIM = (() => {
       const live = w.f[tgt], o = seen[0][tgt], dx = live.x - f.x, d = Math.abs(dx), to = sign(dx) || 1, dy = live.y - f.y;
       let mv = 0, out = 0;
       const chance = (p) => rnd(r) < p;
+      const leere = MAP.offen ? pitAt(f.x, 40) : null, heim = leere ? (leere[0] <= 0 ? 1 : -1) : 0;      // über der Leere: wo liegt die Station?
       // Platz zum Rollen?
-      const clear = (d) => many ? !MAP.pits.some(([a, b]) => (d > 0 ? a > f.x - 5 && a - f.x < 205 : b < f.x + 5 && f.x - b < 205)) && (f.plat < 0 || !pitAt(f.x + d * 100, 120)) : !pitAt(f.x + d * (low ? 110 : 90), low ? 40 : 60);
+      const clear = (d) => many ? !MAP.pits.some(([a, b]) => (d > 0 ? a > f.x - 5 && a - f.x < 205 : b < f.x + 5 && f.x - b < 205)) && (f.plat < 0 || !pitAt(f.x + d * 100, 120)) : !pitAt(f.x + d * (low ? 110 : 90), MAP.offen ? 90 : low ? 40 : 60);
       if (f.st === "dead") { press = hold = retreat = cover = 0; return 0; }
       if (f.st === "down") return many ? (chance(c.save) ? J : 0) | (MAP.pits.some(([a, b]) => a > f.x - 20 && a - f.x < 210) ? L : MAP.pits.some(([a, b]) => b < f.x + 20 && f.x - b < 210) ? R : f.life % 2 ? L : R) : !chance(c.save) ? 0 : J | (chance(0.5) ? L : R);
       if (retreat) retreat--;
@@ -773,7 +848,7 @@ export const SIM = (() => {
       const mine = w.mode === "rennen" && w.prio === i, gd = goalDir(i);
       const loose = !f.sword && w.swords.filter((s) => s.st === "rest" && s.wpn !== "pfeil" && Math.abs(s.y - f.y) < 20).sort((a, b) => Math.abs(a.x - f.x) - Math.abs(b.x - f.x))[0];
       if (mine && (!alive(live) || dx * gd < 0 || d > 230) && f.sword) mv = gd;                    // freie Bahn: rennen!
-      else if (!alive(live)) mv = w.mode === "rennen" ? 0 : many && live.st === "spawn" && d > 260 ? to : f.x < 420 ? 1 : f.x > MAP.w - 420 ? -1 : 0;
+      else if (!alive(live)) mv = w.mode === "rennen" ? 0 : many && live.st === "spawn" && d > 260 ? to : heim || (f.x < 420 ? 1 : f.x > MAP.w - 420 ? -1 : 0);
       else if (loose && Math.abs(loose.x - f.x) < d + 60) mv = sign(loose.x - f.x);
       else if (!f.sword) {
         mv = to;
@@ -818,6 +893,18 @@ export const SIM = (() => {
         if (d < 200 && d > 80 && f.ground && chance(c.trick * (o.st === "block" ? 7 : 1.5))) jumpT = 15;
         if (d < 130 && f.ground && chance(c.trick * 0.5)) low = 3;
       }
+      // Gnom gegenüber: Schild hoch, wenn er losbohrt, sonst lieber Abstand
+      if (o.st === "bohr" && o.t < 20 && d < 340) { const seenAt = w.tick - o.t; if (Math.abs(watched - seenAt) > 6) { watched = seenAt; if (chance(Math.min(0.95, c.guard * 1.2))) { cover = 34; rest = 0; press = hold = 0; } } }
+      else if (gnom(live) && d < 300 && !cover && chance(0.05 + c.guard * 0.1)) retreat = 24;
+      // Zauberpilz bereit? Hin da, wenn gerade niemand im Nacken sitzt
+      if (w.pilz > 0) lust = 0; else if (w.pilz === 0 && !lust) lust = chance(0.6) ? 1 : -1;
+      if (gnom(f)) {
+        press = hold = cover = low = 0; out = 0; if (chance(0.03)) roam = rnd(r) < 0.5 ? 1 : -1;
+        mv = f.cd > 30 && d < 260 ? -to : d > 220 ? to : d < 150 ? -to : roam * to;
+        if (f.st === "free" && !f.cd && d < 250 && d > 20 && dy < 40 && dy > -62 && live.st !== "spawn" && live.st !== "roll" && !live.safe && chance(c.act * (o.st === "block" ? 0.6 : 5))) { mv = to; press = 2; }
+      } else if (lust === 1 && f.ground && f.st === "free" && f.y > -160 && d > 120 && !cover && !press && !(out & A)) {
+        const u = MAP.w / 2 - f.x; if (Math.abs(u) < 620) { mv = Math.abs(u) < 14 ? 0 : sign(u); if (Math.abs(u) < 95 && !up) up = 14; }
+      }
       if (many) {
         const q0 = (q) => Math.abs(q.x - f.x);
         // Ein anderer sticht gerade zu: decken oder wegspringen
@@ -835,6 +922,16 @@ export const SIM = (() => {
       // Gegner kommt angesprungen: drunter durchrollen oder zurückweichen, dann die Landung bestrafen
       if ((o.st === "kick" || o.air && o.st === "free" && o.vy > -7) && live.life === f0 && d < 270 && d > 60 && Math.abs(dy) < 150 && w.tick - leap > 50 && f.ground) { leap = w.tick; if (chance(c.guard * 0.75)) { if (rnd(r) < 0.65) dodge = 6; else retreat = 26; press = 0; } }
       f0 = live.life;
+      // In der Luft: Wo lande ich? Nicht in der Grube landen
+      const lands = (dd, x = f.x, y = f.y, vx = f.vx, vy = f.vy) => {
+        for (let k = 0; k < (GF < 1 ? 170 : 90); k++) {
+          const py = y; vy = Math.min(vy + (vy < 0 ? GU : GD), 14); y += vy; vx += clamp(dd * 6.5 - vx, -0.42, 0.42); x = clamp(x + vx, 26, MAP.w - 26);
+          const s = vy > 0 && support(x, y, py);
+          if (s && !((many || MAP.offen) && s[1] >= 0 && PL[s[1]].mv)) return y < -8 || !(MAP.offen ? pitAt(x + vx * 5, 9) : many && pitAt(x, 9));        // Aufzüge sind bis dahin vielleicht weg
+          if (y > 8) return false;
+        }
+        return true;
+      };
       // Etagen: hoch springen oder durchfallen lassen
       if (up) up--;
       if (!mine && Math.abs(dy) > 48 && live.ground && alive(live) && f.sword && f.ground && d < 700) {
@@ -845,31 +942,25 @@ export const SIM = (() => {
           const t = [...PL, ...MAP.solids].filter((p) => p.y < f.y - 30 && p.y > f.y - 128 / GF * (GF < 1 ? 0.95 : 1)).sort((a, b) => cost(a) - cost(b))[0];
           if (t) { mv = f.x < t.x0 + 14 ? 1 : f.x > t.x1 - 14 ? -1 : 0; if (gapX(t) < 105 / GF && !jumpT && chance(0.12)) up = 24; } else mv = to;
         } else if (f.plat >= 0 && !MAP.plats[f.plat].mv && !pitAt(f.x, many ? 130 : 15) && chance(0.08)) return D | (f.held & J ? 0 : J);
-        else if (f.plat >= 0) mv = pitAt(f.x, 15) ? (f.vx < 0 ? -1 : 1) : to;
+        else if (f.plat >= 0) mv = heim || (pitAt(f.x, 15) ? (f.vx < 0 ? -1 : 1) : to);
       }
       if (up) out |= J;
       if (f.ground && f.plat >= 0 && mv) { const p = PL[f.plat], e = mv > 0 ? p.x1 : p.x0; if (Math.abs(e - f.x) < 22 && pitAt(e + mv * 40)) out |= J; }
       if (f.ground && mv) for (const p of MAP.solids) { const q = mv > 0 ? p.x0 - f.x : f.x - p.x1; if (f.y > p.y && q > 0 && q < 44) up = up || 16; }
       if (f.ground && f.y === 0 && mv) for (const [p0, p1] of MAP.pits) {
         const edge = mv > 0 ? p0 - f.x : f.x - p1;
+        if (leer([p0, p1])) {      // Leere: nur springen, wenn drüben ein Planet wartet
+          if (edge > -5 && edge < 26 + Math.abs(f.vx) * 3) { if ((up || alive(live) && pitAt(live.x) && live.ground) && f.vx * mv >= 0 && lands(mv, f.x, f.y, mv * (Math.abs(f.vx) > 4.4 ? 7.2 : 5.6), -11.8)) out |= J; else { mv = -mv; up = 0; out &= ~(J | D); } break; }
+          continue;
+        }
         if (edge > -5 && edge < 26 + Math.abs(f.vx) * 2) {
           const landing = mv > 0 ? p1 + 60 : p0 - 60;
           if (alive(live) && live.y === 0 && Math.abs(live.x - landing) < 95 && live.sword && wait < 200) { mv = 0; up = 0; out &= ~J; if (++wait % 70 === 69 && chance(0.7)) retreat = 45; if (wait > 100 && chance(0.02)) wait = 200; } else { out |= J; jumpT = wait = 0; }
           break;
         }
       }
-      // In der Luft: Wo lande ich? Nicht in der Grube landen
-      const lands = (dd, x = f.x, y = f.y, vx = f.vx, vy = f.vy) => {
-        for (let k = 0; k < (GF < 1 ? 170 : 90); k++) {
-          const py = y; vy = Math.min(vy + (vy < 0 ? GU : GD), 14); y += vy; vx += clamp(dd * 6.5 - vx, -0.42, 0.42); x = clamp(x + vx, 26, MAP.w - 26);
-          const s = vy > 0 && support(x, y, py);
-          if (s && !(many && s[1] >= 0 && PL[s[1]].mv)) return !many || y < -8 || !pitAt(x, 9);        // Aufzüge sind bis dahin vielleicht weg
-          if (y > 8) return false;
-        }
-        return true;
-      };
       // Schwerelos: auch im Flug angreifen
-      if (GF < 1 && !f.ground && f.st === "free" && !f.kicked && !f.cd && f.airT > 8 && alive(live) && d > 45 && d < 300 && dy > -20 && dy < 150 && chance(c.act * 0.9)) { mv = to; press = 2; }
+      if (GF < 1 && !f.ground && f.st === "free" && !f.kicked && !f.cd && f.airT > 8 && alive(live) && d > 45 && d < 300 && dy > -20 && dy < 150 && !(MAP.offen && pitAt(f.x + to * 260)) && chance(c.act * 0.9)) { mv = to; press = 2; }
       // Kronleuchter: weg da, wenn er fällt. Steht ein Gegner drunter und die Kette ist in Reichweite: zuschlagen!
       for (const [n, q] of w.lu.entries()) {
         const m = MAP.luster[n], u = q.x - f.x, a = Math.abs(u);
@@ -887,19 +978,27 @@ export const SIM = (() => {
       if (!f.ground && f.vy < 0 && f.st === "free" && pitAt(f.x, 260)) out |= J;       // weiten Sprung nicht abbrechen
       // Stoß-Handschuhe retten vor dem Loch: Taste neu drücken, Daumen zum Ufer
       if (f.wpn === "stoss" && f.sword && !f.ground && !f.dj && f.st === "free" && f.airT > 6 && f.vy > 0 && f.y > -60 && !lands(mv) && chance(0.1 + c.act * 3)) { const q = pitAt(f.x, 60); if (q) mv = f.x > (q[0] + q[1]) / 2 ? 1 : -1; return U | (mv > 0 ? R : L) | (f.held & J ? 0 : J); }
-      if (f.st === "kick" && f.t > 9 && pitAt(f.x + f.vx * 6) && f.y > -40) mv = -f.face;
+      if (f.st === "kick" && f.t > 9 && pitAt(f.x + f.vx * 6) && (f.y > -40 || MAP.offen)) mv = -f.face;
       if (cover && !press && !hold && (f.ground || GF < 1 && f.st !== "kick") && f.sword) { out |= B; if (f.wpn !== "degen") out &= ~A; }
       if (jumpT) { jumpT--; if (f.ground || air === 9) mv = to; if (jumpT > 5) out |= J; if (jumpT === 1 && !pitAt(f.x + to * 200, 40)) press = 2; }
       if (hold) { hold--; out |= A; } else if (press) { press--; out |= A; }
       if (low && f.ground && clear(to)) { mv = to; out |= D | (low === 1 ? J : 0); }
-      if (many && f.ground && mv && f.st === "free") {              // Sprungtaste klemmt noch? Erst loslassen, dann über die Kante
+      if ((many || MAP.offen) && f.ground && mv && f.st === "free") {              // Sprungtaste klemmt noch? Erst loslassen, dann über die Kante
         const e = f.x + (Math.abs(f.vx) * 4 + 16) * mv, walk = Math.abs(f.vx) < 1 ? mv * 3 : f.vx, drop = f.y === 0 ? inPit(e) : !support(e, f.y, f.y) && !lands(mv, e, f.y, walk, 0);
         if (drop && f.y < 0 && !lands(mv, f.x, f.y, mv * (Math.abs(f.vx) > 4.4 ? 7.2 : 5.6), -11.8)) { mv = -mv; out &= ~J; up = 0; }      // auch der Sprung reicht nicht: umkehren
         else if (drop) { if (f.held & J || f.vx * mv < 0) { out &= ~J; mv = 0; } else out |= J; }
+      }
+      if (MAP.offen && f.ground && f.st === "free" && out & J && !(out & D)) {      // Absprung nur, wenn man auch irgendwo ankommt
+        const q = [mv, 0, -mv || 1, -1].find((e) => lands(e, f.x, f.y, e ? e * (Math.abs(f.vx) > 4.4 ? 7.2 : 5.6) : f.vx, -11.8)); if (q === undefined) out &= ~J; else mv = q;
+      }
+      // Weltraum: nicht vom Rand rutschen. Ausrollen, Landen und Rollen rechtzeitig abbremsen
+      if (MAP.offen) {
+        const q = pitAt(f.x + f.vx * (f.ground ? 5 : 9)), s = q && leer(q) ? (q[0] <= 0 ? -1 : 1) : 0;
+        if (s && f.vx * s > 0 && !pitAt(f.x) && f.y > -70 && (f.ground ? !(out & J) : f.vy > 0 && f.st === "free" && !lands(mv))) { mv = -s; out &= ~D; }
       }
       if (mv > 0) out |= R; if (mv < 0) out |= L;
       return out;
     };
   }
-  return { L, R, U, D, A, J, B, MAPS, H, SHIELD, CD, BOW, ROPE, STOSS, WPN, BOTS, LU, platAt, ballAt, goalDir, create, step, foes, points, bot, alive, land, isWet: (x, map) => MAPS[map].wet.some(([a, b]) => x > a && x < b), inPit, HIT0, HIT1, LUNGE_END, ROLL_END, BREAK_END, DOWN_END };
+  return { PILZ, BOHR, top, gnom, L, R, U, D, A, J, B, MAPS, H, SHIELD, CD, BOW, ROPE, STOSS, WPN, BOTS, LU, platAt, ballAt, goalDir, create, step, foes, points, bot, alive, land, isWet: (x, map) => MAPS[map].wet.some(([a, b]) => x > a && x < b), inPit, HIT0, HIT1, LUNGE_END, ROLL_END, BREAK_END, DOWN_END };
 })();

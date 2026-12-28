@@ -4,6 +4,7 @@
  * Bekommt fertige Elemente von client.ts und kennt weder Raum noch Server.
  */
 import { BUEHNE } from "./client-buehne";
+import { starteFeld } from "./client-feld";
 import { FIGUR } from "./client-figur";
 import { TON } from "./client-sound";
 import { SIM } from "./logic";
@@ -73,7 +74,7 @@ export function starteKampf(root, netz, o) {
   for (const m of figs) m.seed = o.seed % 97; frisur();
   root.classList.toggle("vier", N > 2); root.classList.toggle("team", N > 2 && w.team[0] === w.team[1]); root.classList.toggle("lauf", w.mode === "rennen");
   cam.x = N > 2 ? w.f[ME].x : (w.f[0].x + w.f[1].x) / 2; cam.w = cam.want = 600; cam.look = w.f.map(() => 0);
-  BUEHNE.reset(w.map, w.extra); TON.laden(); TON.raum(MAP.id);
+  BUEHNE.reset(w.map, w.extra); TON.laden(); TON.raum(MAP.id); const feldWeg = starteFeld($("feld"), MAP.id);
 
   // Anzeige oben: zu viert hat jede Figur ihr Feld, im Team zählt die Summe
   const team = N > 2 && w.team[0] === w.team[1], felder = team ? [0, 2] : w.f.map((_, i) => i), feld = (v) => (team ? w.team[v] : v);
@@ -123,6 +124,7 @@ export function starteKampf(root, netz, o) {
         const wx = clamp(e.x + e.dir * 46, 20, MAP.w - 20); BUEHNE.wallSplat(wx, e.y - 8, 31 + Math.random() * 13, col, e.dir);
         BUEHNE.eyes(e.x, w.f[e.v].y - 78, crash ? -e.dir : e.dir);
         if (crash) { BUEHNE.impact(e.x + e.dir * 16, w.f[e.v].y - 34, e.dir, col); BUEHNE.burst(e.x, e.y, -e.dir, col, 50, 1.1); say(e.x - e.dir * 20, w.f[e.v].y - 112, "KLATSCH!", 1.4); }
+        if (e.how === "bohr") say(e.x, w.f[e.v].y - 116, "DURCHBOHRT!", 1.3);
         const rag = rags[rags.length - 1].m; if (rag.hair === "cap") { rag.hair = "glatze"; BUEHNE.capFly(e.x, w.f[e.v].y - 84, crash ? -e.dir : e.dir); }
         if (win) for (let i = 0; i < 6; i++) win.stains.push({ x: -8 + Math.random() * 18, y: 0.05 + Math.random(), r: 1.6 + Math.random() * 3.6, a: Math.random() * 3, c: col.splat });
         if (win) win.stains = win.stains.slice(-30);
@@ -150,12 +152,21 @@ export function starteKampf(root, netz, o) {
       else if (e.k === "room") { strecke(); sound("room"); }
       else if (e.k === "over") { root.classList.add("vorbei"); fingers.clear(); paint(); sound("win"); buzz([40, 60, 40, 60, 90]); }
       else if (e.k === "clink") { if (e.w === "pfeil") { BUEHNE.dust(e.x, e.y, 2); sound("stick", e.x); } else { BUEHNE.sparks(e.x, e.y, 5); sound("clink", e.x); } }
+      else if (e.k === "pilz") {
+        const mir = e.v === ME, gut = e.fx === "schild" || e.fx === "gnom"; BUEHNE.sporen(e.x, e.y, e.fx); BUEHNE.ring(e.x, e.y + 8, 150, 20); figs[e.v].sq.vy += 6; figs[e.v].sq.vx -= 5; cam.shake = Math.max(cam.shake, 4); sound("pilz", e.x); if (gut) sound("zauber", e.x);
+        say(e.x, e.y - 104, { lahm: "Lahme Beine!", traege: "Müder Arm!", schild: "Dauer-Schild!", gnom: "GNOM!" }[e.fx], mir ? 1.35 : 1); buzz(gut ? [20, 30, 50] : 40);
+      }
+      else if (e.k === "pilzda") sound("pilzda", e.x, 0.8);
+      else if (e.k === "fxende") { if (e.fx === "gnom") { BUEHNE.sporen(e.x, e.y + 14, "gnom", 24, 0.5); sound("pop", e.x); } }
+      else if (e.k === "bohr") { sound("bohr", e.x); BUEHNE.dust(e.x, e.y + 20, 4); }
+      else if (e.k === "bohrflug") { BUEHNE.dust(e.x, e.y + 20, 8); cam.shake = Math.max(cam.shake, 4); sound("bohrflug", e.x); buzz(18); }
+      else if (e.k === "prall") { BUEHNE.sparks(e.x, e.y, 30); BUEHNE.star(e.x, e.y, 50, 7); cam.shake = Math.max(cam.shake, 10); sound("block", e.x); sound("knock", e.x); say(e.x, e.y - 74, "Abgeprallt!", 1.1); buzz([24, 20, 40]); }
       else sound(e.k, ort(e));
   }
   // Wessen Lasso-Wurf steht im Mittelpunkt? Zuerst der, an dem ich beteiligt bin
   const wirft = () => { const l = w.f.filter((f) => f.st === "swing" && f.sl); return l.length ? (l.find((f) => f.i === ME || f.sl.v === ME) || l[0]).i : -1; };
   function trails() {          // Fahrtwind bei Flugkick, Rolle und weitem Sprung
-    for (const f of w.f) if (f.st === "kick" && f.t > 5 || f.st === "flung" || f.dash || f.st === "roll" || !f.ground && f.st === "free" && Math.abs(f.vx) > 6.6) {
+    for (const f of w.f) if (f.st === "kick" && f.t > 5 || f.st === "bohr" && f.t > SIM.BOHR.at || f.st === "flung" || f.dash || f.st === "roll" || !f.ground && f.st === "free" && Math.abs(f.vx) > 6.6) {
       const n = f.dash && !f.dax ? 0 : f.st === "kick" || f.st === "flung" || f.dash ? 2 : Math.random() < 0.35 ? 1 : 0;
       for (let i = 0; i < n; i++) BUEHNE.line(f.x - f.vx * 2.2, f.y - (f.st === "roll" ? Math.random() * 26 : 12 + Math.random() * 56), f.vx * (3 + Math.random() * 4));
     }
@@ -181,6 +192,7 @@ export function starteKampf(root, netz, o) {
       w.f.forEach((f, i) => { if (f.st === "free" && f.ground && Math.abs(f.vx) > 1) { const q = Math.floor(figs[i].cyc * 2); if (q !== stepPhase[i]) { stepPhase[i] = q; sound("step", f.x, 0.7 + Math.min(0.5, Math.abs(f.vx) / 12)); if (Math.abs(f.vx) > 4) BUEHNE.dust(f.x, f.y, 1, f.y === 0 && SIM.isWet(f.x, w.map)); } } });
     }
     if (MAP.id === "sch") { const t = w.tick % 1500; if (t === 420) { if (!calm) BUEHNE.blitz(); } else if (t === 480) sound("donner"); else if (t === 1150) sound("wolf"); }      // Gewitter in der Ferne, Wölfe
+    if (MAP.id === "wald" && w.tick % 2700 === 1500) sound("wolf", undefined, 0.7);
     for (const p of pops) p.t++; pops = pops.filter((p) => p.t < 48);
   }
 
@@ -308,14 +320,26 @@ export function starteKampf(root, netz, o) {
   /* Schild: zwei Platten vor der Figur, eine pro Treffer. Außerhalb des Blocks ein kleiner Balken. */
   function shield(i, p, t) {
     const f = w.f[i]; if (f.st === "dead" || f.st === "spawn" || f.st === "win") return;
+    if (f.fx === "schild" && f.st !== "block") { g.globalAlpha = 0.28 + 0.12 * Math.sin(t * 5); g.strokeStyle = "#8fe0ff"; g.lineWidth = 3; g.beginPath(); g.ellipse(p.x, p.y - 44, 32, 50, 0, 0, 7); g.stroke(); g.globalAlpha = 1; }
     if (f.st === "block") {
       const weak = f.sh <= SIM.SHIELD.hit, fresh = f.t < 7 ? 1 - f.t / 7 : 0, wob = f.sh < 22 ? Math.sin(t * 40) * 2 : 0;
       g.save(); g.translate(p.x + wob, p.y - 43); g.scale(f.face, 1); g.lineCap = "round";
       [[-0.92, -0.08], [0.08, 0.92]].forEach(([a0, a1], n) => { const on = !(weak && n === 0); for (const [c, q] of on ? [["#17353d", 12], [weak ? "#ffb13d" : "#5ec8ff", 8], ["rgba(255,255,255,.85)", 2.4]] : [["rgba(23,53,61,.35)", 4]]) { g.strokeStyle = c; g.lineWidth = q; g.beginPath(); g.arc(-8, 0, 46 + (q < 3 ? 2 : 0), a0, a1); g.stroke(); } });
       if (fresh) { g.globalAlpha = fresh; g.strokeStyle = "#fff"; g.lineWidth = 5; g.beginPath(); g.arc(-8, 0, 56, -0.95, 0.95); g.stroke(); } g.restore();
     }
-    if (f.sh < 99 || f.tired) { const x = p.x - 21, y = p.y - 112; g.fillStyle = "#17353d"; g.beginPath(); g.roundRect(x - 3, y - 3, 48, 12, 6); g.fill(); g.fillStyle = f.tired ? "#ff5a3a" : f.sh <= 50 ? "#ffb13d" : "#5ec8ff"; g.beginPath(); g.roundRect(x, y, Math.max(4, 42 * f.sh / 100), 6, 3); g.fill(); g.fillStyle = "#17353d"; g.fillRect(x + 20, y, 2, 6); }
+    if ((f.sh < 99 || f.tired) && f.fx !== "gnom") { const x = p.x - 21, y = p.y - 112; g.fillStyle = "#17353d"; g.beginPath(); g.roundRect(x - 3, y - 3, 48, 12, 6); g.fill(); g.fillStyle = f.tired ? "#ff5a3a" : f.sh <= 50 ? "#ffb13d" : "#5ec8ff"; g.beginPath(); g.roundRect(x, y, Math.max(4, 42 * f.sh / 100), 6, 3); g.fill(); g.fillStyle = "#17353d"; g.fillRect(x + 20, y, 2, 6); }
     if ((f.st === "down" && f.t < 46 && f.ground) || f.st === "break") for (let k = 0; k < 3; k++) { const a = t * 6 + k * 2.09, x = p.x + (f.st === "down" ? -f.face * 34 : 0) + Math.cos(a) * 21, y = p.y - (f.st === "down" ? 34 : 98) + Math.sin(a) * 6; g.fillStyle = "#17353d"; g.beginPath(); for (let n = 0; n < 10; n++) { const q = n % 2 ? 4 : 9, b = a + n * 0.628; g.lineTo(x + Math.cos(b) * q, y + Math.sin(b) * q); } g.fill(); FIGUR.circ(g, x, y, 3.6, "#ffe14d"); }
+  }
+  /* Wirkung des Zauberpilzes: rundes Zeichen neben dem Kopf, der Ring läuft in 8 Sekunden ab */
+  const FX = { lahm: "#b497f0", traege: "#e6a867", schild: "#5ec8ff", gnom: "#ff8be9" };
+  function wirkung(i, p, t) {
+    const f = w.f[i]; if (!f.fx || f.st === "dead" || w.over) return; const knapp = f.fxT < 120 && (t * 6 | 0) % 2, klein = f.fx === "gnom", x = 0, y = 0, c = FX[f.fx];
+    g.save(); g.translate(p.x - 36, p.y - (klein ? 84 : 98)); g.scale(1.35, 1.35); FIGUR.circ(g, x, y, 14.5, "#17353d"); g.strokeStyle = knapp ? "#fff" : c; g.lineWidth = 4; g.lineCap = "butt"; g.beginPath(); g.arc(x, y, 11.6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * f.fxT / SIM.PILZ.dauer); g.stroke(); g.save(); g.translate(x, y); g.strokeStyle = g.fillStyle = "#fff"; g.lineWidth = 2; g.lineCap = g.lineJoin = "round"; g.beginPath();
+    if (f.fx === "lahm") { g.arc(1.4, -0.6, 3.6, 0.4, 6.2); g.moveTo(-6, 4.4); g.lineTo(5.4, 4.4); g.moveTo(-6, 4.4); g.lineTo(-5.6, 0.4); g.moveTo(-5.6, 0.4); g.lineTo(-7.2, -2); g.stroke(); FIGUR.circ(g, 1.4, -0.6, 1.2, "#fff"); }      // Schnecke
+    else if (f.fx === "traege") { g.moveTo(-4.4, -6); g.lineTo(4.4, -6); g.lineTo(-4.4, 6); g.lineTo(4.4, 6); g.closePath(); g.stroke(); g.beginPath(); g.moveTo(-3, 5.4); g.lineTo(3, 5.4); g.lineTo(0, 1.6); g.fill(); }      // Sanduhr
+    else if (f.fx === "schild") { g.moveTo(0, -6.4); g.lineTo(5.4, -4.2); g.quadraticCurveTo(5.4, 3.4, 0, 6.8); g.quadraticCurveTo(-5.4, 3.4, -5.4, -4.2); g.closePath(); g.fill(); }
+    else { g.rotate(0.7); g.moveTo(0, -7.4); g.lineTo(4.6, 4.8); g.lineTo(-4.6, 4.8); g.closePath(); g.fill(); g.strokeStyle = "#17353d"; g.lineWidth = 1.5; g.beginPath(); g.moveTo(-2.6, 0); g.lineTo(2.4, -1.8); g.moveTo(-4, 3.6); g.lineTo(3.6, 1.4); g.stroke(); }
+    g.restore(); g.restore();
   }
   /* Name über den anderen: beim Start und kurz nach dem Einstieg */
   function namensschild(i, p) {
@@ -339,7 +363,7 @@ export function starteKampf(root, netz, o) {
     if (!paused) w.f.forEach((f, i) => { if (f.st !== "dead") FIGUR.animate(figs[i], f, w.f[f.tg], H, dt, pos[i].x, pos[i].y, clock, w.freeze > 0 || f.fz > 0); });
     const v = view(paused ? 0 : dt, pos), s = canvas.width / v.w;
     g.setTransform(s, 0, 0, s, -(v.x - v.w / 2) * s, -v.y * s);
-    BUEHNE.back(g, v, clock, w.tick); BUEHNE.deck(g, v, clock); BUEHNE.sides(g, v);
+    BUEHNE.back(g, v, clock, w.tick, w.pilz); BUEHNE.deck(g, v, clock); BUEHNE.sides(g, v);
     // Lasso-Wurf: Umgebung wird dunkel, Wurfbahn leuchtet
     const sw = wirft(), ernst = sw >= 0 && (w.f.length === 2 || sw === ME || w.f[sw].sl.v === ME); dim += ((ernst ? 1 : 0) - dim) * Math.min(1, dt * (sw >= 0 ? 9 : 7));
     if (dim > 0.02) { g.fillStyle = `rgba(12,8,46,${0.62 * dim})`; g.fillRect(v.x - v.w / 2 - 20, v.y - 20, v.w + 40, v.h + 40); }
@@ -361,25 +385,27 @@ export function starteKampf(root, netz, o) {
       g.restore();
     }
     for (const [i, f] of w.f.entries()) if (f.st !== "dead") {
-      const below = [...MAP.plats.map((p) => SIM.platAt(p, w.tick)), ...MAP.solids].filter((p) => f.x > p.x0 && f.x < p.x1 && p.y >= f.y - 1).map((p) => p.y);
+      const below = [...MAP.plats.map((p) => SIM.platAt(p, w.tick)), ...MAP.solids].filter((p) => f.x > p.x0 && f.x < p.x1 && SIM.top(p, f.x) >= f.y - 1).map((p) => SIM.top(p, f.x));
       if (!below.length && MAP.pits.some(([a, b]) => f.x > a && f.x < b)) continue;
       const sy = Math.min(0, ...below); FIGUR.oval(g, pos[i].x, sy + 2.5, 24 * clamp(1 - (sy - f.y) / 190, 0.35, 1), 4.4, 0, "rgba(20,20,70,.3)");
     }
     for (const r of rags) FIGUR.ragDraw(g, r);
     [...w.f.keys()].filter((i) => i !== ME).reverse().concat(ME).forEach((i) => { if ((w.f[i].st !== "dead" || gezeigt[i] < w.f[i].life) && !(w.f[i].st === "win" && w.mode === "rennen" && w.over.t > 40)) { if (w.f[i].safe && (clock * 16 | 0) % 2) g.globalAlpha = 0.55; FIGUR.drawLive(g, figs[i]); g.globalAlpha = 1; } });
     seil(pos, clock); welle(pos);
-    w.f.forEach((f, i) => shield(i, pos[i], clock));
+    w.f.forEach((f, i) => { shield(i, pos[i], clock); wirkung(i, pos[i], clock); });
     mark(ME, clock); if (w.f.length > 2 || vorlauf > 0) ich(pos[ME], clock); w.f.forEach((_, i) => namensschild(i, pos[i]));
     if (w.mode === "rennen") BUEHNE.wormFront(g);
     BUEHNE.drawBits(g, false); BUEHNE.front(g, v, clock); if (w.extra) BUEHNE.ball(g); if (w.lu.length) BUEHNE.luster(g, w, clock);
     for (const p of pops) {
       const k = Math.min(1, p.t / 6), y = p.y - p.t * 0.45; g.globalAlpha = p.t > 36 ? (48 - p.t) / 12 : 1;
-      g.font = `${28 * p.k * (0.6 + 0.4 * k)}px 'Wurm Lilita', Impact, sans-serif`; g.textAlign = "center"; g.lineJoin = "round"; g.lineWidth = 7; g.strokeStyle = "#17353d"; g.strokeText(p.text, p.x, y); g.fillStyle = "#fff"; g.fillText(p.text, p.x, y); g.globalAlpha = 1;
+      g.font = `${28 * p.k * (0.6 + 0.4 * k)}px 'Wurm Lilita', Impact, sans-serif`; g.textAlign = "center"; g.lineJoin = "round"; g.lineWidth = 7; g.strokeStyle = "#17353d";
+      const rand = Math.max(0, v.w / 2 - g.measureText(p.text).width / 2 - 10), x = Math.abs(p.x - v.x) < v.w / 2 ? clamp(p.x, v.x - rand, v.x + rand) : p.x;      // am Bildrand ganz lesbar
+      g.strokeText(p.text, x, y); g.fillStyle = "#fff"; g.fillText(p.text, x, y); g.globalAlpha = 1;
     }
     if (flash > 0.02) { g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = `rgba(255,255,255,${flash * (calm ? 0.25 : 0.7)})`; g.fillRect(0, 0, canvas.width, canvas.height); flash *= Math.exp(-dt * 13); }
     { const belegt = []; for (let i = 0; i < w.f.length; i++) if (i !== ME) pointer(i, v, pos, belegt); }
-    { const f = w.f[ME], b = $("bB"); b.style.setProperty("--sh", Math.round(f.sh) + "%"); b.classList.toggle("muede", f.tired);
-      const a = $("bA"), o = w.f[f.tg], fist = !f.sword || f.wpn !== "degen" && Math.abs(o.x - f.x) < 56 && Math.abs(o.y - f.y) < 34 && o.st !== "dead" && (f.wpn !== "stoss" || o.st === "down"), name = fist ? "Faust" : { degen: "Stechen", bogen: "Schießen", lasso: "Lasso", stoss: "Stoß" }[f.wpn];
+    { const f = w.f[ME], b = $("bB"); b.style.setProperty("--sh", Math.round(f.sh) + "%"); b.classList.toggle("muede", f.tired); b.classList.toggle("zu", f.fx === "gnom");
+      const a = $("bA"), o = w.f[f.tg], fist = !f.sword || f.wpn !== "degen" && Math.abs(o.x - f.x) < 56 && Math.abs(o.y - f.y) < 34 && o.st !== "dead" && (f.wpn !== "stoss" || o.st === "down"), name = f.fx === "gnom" ? "Bohren" : fist ? "Faust" : { degen: "Stechen", bogen: "Schießen", lasso: "Lasso", stoss: "Stoß" }[f.wpn];
       a.style.setProperty("--cd", Math.round(100 * (1 - f.cd / f.cdM)) + "%"); a.classList.toggle("warte", f.cd > 0); if (a.textContent !== name) a.textContent = name;
       const j = $("bJ"), up = !f.ground && f.wpn === "stoss" && f.sword && !f.dj && f.st === "free"; j.classList.toggle("dash", up); const jn = up ? "Dash" : "Sprung"; if (j.textContent !== jn) j.textContent = jn; }
   }
@@ -397,7 +423,7 @@ export function starteKampf(root, netz, o) {
     /** nur für Tests und Vorschaubilder */
     get welt() { return w; }, get kamera() { return cam; },
     destroy() {
-      aktiv = false; cancelAnimationFrame(raf); ro.disconnect(); TON.aus(); BUEHNE.frei(); canvas.width = canvas.height = 0;
+      aktiv = false; cancelAnimationFrame(raf); ro.disconnect(); feldWeg(); TON.aus(); BUEHNE.frei(); canvas.width = canvas.height = 0;
       removeEventListener("keydown", onDown); removeEventListener("keyup", onUp); removeEventListener("blur", loslassen); document.removeEventListener("visibilitychange", sichtbar);
     },
   };

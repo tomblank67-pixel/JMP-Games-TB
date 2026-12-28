@@ -66,13 +66,15 @@ export const TON = (() => {
     luft_kol:[[106.5934,8.0]],
     luft_sch:[[114.8634,8.0]]
   };
+  // Hexenwald: vorhandene Aufnahmen, neu verwendet
+  Object.assign(K, { step_wald: K.step_kol, luft_wald: K.luft_sch, pilz: K.spring, zauber: K.drift, pilzda: K.pickup, bohr: K.winde, bohrflug: K.fling });
   // Tonhöhe schwankt leicht, damit sich nichts zweimal gleich anhört
   const JIT = { step: 0.1, flop: 0.1, splat: 0.14, swish: 0.07, room: 0, win: 0, happ: 0, slam: 0.03, raise: 0.08, roll: 0.08, dash: 0.06 };
   const PAUSE = { step: 0.05, flop: 0.07, splat: 0.09, swirl: 0.1, jubel: 1.2, drift: 0.3, clink: 0.06 };   // Mindestabstand gleicher Klänge
   const HALL = { swish: 0.5, step: 0.6, raise: 0.5, draw: 0.3, win: 0.35, happ: 0.5, jubel: 0.35, wolf: 1.6, donner: 0.8 };
   // Räume: Nachhall in Sekunden, Anteil, Helligkeit und wie laut die Luft im Hintergrund ist
   const RAUM = { bad: { t: 1.5, mix: 0.3, hz: 5200, luft: 0.1 }, bau: { t: 0.45, mix: 0.13, hz: 3400, luft: 0.11 }, rennen: { t: 0.8, mix: 0.18, hz: 3000, luft: 0.08 },
-    all: { t: 0.5, mix: 0.16, hz: 1900, luft: 0.13 }, kol: { t: 0.9, mix: 0.14, hz: 3600, luft: 0.1 }, sch: { t: 2.6, mix: 0.34, hz: 3000, luft: 0.12 } };
+    all: { t: 0.5, mix: 0.16, hz: 1900, luft: 0.13 }, kol: { t: 0.9, mix: 0.14, hz: 3600, luft: 0.1 }, sch: { t: 2.6, mix: 0.34, hz: 3000, luft: 0.12 }, wald: { t: 1.7, mix: 0.24, hz: 2400, luft: 0.14 } };
   let ac = null, buf = null, null0 = 0, on = true, raum = "bad", M = null, bg = null, bgWill = false;
   const letzte = {}, zuletzt = {};
 

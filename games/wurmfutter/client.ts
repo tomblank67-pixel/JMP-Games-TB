@@ -603,6 +603,7 @@ export default defineClient<View, Move>((root, api) => {
         ["2 gegen 2", "Deinen Partner kannst du umhauen, aber nicht töten."],
         ["Schloss", "Triff die Kette, dann fällt der Kronleuchter. Auch auf dich!"],
         ["Hexenwald", "Leuchtet der Pilz, spring drauf. Er macht dich langsamer, dein Schild stärker oder dich zum Gnom."],
+        ["Geisterschiff", "Läutet die Glocke, kommt gleich eine Riesenwelle. Rette dich nach oben, sonst reißt sie dich mit."],
         ["Gnom", "Bohrt sich durch alle durch. Nur ein Block stoppt ihn."],
       ]],
     ];

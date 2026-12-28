@@ -378,7 +378,7 @@ games/
                         → Tabelle `best_times` (Schema v15), `GET /api/me/alpin` = Bestzeiten (ich, Freunde, Gruppen).
                         Bilder: public/alpin/<piste>.webp (Vorschau) + thumb.webp; tests/alpin-pilot.ts = Autopilot nur für Tests
   wurmfutter/           „StöffStöff“ (früher „Wurmfutter“, Ordner und ID heißen weiter so; Fechten mit Knetmännchen, 1–4 Spieler + Bots, Canvas): Ablauf prep (Host: Modus Arena/Rennen,
-                        1 gegen 1 / 1 gegen 1 gegen 1 / zu viert / 2 gegen 2 (Vorauswahl nach Zahl der Leute, `defaultConfig`), 6 Karten, Extra, Punkte, Bots; alle: Platz = Farbe/Team, Waffe, Frisur; im Team haben beide dieselbe Farbe, der zweite trägt eine dunkle Hose) → play → done;
+                        1 gegen 1 / 1 gegen 1 gegen 1 / zu viert / 2 gegen 2 (Vorauswahl nach Zahl der Leute, `defaultConfig`), Karten in `KARTEN` (rules.ts), Extra, Punkte, Bots; alle: Platz = Farbe/Team, Waffe, Frisur; im Team haben beide dieselbe Farbe, der zweite trägt eine dunkle Hose) → play → done;
                         Rennen nur zu zweit; kickMove `quit` = Bot übernimmt. NETZ = ROLLBACK (client-netz.ts): Alle Browser rechnen mit 60 Schritten/s
                         denselben Kampf (logic.ts) aus denselben Tasten; per Relay gehen nur Tastendrücke (15×/s + bei Wechsel sofort, allein nichts).
                         `C` = sichere Welt (bestätigte Tasten), `P` = jetzt (fehlende Tasten geraten, bei Irrtum ab C neu gerechnet). Der Taktgeber
@@ -392,9 +392,11 @@ games/
                         Eine Besonderheit pro Karte, abschaltbar (`extra`). Weltraum: Station ohne Löcher, Planeten = runde Plattformen (`planet()`, Höhe per
                         `SIM.top`), Absturz nur ganz außen (`offen`). Hexenwald: Zauberpilz (PILZ: alle 15 s bereit, 8 s Wirkung: langsam / müder Arm / Dauer-Schild /
                         Gnom); Gnom (BOHR) = ohne Waffe und Schild, beim Bohren unverwundbar, nur ein Block stoppt ihn.
+                        Geisterschiff (`geist`): Riesenwelle alle 30 s (WOGE; `woge(tick)` hängt nur an der Zeit, Glocke 3 s vorher), wirft alle unten um.
+                        Tod durch die Karte selbst: `f.nat` setzen → Punkt nur für den, der das Opfer kurz vorher getroffen hat (`byT`), kein Minuspunkt.
                         rules.ts = Einstellungen/Aufstellung (NUR das importiert der Worker); client-kampf.ts = Eingabe, Kamera, Effekte, Bild;
                         client-figur.ts = Knetfiguren, client-buehne.ts = Orte + Farbspritzer,
-                        client-orte.ts = Weltraum + Hexenwald (eigene Datei, weil groß), client-feld.ts = Steuerfeld im Hochformat (pro Karte ein ruhendes Bild,
+                        client-orte.ts = Weltraum + Hexenwald, client-geist.ts = Geisterschiff (eigene Dateien, weil groß), client-feld.ts = Steuerfeld im Hochformat (pro Karte ein ruhendes Bild,
                         neue Karte → dort in MALEN ergänzen), client-sound.ts = Klänge (eine Datei klang.mp3 mit
                         Ausschnitten, freie CC0-Aufnahmen); Schrift „Lilita One“ (OFL) liegt lokal; Ton-Schalter in `jmp.wurmfutter`;
                         Bilder: public/wurmfutter/<karte>.webp + thumb.webp; tests/wurmfutter.test.ts prüft Balance NICHT, aber Netz mit Verzögerung/Ausfall

@@ -132,7 +132,7 @@ export function starteKampf(root, netz, o) {
         cam.shake = slam ? 24 : crash ? 18 : 11; cam.punch = cam.zoom = 1; cam.px = e.x; cam.py = e.y; sound("kill", e.x); if (MAP.id === "kol") { BUEHNE.cheer(1); sound("jubel", undefined, slam ? 1 : 0.75); } if (slam && !lampe) sound("slam", e.x); if (crash) sound("crash", e.x); if (e.how === "kick") sound("knock", e.x); buzz(slam ? [90, 30, 60, 30, 40] : [28, 40, 50]);
       } else if (e.k === "clash") { BUEHNE.sparks(e.x, e.y, 16); BUEHNE.star(e.x, e.y, 26, 5); cam.shake = Math.max(cam.shake, 4); sound("clash", e.x); buzz(14); }
       else if (e.k === "parry") { BUEHNE.sparks(e.x, e.y, 26); BUEHNE.star(e.x, e.y, 36, 6); cam.shake = Math.max(cam.shake, 6); sound("disarm", e.x); buzz(24); say(e.x, e.y - 52, "Entwaffnet!"); }
-      else if (e.k === "knock") { BUEHNE.star(e.x, e.y, e.hard ? 58 : 40, 7); cam.shake = Math.max(cam.shake, e.hard ? 10 : 6); if (e.hard) cam.punch = Math.max(cam.punch, 0.45); sound("knock", e.x); buzz(e.hard ? 38 : 22); }
+      else if (e.k === "knock") { BUEHNE.star(e.x, e.y, e.hard ? 58 : 40, 7); cam.shake = Math.max(cam.shake, e.hard ? 10 : 6); if (e.hard) cam.punch = Math.max(cam.punch, 0.45); sound("knock", e.x); buzz(e.hard ? 38 : 22); if (e.how === "welle") { BUEHNE.dust(e.x, e.y + 40, 12, true); say(e.x, e.y - 52, "Mitgerissen!"); } }
       else if (e.k === "block") { BUEHNE.sparks(e.x, e.y, 9); BUEHNE.star(e.x, e.y, 22, 4); cam.shake = Math.max(cam.shake, 3); sound("block", e.x); buzz(12); }
       else if (e.k === "break") { BUEHNE.sparks(e.x, e.y, 34); BUEHNE.star(e.x, e.y, 54, 8); cam.shake = Math.max(cam.shake, 9); sound("break", e.x); buzz([20, 20, 30]); say(e.x, e.y - 58, "Schild kaputt!"); }
       else if (e.k === "land") { const f = figs[e.v], p = clamp(e.p / 12, 0.2, 1); f.sq.vy -= 9 * p; f.sq.vx += 8 * p; BUEHNE.dust(e.x, e.y, 3 + p * 6, e.y === 0 && SIM.isWet(e.x, w.map)); BUEHNE.boing(3 + 4 * p, e.x, e.y); sound("land", e.x); }
@@ -142,6 +142,8 @@ export function starteKampf(root, netz, o) {
       else if (e.k === "catch") { BUEHNE.star(e.x, e.y, 46, 7); say(e.x, e.y - 70, "Geschnappt!"); cam.punch = Math.max(cam.punch, 0.5); sound("catch", e.x); buzz([20, 20, 60]); ghost = []; }
       else if (e.k === "kette") { BUEHNE.sparks(e.x, e.y, 16); BUEHNE.star(e.x, e.y, 24, 4); sound("kette", e.x); say(e.x, e.y - 40, "Achtung!"); buzz(18); }
       else if (e.k === "luster") { BUEHNE.star(e.x, -14, 60, 5); BUEHNE.sparks(e.x, -14, 26); BUEHNE.crater(e.x, 0); for (const d of [-52, -20, 20, 52]) BUEHNE.dust(e.x + d, -4, 5); cam.shake = Math.max(cam.shake, 16); sound("luster", e.x); buzz([50, 20, 40]); }
+      else if (e.k === "glocke") { sound("glocke"); say(w.f[ME].x, w.f[ME].y - 128, "Welle! Hoch!", 1.25); buzz([30, 60, 30]); }
+      else if (e.k === "woge") sound("woge");
       else if (e.k === "winde") sound("winde", e.x);
       else if (e.k === "wave") { BUEHNE.star(e.x, e.y, 34, 5); cam.shake = Math.max(cam.shake, 5); sound("wave", e.x); buzz(24); }
       else if (e.k === "fling") { BUEHNE.star(e.x, e.y, 48, 6); BUEHNE.dust(e.x, e.y + 45, 6); cam.shake = Math.max(cam.shake, 9); cam.punch = Math.max(cam.punch, 0.4); sound("fling", e.x); buzz([20, 15, 40]); }
@@ -166,6 +168,7 @@ export function starteKampf(root, netz, o) {
   }
   // Wessen Lasso-Wurf steht im Mittelpunkt? Zuerst der, an dem ich beteiligt bin
   const wirft = () => { const l = w.f.filter((f) => f.st === "swing" && f.sl); return l.length ? (l.find((f) => f.i === ME || f.sl.v === ME) || l[0]).i : -1; };
+  const extraWelle = () => MAP.woge && w.extra !== false && SIM.woge(w.tick, MAP.w);
   function trails() {          // Fahrtwind bei Flugkick, Rolle und weitem Sprung
     for (const f of w.f) if (f.st === "kick" && f.t > 5 || f.st === "bohr" && f.t > SIM.BOHR.at || f.st === "flung" || f.dash || f.st === "roll" || !f.ground && f.st === "free" && Math.abs(f.vx) > 6.6) {
       const n = f.dash && !f.dax ? 0 : f.st === "kick" || f.st === "flung" || f.dash ? 2 : Math.random() < 0.35 ? 1 : 0;
@@ -193,6 +196,7 @@ export function starteKampf(root, netz, o) {
       w.f.forEach((f, i) => { if (f.st === "free" && f.ground && Math.abs(f.vx) > 1) { const q = Math.floor(figs[i].cyc * 2); if (q !== stepPhase[i]) { stepPhase[i] = q; sound("step", f.x, 0.7 + Math.min(0.5, Math.abs(f.vx) / 12)); if (Math.abs(f.vx) > 4) BUEHNE.dust(f.x, f.y, 1, f.y === 0 && SIM.isWet(f.x, w.map)); } } });
     }
     if (MAP.id === "sch") { const t = w.tick % 1500; if (t === 420) { if (!calm) BUEHNE.blitz(); } else if (t === 480) sound("donner"); else if (t === 1150) sound("wolf"); }      // Gewitter in der Ferne, Wölfe
+    if (MAP.id === "geist") { const t = w.tick % 1380; if (t === 700) { if (!calm) BUEHNE.blitz(); } else if (t === 775) sound("donner", undefined, 0.8); if (w.tick % 640 === 90) sound("knarz"); const q = extraWelle(); if (q && !calm) cam.shake = Math.max(cam.shake, 2.4); }
     if (MAP.id === "wald" && w.tick % 2700 === 1500) sound("wolf", undefined, 0.7);
     for (const p of pops) p.t++; pops = pops.filter((p) => p.t < 48);
   }
@@ -283,6 +287,12 @@ export function starteKampf(root, netz, o) {
     if (t - duT < 2) { g.font = "24px 'Wurm Lilita', Impact, sans-serif"; g.textAlign = "center"; g.lineWidth = 6; g.strokeText("Du", p.x, y - 5 - 11 * s); g.fillText("Du", p.x, y - 5 - 11 * s); }
   }
   let duLife = -1, duT = 0;
+  /* Riesenwelle im Anmarsch: blinkendes Schild an der Seite, von der sie kommt, solange sie nicht im Bild ist */
+  function wogeWarnung(v, tk) {
+    const Z = SIM.WOGE, p = tk % Z.per, q = SIM.woge(tk, MAP.w), warn = p > Z.per - Z.warn; if (!warn && !q || w.over) return; const d = q ? q.d : Math.floor(tk / Z.per) % 2 ? -1 : 1, x = q ? q.x : d > 0 ? 0 : MAP.w; if (q && (x - v.x) * d > -v.w / 2) return;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.save(); g.translate(d > 0 ? 40 : vw - 40, vh * (vw > vh ? 0.42 : 0.5)); const k = 1 + Math.sin(clock * 13) * (calm ? 0 : 0.09); g.scale(k * d, k); g.lineJoin = g.lineCap = "round"; g.beginPath(); g.moveTo(-24, -25); g.lineTo(12, -25); g.lineTo(34, 0); g.lineTo(12, 25); g.lineTo(-24, 25); g.closePath(); g.strokeStyle = "#17353d"; g.lineWidth = 9; g.stroke(); g.fillStyle = (clock * 5 | 0) % 2 ? "#ffd23e" : "#fff"; g.fill();
+    g.strokeStyle = "#0f7f8c"; g.lineWidth = 5; for (const y of [-9, 6]) { g.beginPath(); g.moveTo(-17, y + 5); g.quadraticCurveTo(-9, y - 8, -1, y + 4); g.quadraticCurveTo(7, y + 11, 15, y); g.stroke(); } g.restore();
+  }
   /* Gegner nicht im Bild: Kopf am Rand mit Pfeil */
   function pointer(i, v, pos, belegt) {
     const f = w.f[i]; if (f.st === "dead" || f.st === "spawn" && w.f.length > 2 || w.over) return;
@@ -362,9 +372,10 @@ export function starteKampf(root, netz, o) {
     const q = paused || steht ? 1 : acc * 60;
     const pos = w.f.map((f, i) => ({ x: lerp(prev[i].x, f.x, w.freeze ? 1 : q) + (schub[i]?.x || 0), y: lerp(prev[i].y, f.y, w.freeze ? 1 : q) + (schub[i]?.y || 0) }));
     if (!paused) w.f.forEach((f, i) => { if (f.st !== "dead") FIGUR.animate(figs[i], f, w.f[f.tg], H, dt, pos[i].x, pos[i].y, clock, w.freeze > 0 || f.fz > 0); });
-    const v = view(paused ? 0 : dt, pos), s = canvas.width / v.w;
+    const extraAn = w.extra !== false, v = view(paused ? 0 : dt, pos), s = canvas.width / v.w;
     g.setTransform(s, 0, 0, s, -(v.x - v.w / 2) * s, -v.y * s);
-    BUEHNE.back(g, v, clock, w.tick, w.pilz); BUEHNE.deck(g, v, clock); BUEHNE.sides(g, v);
+    BUEHNE.back(g, v, clock, w.tick, w.pilz); BUEHNE.deck(g, v, clock, extraAn ? w.tick : 0); BUEHNE.sides(g, v);
+    const tk = w.tick + (w.freeze ? 0 : q); if (MAP.woge && extraAn) BUEHNE.woge(g, v, clock, tk);
     // Lasso-Wurf: Umgebung wird dunkel, Wurfbahn leuchtet
     const sw = wirft(), ernst = sw >= 0 && (w.f.length === 2 || sw === ME || w.f[sw].sl.v === ME); dim += ((ernst ? 1 : 0) - dim) * Math.min(1, dt * (sw >= 0 ? 9 : 7));
     if (dim > 0.02) { g.fillStyle = `rgba(12,8,46,${0.62 * dim})`; g.fillRect(v.x - v.w / 2 - 20, v.y - 20, v.w + 40, v.h + 40); }
@@ -393,6 +404,7 @@ export function starteKampf(root, netz, o) {
     }
     for (const r of rags) FIGUR.ragDraw(g, r);
     [...w.f.keys()].filter((i) => i !== ME).reverse().concat(ME).forEach((i) => { if ((w.f[i].st !== "dead" || gezeigt[i] < w.f[i].life) && !(w.f[i].st === "win" && w.mode === "rennen" && w.over.t > 40)) { if (w.f[i].safe && (clock * 16 | 0) % 2) g.globalAlpha = 0.55; FIGUR.drawLive(g, figs[i]); g.globalAlpha = 1; } });
+    if (MAP.woge && extraAn) BUEHNE.woge(g, v, clock, tk, true);
     seil(pos, clock); welle(pos);
     w.f.forEach((f, i) => { shield(i, pos[i], clock); wirkung(i, pos[i], clock); });
     mark(ME, clock); if (w.f.length > 2 || vorlauf > 0) ich(pos[ME], clock); w.f.forEach((_, i) => namensschild(i, pos[i]));
@@ -405,6 +417,7 @@ export function starteKampf(root, netz, o) {
       g.strokeText(p.text, x, y); g.fillStyle = "#fff"; g.fillText(p.text, x, y); g.globalAlpha = 1;
     }
     if (flash > 0.02) { g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = `rgba(255,255,255,${flash * (calm ? 0.25 : 0.7)})`; g.fillRect(0, 0, canvas.width, canvas.height); flash *= Math.exp(-dt * 13); }
+    if (MAP.woge && extraAn) wogeWarnung(v, tk);
     { const belegt = []; for (let i = 0; i < w.f.length; i++) if (i !== ME) pointer(i, v, pos, belegt); }
     { const f = w.f[ME], b = $("bB"); b.style.setProperty("--sh", Math.round(f.sh) + "%"); b.classList.toggle("muede", f.tired); b.classList.toggle("zu", f.fx === "gnom");
       const a = $("bA"), o = w.f[f.tg], fist = !f.sword || f.wpn !== "degen" && Math.abs(o.x - f.x) < 56 && Math.abs(o.y - f.y) < 34 && o.st !== "dead" && (f.wpn !== "stoss" || o.st === "down"), name = f.fx === "gnom" ? "Bohren" : fist ? "Faust" : { degen: "Stechen", bogen: "Schießen", lasso: "Lasso", stoss: "Stoß" }[f.wpn];

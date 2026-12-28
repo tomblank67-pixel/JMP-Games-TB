@@ -7,9 +7,9 @@ import { SIM } from "./logic";
  * verschoben (Handy-Akku!). K = Zugriff auf die Bühne: K.MAP, K.W, K.TK, K.wand(g, v), K.boden(g, v).
  */
 const { circ, oval, clamp } = FIGUR;
-const z = (a) => { const q = Math.sin(a * 127.1 + 311.7) * 43758.5453; return q - Math.floor(q); };      // fester Zufall
-const blatt = (w, h, s) => { const c = document.createElement("canvas"); c.width = Math.round(w * s); c.height = Math.round(h * s); const g = c.getContext("2d"); g.scale(s, s); return { c, g, w, h, s }; };
-const hauch = (g, x, y, rx, ry, a, c, k = 1) => { g.save(); g.translate(x, y); g.rotate(a); g.scale(1, ry / rx); const q = g.createRadialGradient(0, 0, 0, 0, 0, rx); q.addColorStop(0, `rgba(${c},${k})`); q.addColorStop(0.45, `rgba(${c},${k * 0.42})`); q.addColorStop(1, `rgba(${c},0)`); g.fillStyle = q; g.beginPath(); g.arc(0, 0, rx, 0, 7); g.fill(); g.restore(); };
+export const z = (a) => { const q = Math.sin(a * 127.1 + 311.7) * 43758.5453; return q - Math.floor(q); };      // fester Zufall
+export const blatt = (w, h, s) => { const c = document.createElement("canvas"); c.width = Math.round(w * s); c.height = Math.round(h * s); const g = c.getContext("2d"); g.scale(s, s); return { c, g, w, h, s }; };
+export const hauch = (g, x, y, rx, ry, a, c, k = 1) => { g.save(); g.translate(x, y); g.rotate(a); g.scale(1, ry / rx); const q = g.createRadialGradient(0, 0, 0, 0, 0, rx); q.addColorStop(0, `rgba(${c},${k})`); q.addColorStop(0.45, `rgba(${c},${k * 0.42})`); q.addColorStop(1, `rgba(${c},0)`); g.fillStyle = q; g.beginPath(); g.arc(0, 0, rx, 0, 7); g.fill(); g.restore(); };
 
 /* ================= Weltraum ================= */
 export function weltraum(K) {

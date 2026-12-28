@@ -64,17 +64,37 @@ export const TON = (() => {
     luft_rennen:[[90.0534,8.0]],
     luft_all:[[98.3234,8.0]],
     luft_kol:[[106.5934,8.0]],
-    luft_sch:[[114.8634,8.0]]
+    luft_sch:[[114.8634,8.0]],
+    step_geist:[[123.0334,0.1699],[123.27329,0.17],[123.51329,0.17],[123.75329,0.17],[123.99329,0.17]],
+    glocke:[[124.23329,2.4987]],
+    woge:[[126.80202,3.4375]],
+    knarz:[[130.30948,1.3],[131.67948,1.3]],
+    grollen:[[133.04948,3.0],[136.11948,3.0]],
+    bruell:[[139.18948,3.4]],
+    feuer:[[142.65948,2.4]],
+    glut:[[145.12948,1.7661]],
+    riss:[[146.96553,0.4519],[147.48739,0.4967]],
+    papier:[[148.05406,0.5],[148.62406,0.5]],
+    gong:[[149.19406,1.3314]],
+    blubb:[[150.59542,1.2776],[151.94299,1.2312]],
+    fontaene:[[153.2442,2.5609]],
+    luft_geist:[[155.97506,8.0]],
+    luft_drache:[[164.24506,8.0]],
+    luft_samurai:[[172.51506,8.0]],
+    luft_gold:[[180.78506,8.0]]
   };
   // Hexenwald: vorhandene Aufnahmen, neu verwendet
   Object.assign(K, { step_wald: K.step_kol, luft_wald: K.luft_sch, pilz: K.spring, zauber: K.drift, pilzda: K.pickup, bohr: K.winde, bohrflug: K.fling });
+  // Neue Karten: Schritte auf Stein und Holz sind dieselben
+  Object.assign(K, { step_drache: K.step_sch, step_samurai: K.step_geist, step_gold: K.step_sch });
   // Tonhöhe schwankt leicht, damit sich nichts zweimal gleich anhört
   const JIT = { step: 0.1, flop: 0.1, splat: 0.14, swish: 0.07, room: 0, win: 0, happ: 0, slam: 0.03, raise: 0.08, roll: 0.08, dash: 0.06 };
   const PAUSE = { step: 0.05, flop: 0.07, splat: 0.09, swirl: 0.1, jubel: 1.2, drift: 0.3, clink: 0.06 };   // Mindestabstand gleicher Klänge
-  const HALL = { swish: 0.5, step: 0.6, raise: 0.5, draw: 0.3, win: 0.35, happ: 0.5, jubel: 0.35, wolf: 1.6, donner: 0.8 };
+  const HALL = { swish: 0.5, step: 0.6, raise: 0.5, draw: 0.3, win: 0.35, happ: 0.5, jubel: 0.35, wolf: 1.6, donner: 0.8, woge: 0.5, glocke: 0.8 };
   // Räume: Nachhall in Sekunden, Anteil, Helligkeit und wie laut die Luft im Hintergrund ist
   const RAUM = { bad: { t: 1.5, mix: 0.3, hz: 5200, luft: 0.1 }, bau: { t: 0.45, mix: 0.13, hz: 3400, luft: 0.11 }, rennen: { t: 0.8, mix: 0.18, hz: 3000, luft: 0.08 },
-    all: { t: 0.5, mix: 0.16, hz: 1900, luft: 0.13 }, kol: { t: 0.9, mix: 0.14, hz: 3600, luft: 0.1 }, sch: { t: 2.6, mix: 0.34, hz: 3000, luft: 0.12 }, wald: { t: 1.7, mix: 0.24, hz: 2400, luft: 0.14 } };
+    all: { t: 0.5, mix: 0.16, hz: 1900, luft: 0.13 }, kol: { t: 0.9, mix: 0.14, hz: 3600, luft: 0.1 }, sch: { t: 2.6, mix: 0.34, hz: 3000, luft: 0.12 }, wald: { t: 1.7, mix: 0.24, hz: 2400, luft: 0.14 },
+    geist: { t: 0.7, mix: 0.13, hz: 2600, luft: 0.16 }, drache: { t: 2.4, mix: 0.3, hz: 2200, luft: 0.15 }, samurai: { t: 0.8, mix: 0.14, hz: 3400, luft: 0.12 }, gold: { t: 1.9, mix: 0.27, hz: 2100, luft: 0.16 } };
   let ac = null, buf = null, null0 = 0, on = true, raum = "bad", M = null, bg = null, bgWill = false;
   const letzte = {}, zuletzt = {};
 

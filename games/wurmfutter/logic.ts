@@ -114,6 +114,21 @@ export const SIM = (() => {
       ],
       luster: mirror([{ x: 630, y: -168, top: -452, r: 64 }], 2100),
     },
+    // Geisterschiff: Deck in der Mitte, links und rechts je ein Beiboot. Ins Wasser fällt man nur in den schmalen Spalten
+    // dazwischen und ganz außen. woge = alle 30 s rollt eine Riesenwelle übers Deck, oben in den Masten bleibt man trocken
+    geist: {
+      id: "geist", w: 1700, top: -345, offen: true, woge: 1, start: [620, 1080], pits: [[-200, 48], [232, 300], [1400, 1468], [1652, 1900]], wet: [],
+      solids: mirror([{ x0: 520, x1: 570, y: -48 }], 1700),
+      plats: [...mirror([{ x0: 312, x1: 470, y: -108 }, { x0: 600, x1: 765, y: -118 }, { x0: 450, x1: 625, y: -228 }], 1700), { x0: 735, x1: 965, y: -232 }, { x0: 795, x1: 905, y: -345 }],
+    },
+    geist4: {
+      id: "geist", w: 2500, top: -345, offen: true, woge: 1, start: [560, 1940, 1090, 1410], pits: [[-200, 48], [232, 300], [2200, 2268], [2452, 2700]], wet: [],
+      solids: mirror([{ x0: 836, x1: 886, y: -48 }], 2500),
+      plats: [
+        ...mirror([{ x0: 312, x1: 490, y: -108 }, { x0: 312, x1: 420, y: -216 }, { x0: 600, x1: 790, y: -118 }, { x0: 520, x1: 700, y: -230 }, { x0: 640, x1: 750, y: -345 }, { x0: 930, x1: 1100, y: -118 }, { x0: 820, x1: 1000, y: -232 }], 2500),
+        { x0: 1160, x1: 1340, y: -118 }, { x0: 1090, x1: 1410, y: -232 }, { x0: 1195, x1: 1305, y: -345 },
+      ],
+    },
     // Fünf Räume nebeneinander, links und rechts gespiegelt (gleich schwer für beide)
     rennen: {
       id: "rennen", w: 5000, room: 1000, goal: 130, start: [2300, 2700],
@@ -151,6 +166,10 @@ export const SIM = (() => {
   const PILZ = { pause: 900, start: 300, dauer: 480, hoch: 9.4, art: [["lahm", 0.25], ["traege", 0.25], ["schild", 0.3], ["gnom", 0.2]] };
   /* Gnom: Bohrangriff in leichtem Bogen, etwa so weit wie das Lasso. Dabei unverwundbar, nur ein Schild stoppt ihn. */
   const BOHR = { at: 9, end: 36, speed: 10.8, lift: 4.3, g: 0.32, cd: 90, reach: 32, box: 48 };
+  /* Riesenwelle: alle per Schritte, warn = so lange vorher läutet die Glocke. Trifft alles, was tiefer als hoch steht, auf der Länge lang */
+  const WOGE = { per: 1800, warn: 180, tempo: 14, hoch: 62, lang: 150, schub: 8 };
+  /* Wo ist die Welle? Hängt nur an der Zeit: x = Vorderkante, d = Richtung (abwechselnd). null = Ruhe */
+  const woge = (t, W) => { const q = t % WOGE.per, n = Math.floor(t / WOGE.per), x = q * WOGE.tempo - 120; return n && x < W + WOGE.lang + 120 ? { d: n % 2 ? 1 : -1, x: n % 2 ? x : W - x, q } : null; };
   const DASH = { up: 11.6, side: 12.5, hold: 9 };
   const WPN = ["degen", "bogen", "lasso", "stoss"];
 
@@ -159,7 +178,7 @@ export const SIM = (() => {
     prev: 0, held: 0, bA: 0, bJ: 0, bD: 0, sprung: false, airT: 0, hitDone: false, life: 0, hold: 0,
     sh: 100, shT: 0, shP: 0, tired: false, steep: false, dive: 6.5, kv: 2.2, kicked: false, dj: false, dash: 0, dax: 0, day: 0, bc: 0, base: 0,
     wpn: "degen", cd: 0, cdM: 1, tip: 0, sl: null, safe: 0,
-    i: 0, tg: 0, fz: 0, hm: 0, by: -1, byT: 0, soft: false, fx: "", fxT: 0, nk: 0,
+    i: 0, tg: 0, fz: 0, hm: 0, by: -1, byT: 0, soft: false, fx: "", fxT: 0, nk: 0, nat: 0,          // nat: gerade von Welle oder Drache erwischt, dafür bekommt der Gegner nichts geschenkt
   });
   /*
    * mode: "arena" (Punkte bis goal, 0 = endlos) oder "rennen" (Spieler 0 will nach rechts, 1 nach links, nur zu zweit)
@@ -240,11 +259,11 @@ export const SIM = (() => {
   function kill(w, v, how, dir, by = -1) {
     const f = w.f[v], duo = w.f.length === 2;
     if (!alive(f) || w.over || f.st === "bohr" && how !== "water") return;
-    if (by < 0) by = duo ? 1 - v : f.byT && f.by !== v && foes(w, v, f.by) ? f.by : -1;
+    if (by < 0) by = duo && !f.nat ? 1 - v : f.byT && f.by !== v && foes(w, v, f.by) ? f.by : -1;
     const k = by < 0 ? null : w.f[by];
     dropSword(w, f, dir * 2.5, -5);
     go(f, "dead"); f.fz = 0;
-    if (k) w.score[by]++; else if (!f.bc) w.score[v] = Math.max(0, w.score[v] - 1);          // zu viert: selbst schuld kostet einen Punkt (die Abrissbirne nicht)
+    if (k) w.score[by]++; else if (!f.bc && !f.nat) w.score[v] = Math.max(0, w.score[v] - 1);          // zu viert: selbst schuld kostet einen Punkt (die Abrissbirne nicht)
     if (w.mode === "rennen") w.prio = k.st === "dead" ? -1 : by;                  // Sieger hat Vorfahrt
     if (duo) w.freeze = how === "water" ? 0 : how === "slam" || how === "luster" ? Math.round(w.stop * 1.7) : w.stop; else if (how !== "water" && how !== "arrow" && how !== "throw" && k) pause(w, w.stop, k);
     if (how === "stab" && k && k.st === "lunge") k.t = LUNGE_END - 6;              // und kann sofort los
@@ -256,8 +275,8 @@ export const SIM = (() => {
     go(f, "down");
     f.vx = dir * power; f.vy = -up; f.ground = false; f.plat = -1;
     f.soft = by >= 0 && !foes(w, i, by); if (by >= 0 && !f.soft) blame(f, by);
-    pause(w, how === "fist" ? 5 : 7, f, w.f[by]);
-    w.ev.push({ k: "knock", x: f.x, y: f.y - 45, dir, v: i, by, hard: how !== "fist" });
+    if (how !== "welle") pause(w, how === "fist" ? 5 : 7, f, w.f[by]);
+    w.ev.push({ k: "knock", x: f.x, y: f.y - 45, dir, v: i, by, hard: how !== "fist", how });
   }
 
   /* Angriffe gehen auch in der Luft. nk = Neigung der Waffe (Höhe pro Weg nach vorn): zielt dort leicht nach oben oder unten auf den Gegner.
@@ -321,7 +340,7 @@ export const SIM = (() => {
     const acc = wet ? 0.3 : 1.15, fric = wet ? 0.13 : 0.85;
     const steer = (target, k = 1) => { const a = (target === 0 ? fric : acc) * k; f.vx += clamp(target - f.vx, -a, a); };
     const weiter = (target, k) => { if (f.ground) steer(target, k); else steer(dir ? dir * (f.fx === "lahm" ? 4.6 : 6.5) : 0, dir ? 0.3 : 0.05); };      // in der Luft bleibt der Schwung, der Daumen lenkt weiter
-    if (f.bc) f.bc--;
+    if (f.bc) f.bc--; if (f.nat) f.nat--;
     if (f.safe) f.safe = f.st === "free" || f.st === "block" || f.st === "roll" ? f.safe - 1 : 0;
     if (f.cd && f.st !== "lunge" && f.st !== "draw" && f.st !== "swirl") f.cd--;
     if (f.st === "bound") { f.vx = f.vy = 0; f.bA = f.bJ = f.bD = 0; return; }
@@ -753,6 +772,17 @@ export const SIM = (() => {
     });
   }
 
+  /* Riesenwelle: haut um und reißt mit, auch über Bord */
+  function flut(w) {
+    const p = w.tick % WOGE.per; if (p === WOGE.per - WOGE.warn) w.ev.push({ k: "glocke", x: Math.floor(w.tick / WOGE.per) % 2 ? MAP.w : 0 });
+    const q = woge(w.tick, MAP.w); if (!q) return; if (!q.q) w.ev.push({ k: "woge", x: q.d > 0 ? 0 : MAP.w });
+    for (const f of w.f) {
+      const tief = (q.x - f.x) * q.d; if (!alive(f) || f.safe || f.st === "bound" || f.st === "swing" || f.y < -WOGE.hoch || tief < -10 || tief > WOGE.lang) continue;
+      if (f.st !== "down" || !f.nat) { f.nat = 0; knock(w, f.i, q.d, WOGE.schub, 3.4, "welle"); }
+      f.nat = 170; f.vx = q.d * WOGE.schub;
+    }
+  }
+
   /* Kronleuchter: Wer die Kette trifft, lässt ihn fallen. Nach einer Weile wird er wieder hochgezogen. */
   const LU = { warn: 9, g: 0.78, lie: 330, up: 150 };
   function hitChain(w, q, m) {                    // Wer trifft gerade die Kette? Jede Waffe hat einen Weg
@@ -806,6 +836,7 @@ export const SIM = (() => {
     load(w);
     for (let i = 0; i < w.f.length; i++) update(w, i);
     if (MAP.ball && w.extra !== false) wreck(w);
+    if (MAP.woge && w.extra !== false) flut(w);
     combat(w); sling(w); swords(w);
     if (w.lu.length) luster(w);
     if (w.mode === "rennen") race(w);
@@ -821,7 +852,7 @@ export const SIM = (() => {
   };
   function bot(level, i, seed) {
     const c = BOTS[level], r = { seed: seed || 7 }, seen = [];
-    let cover = 0, rest = 0, up = 0, retreat = 0, press = 0, hold = 0, watched = -99, roam = 1, jumpT = 0, wait = 0, low = 0, air = 9, arrow = null, dodge = 0, plan = 0, tritt = 0, heat = 0, f0 = 0, lastL = -99, leap = -99, tgt = -1, think = 0, lust = 0;
+    let cover = 0, rest = 0, up = 0, retreat = 0, press = 0, hold = 0, watched = -99, roam = 1, jumpT = 0, wait = 0, low = 0, air = 9, arrow = null, dodge = 0, plan = 0, tritt = 0, heat = 0, f0 = 0, lastL = -99, leap = -99, tgt = -1, think = 0, lust = 0, flucht = 0;
     return (w) => {
       if (!c || w.over) return 0;
       load(w);
@@ -943,9 +974,18 @@ export const SIM = (() => {
         }
         return true;
       };
+      // Riesenwelle kommt: rechtzeitig nach oben und dort bleiben, bis sie durch ist
+      if (MAP.woge && w.extra !== false) {
+        const p = w.tick % WOGE.per, q = woge(w.tick, MAP.w), kommt = p > WOGE.per - WOGE.warn + c.react * 2 || q && (f.x - q.x) * q.d > -WOGE.lang - 20;
+        if (!kommt) flucht = 0; else if (!flucht) flucht = chance(0.3 + c.guard * 0.75) ? 1 : -1;
+      }
       // Etagen: hoch springen oder durchfallen lassen
       if (up) up--;
-      if (!mine && Math.abs(dy) > 48 && live.ground && alive(live) && f.sword && f.ground && d < 700) {
+      if (flucht === 1 && f.ground) {
+        press = hold = cover = low = jumpT = 0; out = 0; const hoch = f.y < -WOGE.hoch;
+        const t = hoch ? PL[f.plat] : PL.filter((p) => p.y < -WOGE.hoch && p.y > f.y - 126).sort((a, b) => Math.max(0, a.x0 - f.x, f.x - a.x1) - Math.max(0, b.x0 - f.x, f.x - b.x1))[0];
+        if (hoch) mv = f.x < t.x0 + 26 ? 1 : f.x > t.x1 - 26 ? -1 : 0; else if (t) { mv = f.x < t.x0 + 16 ? 1 : f.x > t.x1 - 16 ? -1 : 0; if (Math.max(0, t.x0 - f.x, f.x - t.x1) < 40 && !up) up = 24; }
+      } else if (!mine && Math.abs(dy) > 48 && live.ground && alive(live) && f.sword && f.ground && d < 700) {
         press = hold = cover = 0;
         if (dy < 0) {
           const gapX = (p) => Math.max(0, p.x0 + 14 - f.x, f.x - p.x1 + 14);
@@ -1015,5 +1055,5 @@ export const SIM = (() => {
       return out;
     };
   }
-  return { PILZ, BOHR, LUFT, top, gnom, L, R, U, D, A, J, B, MAPS, H, SHIELD, CD, BOW, ROPE, STOSS, WPN, BOTS, LU, platAt, ballAt, goalDir, create, step, foes, points, bot, alive, land, isWet: (x, map) => MAPS[map].wet.some(([a, b]) => x > a && x < b), inPit, HIT0, HIT1, LUNGE_END, ROLL_END, BREAK_END, DOWN_END };
+  return { PILZ, BOHR, WOGE, woge, LUFT, top, gnom, L, R, U, D, A, J, B, MAPS, H, SHIELD, CD, BOW, ROPE, STOSS, WPN, BOTS, LU, platAt, ballAt, goalDir, create, step, foes, points, bot, alive, land, isWet: (x, map) => MAPS[map].wet.some(([a, b]) => x > a && x < b), inPit, HIT0, HIT1, LUNGE_END, ROLL_END, BREAK_END, DOWN_END };
 })();

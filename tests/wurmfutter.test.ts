@@ -355,6 +355,65 @@ test("Weltraum: die Station hat keine Löcher, unter jeder Startfläche ist Bode
   }
 });
 
+const ship = (n: number, extra = true, seed = 3): any =>
+  SIM.create({ goal: 0, stop: 8, seed, map: "geist", wpn: Array(n).fill("degen"), extra } as any);
+
+test("Geisterschiff: die Lücken zum Wasser sind schmal, Start ist auf dem Deck", () => {
+  for (const id of ["geist", "geist4"]) {
+    const M = (SIM.MAPS as any)[id];
+    const innen = M.pits.filter(([a, b]: number[]) => a > 0 && b < M.w);
+    eq(innen.length, 2, `${id}: je eine Lücke zum Beiboot`);
+    for (const [a, b] of innen) assert(b - a <= 80, `${id}: Lücke ${b - a}`);
+    for (const x of M.start) assert(x > innen[0][1] + 40 && x < innen[1][0] - 40, `${id}: Start auf dem Deck`);
+  }
+});
+
+test("Geisterschiff: alle 30 s Glocke, dann reißt die Welle um, wer unten steht", () => {
+  const run = (y: number, extra: boolean) => {
+    const w = ship(2, extra);
+    const [a, b] = w.f;
+    a.x = 850; b.x = 850; a.y = b.y = y; b.x += 90;
+    const seen: string[] = [];
+    let glocke = 0;
+    for (let t = 1; t <= SIM.WOGE.per + 200; t++) {
+      if (w.f[0].st === "free" && y) { w.f[0].y = y; w.f[0].vy = 0; w.f[0].ground = true; }
+      SIM.step(w, [0, 0]);
+      for (const e of w.ev) {
+        if (e.k === "glocke") glocke = t;
+        if (e.k === "knock" && e.how === "welle" && e.v === 0) seen.push("um");
+        if (e.k === "kill") seen.push("tot");
+      }
+    }
+    return { glocke, seen, x: w.f[0].x };
+  };
+  const unten = run(0, true);
+  eq(unten.glocke, SIM.WOGE.per - SIM.WOGE.warn, "Glocke läutet vorher");
+  eq(unten.seen, ["um"], "auf dem Deck: genau einmal umgeworfen, nicht tot");
+  assert(unten.x > 950, `ein Stück mitgerissen: ${unten.x}`);
+  eq(run(-232, true).seen, [], "oben trocken");
+  const aus = run(0, false);
+  eq([aus.glocke, aus.seen.length], [0, 0], "ohne Extra keine Welle");
+});
+
+test("Geisterschiff: über Bord durch die Welle bringt nur Punkte, wenn jemand vorher getroffen hat", () => {
+  for (const n of [2, 4]) for (const vorher of [false, true]) {
+    const w = ship(n);
+    w.tick = SIM.WOGE.per - 1;
+    w.score.fill(3);
+    const f = w.f[0], M = SIM.MAPS[w.map as "bad"] as any, p = M.pits.find(([a, b]: number[]) => a > 0 && b > M.w / 2);
+    f.x = p[0] - 90; f.y = 0;
+    if (vorher) { f.by = 1; f.byT = 200; }
+    let by: number | null = null;
+    for (let t = 0; t < 400 && by === null; t++) {
+      if (vorher) f.byT = Math.max(f.byT, 60);
+      SIM.step(w, Array(n).fill(0));
+      for (const e of w.ev) if (e.k === "kill" && e.v === 0) by = e.by as number;
+    }
+    eq(by, vorher ? 1 : -1, `${n} Spieler, vorher getroffen: ${vorher}`);
+    eq([w.score[0], w.score[1]], [3, vorher ? 4 : 3], "Punkte");
+  }
+});
+
 // ------------------------------------------------------------------ Netz
 
 const CREATE = { goal: 0, stop: 8 };
@@ -486,7 +545,7 @@ class Lab {
   }
 }
 
-for (const map of ["bad", "bau", "all", "kol", "sch", "wald"]) {
+for (const map of ["bad", "bau", "all", "kol", "sch", "wald", "geist"]) {
   test(`Netz: vier Handys, 40–90 ms Verzögerung, Karte ${map}`, () => {
     const lab = new Lab(4, 4, map, 4711, (r) => 2.5 + r() * 3);
     lab.peers[1].rate = 1.004; // Uhren gehen nie ganz gleich

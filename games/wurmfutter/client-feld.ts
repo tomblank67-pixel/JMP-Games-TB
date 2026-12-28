@@ -73,6 +73,16 @@ const MALEN = {
     for (const [x, y, k, a, q] of [[0.5, 0.95, 1.7, 0, 0.5], [0.56, 0.97, 1.05, 3, 0.45], [0.445, 0.97, 0.9, 1, 0.42], [0.06, 0.95, 1.25, 2, 0.4], [0.12, 0.97, 0.85, 0, 0.38], [0.505, 0.4, 0.85, 1, 0.38], [0.055, 0.3, 0.9, 3, 0.36], [0.965, 0.24, 0.8, 0, 0.36]]) leuchtpilz(g, w * x, h * y, k, a, q);
     for (let i = 0; i < 18; i++) { const x = z(i * 13) * w, y = z(i * 17) * h; g.globalAlpha = 0.16; circ(g, x, y, 5, "#a6ffe6"); g.globalAlpha = 0.55; circ(g, x, y, 1.5, "#d9fff4"); } g.globalAlpha = 1;
   },
+  /* Geisterschiff: unter Wasser. Lichtstrahlen, Blasen, Fische, Anker und eine Truhe */
+  geist(g, w, h) {
+    fuell(g, w, h, "#12444c", "#0c323d", "#08222d"); g.save(); g.globalCompositeOperation = "lighter"; for (const [x, b, d] of [[0.2, 0.1, 0.16], [0.52, 0.14, 0.1], [0.8, 0.09, 0.2]]) { const q = g.createLinearGradient(0, 0, 0, h * 0.8); q.addColorStop(0, "rgba(70,170,145,.2)"); q.addColorStop(1, "rgba(70,170,145,0)"); g.fillStyle = q; g.beginPath(); g.moveTo(w * x, 0); g.lineTo(w * (x + b), 0); g.lineTo(w * (x + b + d), h * 0.8); g.lineTo(w * (x + d * 0.6), h * 0.8); g.fill(); } g.restore();
+    schicht(g, w, h, h * 0.84, 6, "#0c2c33", 1.2); schicht(g, w, h, h * 0.92, 5, "#0a242b", 4);
+    const fisch = (x, y, k, s) => { g.save(); g.translate(w * x, h * y); g.scale(k * s, k); g.fillStyle = "#256a6e"; g.beginPath(); g.ellipse(0, 0, 15, 7.5, 0, 0, 7); g.fill(); g.beginPath(); g.moveTo(-11, 0); g.lineTo(-23, -8); g.lineTo(-20, 0); g.lineTo(-23, 8); g.fill(); circ(g, 8, -1.6, 1.8, "#c9ffe6"); g.restore(); }; fisch(0.5, 0.13, 0.95, 1); fisch(0.57, 0.2, 0.7, 1); fisch(0.44, 0.22, 0.6, 1); fisch(0.08, 0.13, 0.8, -1); fisch(0.95, 0.12, 0.7, 1);
+    g.save(); g.translate(w * 0.505, h * 0.86); g.rotate(0.22); for (const [c, q] of [["#071b21", 11], ["#46706f", 6]]) { g.strokeStyle = c; g.lineWidth = q; g.lineCap = "round"; g.beginPath(); g.moveTo(0, -40); g.lineTo(0, 20); g.moveTo(-13, -26); g.lineTo(13, -26); g.moveTo(-26, 2); g.quadraticCurveTo(-20, 22, 0, 22); g.quadraticCurveTo(20, 22, 26, 2); g.stroke(); g.beginPath(); g.arc(0, -47, 7, 0, 7); g.stroke(); } g.restore();
+    g.save(); g.translate(w * 0.085, h * 0.9); g.rotate(-0.1); g.fillStyle = "#071b21"; g.beginPath(); g.roundRect(-25, -23, 50, 39, 6); g.fill(); g.fillStyle = "#5a4636"; g.beginPath(); g.roundRect(-22, -20, 44, 33, 4); g.fill(); g.fillStyle = "#a88a45"; g.fillRect(-22, -7, 44, 4); g.fillRect(-15, -20, 4, 33); g.fillRect(11, -20, 4, 33); circ(g, 0, -4, 4.4, "#d9bd66"); g.restore();
+    for (let i = 0; i < 16; i++) { g.strokeStyle = "rgba(170,245,215,.26)"; g.lineWidth = 1.6; g.beginPath(); g.arc(w * (i % 2 ? 0.93 : 0.1) + (z(i * 3) - 0.5) * 46, h * (0.3 + i * 0.034), 2 + z(i) * 4, 0, 7); g.stroke(); }
+    g.strokeStyle = "#1a5a52"; g.lineWidth = 6; g.lineCap = "round"; for (const [x, l] of [[0.955, 0.26], [0.925, 0.18], [0.985, 0.2], [0.2, 0.12]]) { g.beginPath(); g.moveTo(w * x, h); g.bezierCurveTo(w * x - 12, h * (1 - l * 0.4), w * x + 12, h * (1 - l * 0.7), w * x - 3, h * (1 - l)); g.stroke(); }
+  },
   /* Rennen: Hier unten wohnt der Wurm */
   rennen(g, w, h) {
     fuell(g, w, h, "#2b3568", "#212a58", "#171d42"); schicht(g, w, h, h * 0.34, 6, "#252e60", 1.5); schicht(g, w, h, h * 0.72, 7, "#1b2350", 3.8);

@@ -4,8 +4,8 @@
  */
 
 export type Modus = "arena" | "rennen";
-/** duell = 1 gegen 1 · alle = jeder gegen jeden · team = 2 gegen 2 */
-export type Wer = "duell" | "alle" | "team";
+/** duell = 1 gegen 1 · drei = 1 gegen 1 gegen 1 · alle = zu viert jeder gegen jeden · team = 2 gegen 2 */
+export type Wer = "duell" | "drei" | "alle" | "team";
 export type Karte = "bad" | "bau" | "all" | "kol" | "sch" | "wald";
 /** Wer sitzt auf freien Plätzen? leer = niemand (wenn es ohne geht) */
 export type Bots = "leer" | "leicht" | "mittel" | "schwer";
@@ -69,7 +69,9 @@ export const HAARE: { id: Haar; name: string }[] = [
   { id: "hoerner", name: "Teufelshörner" },
   { id: "vokuhila", name: "Vokuhila" },
 ];
-export const WER_NAME: Record<Wer, string> = { duell: "1 gegen 1", alle: "Jeder gegen jeden", team: "2 gegen 2" };
+export const WER_NAME: Record<Wer, string> = { duell: "1 gegen 1", drei: "1 gegen 1 gegen 1", alle: "Jeder gegen jeden", team: "2 gegen 2" };
+/** Kurz für die Knöpfe */
+export const WER_KURZ: Record<Wer, string> = { duell: "1v1", drei: "1v1v1", alle: "Zu viert", team: "2v2" };
 export const BOT_NAME: Record<Bots, string> = { leer: "Keine", leicht: "Leicht", mittel: "Mittel", schwer: "Schwer" };
 
 /** Farbe (Nummer in FIGUR.COL) je Platz: im Team Pink + Lila gegen Gelb + Orange */
@@ -78,14 +80,15 @@ export const FARBNAME = ["Pink", "Gelb", "Blau", "Grün", "Lila", "Orange"];
 
 export const DEFAULT_LOOK: Look = { waffe: "wechsel", haar: "mix" };
 
+/** Vorauswahl nach Zahl der Leute: allein oder zu zweit 1 gegen 1, zu dritt 1 gegen 1 gegen 1, zu viert alle gegen alle */
 export function defaultConfig(players: number): Config {
-  return { modus: "arena", wer: players === 2 ? "duell" : "alle", karte: "bad", extra: true, punkte: 10, bots: "leicht" };
+  return { modus: "arena", wer: players <= 2 ? "duell" : players === 3 ? "drei" : "alle", karte: "bad", extra: true, punkte: 10, bots: "leicht" };
 }
 
 /** Im Rennen zählt immer 1 gegen 1 */
 export const werOf = (c: Config): Wer => (c.modus === "rennen" ? "duell" : c.wer);
 /** Wie viele Plätze gibt es in diesem Modus? */
-export const plaetze = (c: Config): number => (werOf(c) === "duell" ? 2 : SEATS);
+export const plaetze = (c: Config): number => ({ duell: 2, drei: 3, alle: SEATS, team: SEATS })[werOf(c)];
 /** Geht es ohne Bots? (2 gegen 2 braucht vier Figuren, sonst mindestens zwei) */
 export const ohneBots = (c: Config, humans: number): boolean =>
   c.bots === "leer" && (werOf(c) === "team" ? humans >= 4 : humans >= 2);
@@ -99,7 +102,7 @@ export function configError(raw: unknown, players: number, base: Config): string
   if (c.extra !== undefined && typeof c.extra !== "boolean") return "Ungültige Einstellung";
   if (c.punkte !== undefined && !PUNKTE.includes(c.punkte as number)) return "Ungültige Punktzahl";
   if (c.bots !== undefined && (typeof c.bots !== "string" || !Object.hasOwn(BOT_NAME, c.bots))) return "Unbekannte Bot-Stufe";
-  if (players > plaetze(mergeConfig(base, c as Partial<Config>))) return "Das geht nur zu zweit";
+  if (players > plaetze(mergeConfig(base, c as Partial<Config>))) return "Dafür seid ihr zu viele";
   return null;
 }
 

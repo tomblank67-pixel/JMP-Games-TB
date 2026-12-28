@@ -19,6 +19,7 @@ import {
   KARTEN,
   PUNKTE,
   WAFFEN,
+  WER_KURZ,
   WER_NAME,
   farbe,
   ohneBots,
@@ -45,7 +46,7 @@ const CSS = `
 .wurmfutter-los { position: sticky; bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 2; }
 .wurmfutter h3, .wurmfutter .h2 { margin: 0; }
 .wurmfutter-karten { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
-.wurmfutter-karte { display: grid; gap: 4px; padding: 4px 4px 8px; border-radius: var(--radius); border: 3px solid transparent; background: var(--surface-2); color: var(--text); font: inherit; font-weight: 700; font-size: .85rem; cursor: pointer; touch-action: manipulation; text-align: center; min-width: 0; }
+.wurmfutter-karte { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 4px 4px 8px; border-radius: var(--radius); border: 3px solid transparent; background: var(--surface-2); color: var(--text); font: inherit; font-weight: 700; font-size: clamp(.72rem, 3.4vw, .85rem); cursor: pointer; touch-action: manipulation; text-align: center; min-width: 0; }
 .wurmfutter-karte img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: calc(var(--radius) - 6px); display: block; }
 .wurmfutter-karte[aria-pressed="true"] { border-color: var(--accent); background: var(--surface); }
 .wurmfutter-karte:disabled { cursor: default; opacity: 1; }
@@ -483,7 +484,8 @@ export default defineClient<View, Move>((root, api) => {
       ...(race
         ? [h("p", { class: "muted small" }, "1 gegen 1 durch fünf Räume: Wer trifft, hat Vorfahrt und rennt zum Wurm.")]
         : [
-            ...seg("Spieler", (["duell", "alle", "team"] as Wer[]).map((w) => ({ v: w, text: w === "alle" ? "Zu viert" : WER_NAME[w], off: w === "duell" && n > 2 })), c.wer, (wer) => setConfig({ wer })),
+            ...seg("Spieler", (["duell", "drei", "alle", "team"] as Wer[]).map((w) => ({ v: w, text: WER_KURZ[w], off: n > plaetze({ ...c, wer: w }) })), c.wer, (wer) => setConfig({ wer })),
+            h("p", { class: "muted small" }, WER_NAME[c.wer] + (n < plaetze(c) && !ohneBots(c, n) ? " – Bots füllen auf" : "")),
             h("div", { class: "label" }, "Karte"),
             h(
               "div",
@@ -579,13 +581,14 @@ export default defineClient<View, Move>((root, api) => {
       ["Angreifen", touch ? "großer Knopf" : "F, J oder X"],
       ["Springen", touch ? "weißer Knopf" : "G, K oder Leertaste"],
       ["Blocken", `${touch ? "blauer Knopf" : "H, L oder Umschalt"}, kurz halten. Der zweite Stich bricht das Schild. Genau im richtigen Moment entwaffnest du.`],
-      ["Flugkick", "in der Luft angreifen. Haut um und bricht jedes Schild. Liegende kannst du sofort nachsetzen."],
+      ["In der Luft", "Angreifen geht auch im Sprung, mit jeder Waffe. Sie zielt dann leicht nach oben oder unten auf den Gegner."],
+      ["Flugkick", "in der Luft nochmal springen. Haut um und bricht jedes Schild. Liegende kannst du sofort nachsetzen."],
       ["Rolle", "beim Rennen nach unten, geht unter Stichen durch. Liegst du selbst: springen drücken zum Wegrollen."],
       ["Etagen", "runter + springen lässt dich durchfallen"],
       ["Degen", "Tippen sticht. Halten und loslassen wirft ihn."],
       ["Bogen", "Tippen schießt, Halten zielt."],
-      ["Lasso", "Fängt nur ganz am Ende, im hellen Streifen am Boden."],
-      ["Stoß", "Die Schockwelle tötet nur an Wänden, Kisten und Löchern. In der Luft nochmal springen = Dash."],
+      ["Lasso", "Fängt nur ganz am Ende, im hellen Streifen. Auch Springer."],
+      ["Stoß", "Die Schockwelle tötet nur an Wänden, Kisten und Löchern. In der Luft nochmal springen = Dash, danach nochmal = Flugkick."],
       ["Weltraum", "Du kannst auch im Flug blocken. Über die Planeten kommst du bis ganz nach oben."],
       ["Schloss", "Triff die Kette, dann fällt der Kronleuchter – auch auf dich."],
       ["Hexenwald", "Leuchtet der große Pilz, spring drauf. 8 Sekunden lang bist du langsamer, dein Arm wird müde, dein Schild hält länger – oder du wirst zum Gnom."],

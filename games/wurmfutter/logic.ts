@@ -159,7 +159,7 @@ export const SIM = (() => {
     prev: 0, held: 0, bA: 0, bJ: 0, bD: 0, sprung: false, airT: 0, hitDone: false, life: 0, hold: 0,
     sh: 100, shT: 0, shP: 0, tired: false, steep: false, dive: 6.5, kv: 2.2, kicked: false, dj: false, dash: 0, dax: 0, day: 0, bc: 0, base: 0,
     wpn: "degen", cd: 0, cdM: 1, tip: 0, sl: null, safe: 0,
-    i: 0, tg: 0, fz: 0, hm: 0, by: -1, byT: 0, soft: false, fx: "", fxT: 0,
+    i: 0, tg: 0, fz: 0, hm: 0, by: -1, byT: 0, soft: false, fx: "", fxT: 0, nk: 0,
   });
   /*
    * mode: "arena" (Punkte bis goal, 0 = endlos) oder "rennen" (Spieler 0 will nach rechts, 1 nach links, nur zu zweit)
@@ -260,6 +260,12 @@ export const SIM = (() => {
     w.ev.push({ k: "knock", x: f.x, y: f.y - 45, dir, v: i, by, hard: how !== "fist" });
   }
 
+  /* Angriffe gehen auch in der Luft. nk = Neigung der Waffe (Höhe pro Weg nach vorn): zielt dort leicht nach oben oder unten auf den Gegner.
+     Vom Boden aus geht alles waagerecht, nur das Lasso folgt auch von unten einem Springer. */
+  const LUFT = { lunge: 1, punch: 1, draw: 1, swirl: 1, cast: 1, blast: 1, thrown: 1, aim: 1 };
+  const NEIG = { degen: 0.7, bogen: 0.75, lasso: 0.5, stoss: 0.55 };
+  const neig = (f, o) => { const ahead = (o.x - f.x) * f.face, m = NEIG[f.wpn]; return (!f.ground || f.wpn === "lasso" && !o.ground) && alive(o) && ahead > 0 ? clamp((o.y - f.y) / Math.max(50, ahead), -m, m) : 0; };
+
   /* Leichte Zielhilfe: Der Flugkick sinkt so, dass er einen Gegner vor sich auch trifft, statt über ihn wegzusegeln */
   function aim(f, o) {
     const ahead = (o.x - f.x) * f.face, down = o.y - 46 - f.y;
@@ -314,6 +320,7 @@ export const SIM = (() => {
     const wet = f.ground && f.y === 0 && isWet(f.x);
     const acc = wet ? 0.3 : 1.15, fric = wet ? 0.13 : 0.85;
     const steer = (target, k = 1) => { const a = (target === 0 ? fric : acc) * k; f.vx += clamp(target - f.vx, -a, a); };
+    const weiter = (target, k) => { if (f.ground) steer(target, k); else steer(dir ? dir * (f.fx === "lahm" ? 4.6 : 6.5) : 0, dir ? 0.3 : 0.05); };      // in der Luft bleibt der Schwung, der Daumen lenkt weiter
     if (f.bc) f.bc--;
     if (f.safe) f.safe = f.st === "free" || f.st === "block" || f.st === "roll" ? f.safe - 1 : 0;
     if (f.cd && f.st !== "lunge" && f.st !== "draw" && f.st !== "swirl") f.cd--;
@@ -355,28 +362,27 @@ export const SIM = (() => {
         f.vy = f.day < 0 ? -(f.dax ? 10 : DASH.up) : f.day > 0 ? 13 : -1.6;
         if (dir) f.face = dir;
         w.ev.push({ k: "dash", v: i, x: f.x, y: f.y - 30, dx: f.dax, dy: f.day });
+      } else if (f.bJ && !gnom(f) && !f.kicked && !f.cd && f.airT > 5 && !(f.vy > 3 && !(held & D) && support(f.x, f.y + f.vy * 4 + 10, f.y))) {
+        // Flugkick: in der Luft nochmal springen (mit Stoß-Handschuhen nach dem Dash). Nur einer pro Sprung, kurz vor dem Boden zählt der Druck schon als nächster Sprung
+        f.bJ = 0; f.kicked = true; f.dash = 0;
+        if (dir) f.face = dir; else if (near) f.face = to;
+        // Liegt der Gegner vor einem am Boden, geht der Kick von selbst schräg nach unten
+        const prey = o.st === "down" && o.y >= f.y - 10 && o.y < f.y + 200 && dx * f.face > -10 && Math.abs(dx) < 230;
+        f.kv = aim(f, o);
+        go(f, "kick"); f.steep = !!(held & D) || prey; f.dive = prey ? clamp(Math.abs(dx) / Math.max(5, (o.y - f.y) / 11), 1, 11) : 6.5;
+        w.ev.push({ k: "swish", v: i });
       } else if (f.bA && !f.cd && gnom(f)) {
         f.bA = 0; if (dir) f.face = dir; else if (near) f.face = to;
         go(f, "bohr"); w.ev.push({ k: "bohr", v: i, x: f.x, y: f.y - 20 });
       } else if (f.bA && !f.cd) {
-        if (!f.ground && f.kicked) f.bA = 0;                 // nur ein Kick pro Sprung
-        else if (!f.ground && f.airT > 3) {
-          f.bA = 0; f.kicked = true;
-          if (dir) f.face = dir; else if (near) f.face = to;
-          // Liegt der Gegner vor einem am Boden, geht der Kick von selbst schräg nach unten
-          const prey = o.st === "down" && o.y >= f.y - 10 && o.y < f.y + 200 && dx * f.face > -10 && Math.abs(dx) < 230;
-          f.kv = aim(f, o);
-          go(f, "kick"); f.steep = !!(held & D) || prey; f.dive = prey ? clamp(Math.abs(dx) / Math.max(5, (o.y - f.y) / 11), 1, 11) : 6.5;
-          w.ev.push({ k: "swish", v: i });
-        } else if (f.ground) {
-          f.bA = 0;
-          if (near && f.away < 10) f.face = to;
-          // Bogen und Lasso: ganz nah dran bleibt nur die Faust
-          const fist = !f.sword || (f.wpn !== "degen" && near && Math.abs(dx) < 56 && Math.abs(o.y - f.y) < 34 && (f.wpn !== "stoss" || o.st === "down"));
-          go(f, fist ? "punch" : { degen: "lunge", bogen: "draw", lasso: "swirl", stoss: "blast" }[f.wpn]);
-          w.ev.push({ k: fist || f.wpn === "degen" ? "swish" : f.st, v: i });
-        }
-      } else if (f.hold > 24 && f.ground && f.sword && f.wpn === "degen" && !f.cd) go(f, "aim");           // Knopf blieb gedrückt → ausholen
+        // Angriff: am Boden wie in der Luft immer mit der eigenen Waffe
+        f.bA = 0; f.dash = 0;
+        if (f.ground ? near && f.away < 10 : near && (!dir || dir === to)) f.face = to; else if (!f.ground && dir) f.face = dir;
+        // Bogen und Lasso: ganz nah dran bleibt nur die Faust
+        const fist = !f.sword || (f.wpn !== "degen" && near && Math.abs(dx) < 56 && Math.abs(o.y - f.y) < 34 && (f.wpn !== "stoss" || o.st === "down"));
+        go(f, fist ? "punch" : { degen: "lunge", bogen: "draw", lasso: "swirl", stoss: "blast" }[f.wpn]); f.nk = neig(f, o);
+        w.ev.push({ k: fist || f.wpn === "degen" ? "swish" : f.st, v: i });
+      } else if (f.hold > 24 && f.sword && f.wpn === "degen" && !f.cd) go(f, "aim");           // Knopf blieb gedrückt → ausholen
       if (!f.ground && !f.sprung && f.vy < -5 && !(held & J)) f.vy = -5;     // kurz tippen = kleiner Sprung
       if (held & B && (f.ground || GF < 1 && f.airT > 6) && f.sword && f.st === "free" && !f.tired && f.sh >= SHIELD.need) { go(f, "block"); if (near) f.face = to; w.ev.push({ k: "raise", v: i }); }
     } else if (f.st === "block") {
@@ -397,51 +403,53 @@ export const SIM = (() => {
       else if (f.t > 38 && (!inPit(f.x) || leer(pitAt(f.x)))) { go(f, "free"); cool(f, CD.kick); }
       if (!f.steep && f.t > 5 && f.vy > 0 && f.y > -34 && f.y < 6 && pitAt(f.x + f.vx) && !leer(pitAt(f.x + f.vx))) f.vy = -0.2;      // der Schwung trägt über Gruben
     } else if (f.st === "lunge") {
-      if (f.t < 5) steer(0, 0.6);
-      if (f.t === 5) f.vx = f.face * 7;
-      if (f.t > 9) steer(0, 0.7);
+      if (f.t <= HIT0) f.nk = neig(f, o);
+      if (f.t < 5) weiter(0, 0.6);
+      if (f.t === 5) { if (f.ground) f.vx = f.face * 7; else { if (f.vx * f.face < 6.6) f.vx = f.face * 6.6; f.vy = Math.min(f.vy, 1.6); } }      // in der Luft: kurz stehen bleiben und zustoßen
+      if (f.t > 9) weiter(0, 0.7);
       if (f.t >= LUNGE_END) { const n = many && !f.hitDone ? CD.miss : CD.stab; go(f, "free"); cool(f, n); }
     } else if (f.st === "draw" || f.st === "swirl") {             // spannen / schwingen: tippen reicht, halten zielt
       const bow = f.st === "draw", ready = bow ? BOW.draw : ROPE.swirl;
-      steer(dir * (bow ? 1.3 : ROPE.walk));
+      weiter(dir * (bow ? 1.3 : ROPE.walk), 1);
       if (f.ground && f.plat === -1 && f.vx && pitAt(f.x + f.vx * 3)) f.vx = 0;        // beim Zielen läuft niemand ins Loch
       if (near || Math.abs(dx) < 700 && alive(o)) f.face = to; else if (dir) f.face = dir;
+      f.nk = neig(f, o);
       if (held & B && f.sh >= SHIELD.need && !f.tired) { go(f, "free"); cool(f, 14); }          // abbrechen und decken
-      else if (!f.ground) { go(f, "free"); cool(f, 14); }
       else if (f.t >= ready && (!(held & A) || f.t > (bow ? BOW.max : ROPE.max))) {
         if (bow) {
-          w.swords.push({ x: f.x + f.face * 26, y: f.y - H, vx: f.face * BOW.speed, vy: 0, st: "fly", own: i, a: 0, t: 0, dir: f.face, wpn: "pfeil" });
-          go(f, "thrown"); cool(f, many ? (GF < 1 ? 138 : CD.bow4) : CD.bow); w.ev.push({ k: "shoot", v: i });
-        } else { go(f, "cast"); f.tip = 0; w.ev.push({ k: "cast", v: i }); }
+          w.swords.push({ x: f.x + f.face * 26, y: f.y - H, vx: f.face * BOW.speed, vy: f.nk * BOW.speed, st: "fly", own: i, a: 0, t: 0, dir: f.face, wpn: "pfeil" });
+          go(f, "thrown"); cool(f, many ? (GF < 1 ? 138 : CD.bow4) : CD.bow); if (!f.ground) f.vy = Math.min(f.vy, 1); w.ev.push({ k: "shoot", v: i });
+        } else { go(f, "cast"); f.tip = 0; if (!f.ground) f.vy = Math.min(f.vy, 1); w.ev.push({ k: "cast", v: i }); }
       }
     } else if (f.st === "blast") {
-      steer(0, 0.5);
+      weiter(0, 0.5); if (f.t <= STOSS.at) f.nk = neig(f, o);
       f.tip = Math.min(STOSS.range, Math.max(0, (f.t - STOSS.at) * STOSS.speed));
       for (const p of MAP.solids) if (f.y - H > p.y && f.y - H < 0) { const q = f.face > 0 ? p.x0 - f.x : f.x - p.x1; if (q > 0) f.tip = Math.min(f.tip, q); }
-      if (f.t === STOSS.at) { f.vx = -f.face * 2.4; w.ev.push({ k: "wave", v: i, x: f.x + f.face * 30, y: f.y - H }); }
+      if (f.t === STOSS.at) { if (f.ground) f.vx = -f.face * 2.4; else { f.vx -= f.face * 4; f.vy = Math.min(f.vy, 1); } w.ev.push({ k: "wave", v: i, x: f.x + f.face * 30, y: f.y - H }); }
       if (f.t >= STOSS.end) { go(f, "free"); cool(f, CD.stoss); }
     } else if (f.st === "flung") {                    // weggeschleudert: keine Kontrolle, bis der Schwung weg ist
       if (f.ground) f.vx -= sign(f.vx) * Math.min(Math.abs(f.vx), wet ? 0.12 : 0.42); else f.vx *= 0.992;
       if (f.t > 14 && Math.abs(f.vx) < 3.4) go(f, "free");
     } else if (f.st === "cast") {
-      steer(0);
+      weiter(0, 1);
       f.tip = f.t <= ROPE.out ? ROPE.far * f.t / ROPE.out : Math.max(0, ROPE.far * (1 - (f.t - ROPE.out) / (ROPE.back - ROPE.out)));
       if (f.t >= ROPE.back) { go(f, "free"); cool(f, CD.lasso); }
-    } else if (f.st === "swing") { f.vx = 0; if (f.t > ROPE.arc1 + 12) { go(f, "free"); cool(f, 10); }
+    } else if (f.st === "swing") { f.vx = 0; if (!f.ground) f.vy = 0; if (f.t > ROPE.arc1 + 12) { go(f, "free"); cool(f, 10); }
     } else if (f.st === "aim") {
-      steer(dir * 1.6);
+      weiter(dir * 1.6, 1);
       if (near) f.face = to; else if (dir) f.face = dir;
+      f.nk = neig(f, o);
       if (!(held & A)) {
         if (f.t >= 5) {
           f.sword = false;
-          w.swords.push({ x: f.x + f.face * 26, y: f.y - H, vx: f.face * 13.5, vy: 0, st: "fly", own: i, a: 0, t: 0, dir: f.face, wpn: "degen" });
+          w.swords.push({ x: f.x + f.face * 26, y: f.y - H, vx: f.face * 13.5, vy: f.nk * 13.5, st: "fly", own: i, a: 0, t: 0, dir: f.face, wpn: "degen" });
           go(f, "thrown"); cool(f, CD.throw); w.ev.push({ k: "throw", v: i });
         } else { go(f, "free"); cool(f, 14); }
       }
-    } else if (f.st === "thrown") { steer(0); if (f.t > 9) go(f, "free"); }
+    } else if (f.st === "thrown") { weiter(0, 1); if (f.t > 9) go(f, "free"); }
     else if (f.st === "punch") {
-      if (f.t === 2) f.vx = f.face * 4.6;
-      if (f.t > 5) steer(0, 0.7);
+      if (f.t === 2 && (f.ground || f.vx * f.face < 4.6)) f.vx = f.face * 4.6;
+      if (f.t > 5) weiter(0, 0.7);
       if (f.t >= 16) { go(f, "free"); cool(f, CD.punch); }
     } else if (f.st === "roll") {
       f.vx = f.face * 6.1;
@@ -479,7 +487,7 @@ export const SIM = (() => {
       if (f.soft && f.y > -30 && !inPit(ox)) { f.x = ox < pit[0] + 1 ? pit[0] : pit[1]; f.vx = 0; }      // der Partner schubst niemanden ins Loch
       else if (f.ground && f.y === 0 && (f.st === "lunge" || f.st === "punch" || f.st === "block") && !inPit(ox)) { f.x = ox < pit[0] + 1 ? pit[0] : pit[1]; f.vx = 0; }
       // knapp zu kurz gesprungen oder gekickt? Dann rettet die Kante
-      else if (!f.ground && (f.st === "free" || f.st === "kick") && f.vy > 0 && f.y > 0 && py < 14 && Math.abs(f.vx) > 2 && f.vx * dir >= 0 && out < 24) { f.x = f.vx > 0 ? pit[1] + 1 : pit[0] - 1; f.y = 0; }
+      else if (!f.ground && (f.st === "free" || f.st === "kick" || LUFT[f.st]) && f.vy > 0 && f.y > 0 && py < 14 && Math.abs(f.vx) > 2 && f.vx * dir >= 0 && out < 24) { f.x = f.vx > 0 ? pit[1] + 1 : pit[0] - 1; f.y = 0; }
       else if (f.y > 4) f.x = clamp(f.x, pit[0] + 12, pit[1] - 12);
     } else if (f.y > 4 && py > 0.01) { const q = pitAt(f.x, 60); if (q) f.x = clamp(f.x, q[0] + 12, q[1] - 12); }      // steckt schon unter der Kante
     const sp = f.st === "spawn" && pitAt(f.x, 20);
@@ -551,20 +559,22 @@ export const SIM = (() => {
     const ahead = (b.x - a.x) * a.face, lying = b.st === "down" && Math.abs(a.y - b.y) < 34;
     if (a.st === "lunge" && a.sword && a.t >= HIT0 && a.t <= HIT1) {
       if (ahead < -4 || ahead - (gnom(b) ? 4 : 11) > REACH) return null;
-      const sy = a.y - H;
+      const sy = a.y - H + a.nk * Math.max(0, ahead);
       if (!lying && (sy < b.y - box(b) || sy > b.y)) return null;             // Rolle geht drunter durch
       if (covers(a, b)) return b.t <= 7 ? "parry" : "blocked";
-      if (b.st === "lunge" && b.sword && facing(a, b) && b.t >= 3 && b.t <= HIT1 && Math.abs(a.y - b.y) < 16) return "clash";
+      if (b.st === "lunge" && b.sword && facing(a, b) && b.t >= 3 && b.t <= HIT1 && Math.abs(a.y - b.y) < (a.ground && b.ground ? 16 : 50)) return "clash";
       return "stab";
     }
     if (a.st === "blast" && a.t > STOSS.at) {
       if (a.hm >> b.i & 1) return null;                                        // die Welle trifft jeden nur einmal
       if (a.tip >= STOSS.range + 1 || a.t > STOSS.at + STOSS.range / STOSS.speed + 1 || ahead < -4 || ahead > a.tip + 14 || ahead < a.tip - 34) return null;
-      if (lying || a.y - H < b.y - box(b) || a.y - H > b.y) return null;        // Rolle geht drunter durch, Sprung drüber
+      const sy = a.y - H + a.nk * Math.max(0, ahead);
+      if (lying || sy < b.y - box(b) || sy > b.y) return null;        // Rolle geht drunter durch, Sprung drüber
       return covers(a, b) ? (b.t <= 7 ? "parry" : "blocked") : "blast";
     }
     if (a.st === "cast" && a.t <= ROPE.out + 1) {                             // Schlinge: nah dran geht sie über den Kopf weg
-      if (ahead < ROPE.near || Math.abs(ahead - a.tip) > 20 || lying || b.st === "roll" || a.y - 50 < b.y - box(b) || a.y - 50 > b.y) return null;
+      const sy = a.y - 50 + a.nk * Math.max(0, ahead), m = b.ground ? 0 : 14;      // Springer sind schwerer zu treffen, dafür ist die Schlinge etwas nachsichtiger
+      if (ahead < ROPE.near || Math.abs(ahead - a.tip) > 20 || lying || b.st === "roll" || sy < b.y - box(b) - m || sy > b.y + m) return null;
       return covers(a, b) ? (b.t <= 7 ? "parry" : "blocked") : "catch";
     }
     if (a.st === "punch" && a.t >= 3 && a.t <= 9) {
@@ -637,7 +647,7 @@ export const SIM = (() => {
         else if (r === "knock") knock(w, j, a.face, 4, 2.5, "fist", i);
         else {
           if (r === "kick") kill(w, j, "kick", a.face, i); else knock(w, j, a.face, 5.4, 4, "kick", i);
-          a.vy = -4.4; a.vx = a.face * 2.9; a.st = "free"; a.airT = -14; cool(a, 6);         // Schwung bleibt: nachsetzen!
+          a.vy = -4.4; a.vx = a.face * 2.9; a.st = "free"; a.airT = -14; cool(a, 22);         // Schwung bleibt: nachsetzen!
         }
       }
     }
@@ -662,8 +672,9 @@ export const SIM = (() => {
       const q = a.sl; if (a.st !== "swing" || !q) continue;
       const b = w.f[q.v]; if (b.st !== "bound") continue;
       let ex = clamp(a.x - q.d * ROPE.r, 40, MAP.w - 40), ey = 0;
-      const pit = a.y > -20 && pitAt(ex, 24); if (pit) ex = ufer(pit, ex, 26);
-      if (a.plat >= 0) { const p = PL[a.plat], m = Math.min(30, (p.x1 - p.x0) / 2 - 4); if (pitAt(ex, 24)) ex = clamp(ex, p.x0 + m, p.x1 - m); }      // über der Leere: auf der eigenen Plattform aufschlagen
+      const pit = (a.y > -20 || !a.ground && ![...PL, ...MAP.solids].some((p) => ex > p.x0 && ex < p.x1 && p.y >= a.y - 12)) && pitAt(ex, 24); if (pit) ex = ufer(pit, ex, 26);
+      if (q.ex !== undefined) ex = q.ex; else if (!a.ground) q.ex = ex;      // in der Luft geworfen: Aufschlagstelle steht fest
+      else if (a.plat >= 0) { const p = PL[a.plat], m = Math.min(30, (p.x1 - p.x0) / 2 - 4); if (pitAt(ex, 24)) ex = clamp(ex, p.x0 + m, p.x1 - m); }      // über der Leere: auf der eigenen Plattform aufschlagen
       for (const p of [...PL, ...MAP.solids]) if (ex > p.x0 && ex < p.x1 && p.y >= a.y - 12) ey = Math.min(ey, top(p, ex));
       const u = clamp((a.t - ROPE.arc0) / (ROPE.arc1 - ROPE.arc0), 0, 1);
       const k = u < 0.55 ? 0.5 * (1 - (1 - u / 0.55) * (1 - u / 0.55)) : 0.5 + 0.5 * ((u - 0.55) / 0.45) * ((u - 0.55) / 0.45);    // hoch, oben kurz hängen, runterkrachen
@@ -705,7 +716,7 @@ export const SIM = (() => {
         s.vx *= -0.25; s.st = "drop";
       }
       // Schockwelle fegt Geschosse aus der Luft
-      for (const b of w.f) if (s.st === "fly" && b.i !== s.own && b.st === "blast" && b.t > STOSS.at && b.face === -s.dir && Math.abs(s.x - b.x) < b.tip + 20 && (s.x - b.x) * b.face > 0 && Math.abs(s.y - b.y + H) < 34) { s.st = "drop"; s.vx = -s.dir * 7; s.vy = -6; w.ev.push({ k: "clink", w: s.wpn, x: s.x, y: s.y }); }
+      for (const b of w.f) if (s.st === "fly" && b.i !== s.own && b.st === "blast" && b.t > STOSS.at && b.face === -s.dir && Math.abs(s.x - b.x) < b.tip + 20 && (s.x - b.x) * b.face > 0 && Math.abs(s.y - b.y + H - b.nk * Math.abs(s.x - b.x)) < 34) { s.st = "drop"; s.vx = -s.dir * 7; s.vy = -6; w.ev.push({ k: "clink", w: s.wpn, x: s.x, y: s.y }); }
       for (const b of w.f) {
         const vi = b.i; if (s.st !== "fly" || s.gone || vi === s.own) continue;
         if (alive(b) && !b.safe && !(w.f.length > 2 && b.st === "bound") && Math.abs(s.x - b.x) < (s.wpn === "pfeil" && b.st === "lunge" && b.face === -s.dir ? 52 : gnom(b) ? 17 : 24) && s.y > b.y - box(b) && s.y < b.y) {
@@ -748,7 +759,7 @@ export const SIM = (() => {
     const y0 = m.top + 6, y1 = m.y - 30, inY = (y) => y > y0 && y < y1;
     for (const s of w.swords) if (s.st === "fly" && inY(s.y) && Math.abs(s.x - q.x) < Math.abs(s.vx) / 2 + 8) return s.own;
     for (const f of w.f) {
-      if (!alive(f)) continue; const u = (q.x - f.x) * f.face, y = f.y - H;
+      if (!alive(f)) continue; const u = (q.x - f.x) * f.face, y = f.y - H + (LUFT[f.st] ? f.nk * Math.max(0, u) : 0);
       if (f.st === "kick" && f.t > 5 ? Math.abs(q.x - f.x) < 24 && inY(f.y - 30) : !inY(y) ? false
         : f.st === "lunge" ? f.t >= HIT0 && f.t <= HIT1 && u > -8 && u < REACH
         : f.st === "punch" ? f.t >= 4 && f.t <= 10 && u > -8 && u < 52
@@ -810,7 +821,7 @@ export const SIM = (() => {
   };
   function bot(level, i, seed) {
     const c = BOTS[level], r = { seed: seed || 7 }, seen = [];
-    let cover = 0, rest = 0, up = 0, retreat = 0, press = 0, hold = 0, watched = -99, roam = 1, jumpT = 0, wait = 0, low = 0, air = 9, arrow = null, dodge = 0, plan = 0, heat = 0, f0 = 0, lastL = -99, leap = -99, tgt = -1, think = 0, lust = 0;
+    let cover = 0, rest = 0, up = 0, retreat = 0, press = 0, hold = 0, watched = -99, roam = 1, jumpT = 0, wait = 0, low = 0, air = 9, arrow = null, dodge = 0, plan = 0, tritt = 0, heat = 0, f0 = 0, lastL = -99, leap = -99, tgt = -1, think = 0, lust = 0;
     return (w) => {
       if (!c || w.over) return 0;
       load(w);
@@ -872,7 +883,7 @@ export const SIM = (() => {
         const seenAt = w.tick - o.t;
         if ((o.st === "lunge" && o.t < 9 || o.st === "swirl" || o.st === "aim" || o.st === "cast") && d < 260 && Math.abs(watched - seenAt) > 6) { watched = seenAt; if (!rest && chance(c.guard)) cover = o.st === "swirl" ? 36 : 22; }
         if (o.st === "lunge" && o.t < 9 && d < 125) plan = 0;
-        if (busy) { if (plan) { plan--; out |= A; } else if (level2 && live.st !== "roll" && (bow ? d > 70 : d > ROPE.near + 8 && d < ROPE.far - 8)) { /* loslassen */ } else if (f.t < 95) out |= A; }
+        if (busy) { if (plan) { plan--; out |= A; } else if ((f.ground && live.ground ? level2 : Math.abs(live.y - f.y - f.nk * d) < 44) && live.st !== "roll" && (bow ? d > 70 : d > ROPE.near + 8 && d < ROPE.far - 8)) { /* loslassen */ } else if (f.t < 95) out |= A; }
         else if (d < 48 && level2 && f.ground && chance(c.act * 3)) press = 2;
         else if (f.ground && !f.cd && f.st === "free" && level2 && !cover && (bow ? d > 95 : d > 120 && d < 340) && chance(c.act * (bow ? 1.1 : 2))) { out |= A; plan = Math.floor(rnd(r) * (bow ? 26 : 16)) + 12; }
         if (d < 230 && d > 80 && f.ground && !busy && chance(c.trick * (o.st === "block" ? 6 : o.st === "down" ? 8 : 1.4))) jumpT = 15;
@@ -959,8 +970,11 @@ export const SIM = (() => {
           break;
         }
       }
-      // Schwerelos: auch im Flug angreifen
-      if (GF < 1 && !f.ground && f.st === "free" && !f.kicked && !f.cd && f.airT > 8 && alive(live) && d > 45 && d < 300 && dy > -20 && dy < 150 && !(MAP.offen && pitAt(f.x + to * 260)) && chance(c.act * 0.9)) { mv = to; press = 2; }
+      // In der Luft: mit der Waffe angreifen, wenn die Entfernung passt
+      if (!f.ground && f.sword && !gnom(f) && f.st === "free" && !f.cd && f.airT > 5 && !press && !cover && alive(live) && !live.safe && live.st !== "bohr" && Math.abs(dy) < d * NEIG[f.wpn] + 30 && f.vx * to > -3) {
+        const weit = { degen: d < 150 && d > 25, bogen: d > 80 && d < 420, lasso: d > ROPE.near - 30 && d < ROPE.far + 25, stoss: d < 185 }[f.wpn];
+        if (weit && !(MAP.offen && pitAt(f.x + to * 120)) && chance(c.act * (GF < 1 ? 1.5 : 2.4))) { if (f.wpn === "degen" || f.wpn === "stoss") press = 2; else { out |= A; plan = f.wpn === "lasso" ? 10 : 9; } }
+      }
       // Kronleuchter: weg da, wenn er fällt. Steht ein Gegner drunter und die Kette ist in Reichweite: zuschlagen!
       for (const [n, q] of w.lu.entries()) {
         const m = MAP.luster[n], u = q.x - f.x, a = Math.abs(u);
@@ -970,7 +984,7 @@ export const SIM = (() => {
         if (opfer && a > 12 && a < weit + 60 && !w.f.some((e) => e !== f && !foes(w, i, e.i) && Math.abs(e.x - q.x) < m.r + 20) && chance(c.act * 3)) { if (f.face === sign(u) && a < weit) press = 2; mv = sign(u); }
       }
       if (f.ground) air = 9;
-      else if (f.st === "free" && (many || pitAt(f.x, 170))) {                        // über der Grube: eine Seite wählen und dabei bleiben
+      else if ((f.st === "free" || LUFT[f.st]) && (many || pitAt(f.x, 170))) {                        // über der Grube: eine Seite wählen und dabei bleiben
         if (many && !pitAt(f.x, 170) && lands(mv)) air = mv;                             // weit weg von der Grube: frei lenken
         if (air === 9 || !lands(air)) air = [mv, sign(f.vx), 0, -sign(f.vx) || 1, -1].find((q) => lands(q)) ?? mv;
         mv = air;
@@ -980,7 +994,8 @@ export const SIM = (() => {
       if (f.wpn === "stoss" && f.sword && !f.ground && !f.dj && f.st === "free" && f.airT > 6 && f.vy > 0 && f.y > -60 && !lands(mv) && chance(0.1 + c.act * 3)) { const q = pitAt(f.x, 60); if (q) mv = f.x > (q[0] + q[1]) / 2 ? 1 : -1; return U | (mv > 0 ? R : L) | (f.held & J ? 0 : J); }
       if (f.st === "kick" && f.t > 9 && pitAt(f.x + f.vx * 6) && (f.y > -40 || MAP.offen)) mv = -f.face;
       if (cover && !press && !hold && (f.ground || GF < 1 && f.st !== "kick") && f.sword) { out |= B; if (f.wpn !== "degen") out &= ~A; }
-      if (jumpT) { jumpT--; if (f.ground || air === 9) mv = to; if (jumpT > 5) out |= J; if (jumpT === 1 && !pitAt(f.x + to * 200, 40)) press = 2; }
+      if (jumpT) { jumpT--; if (f.ground || air === 9) mv = to; if (jumpT > 5) out |= J; if (jumpT === 1 && !f.ground && !press && f.st === "free" && !pitAt(f.x + to * 200, 40) && d > 60 && (o.st === "block" || o.st === "down" || !f.sword || rnd(r) < 0.45) && (f.wpn !== "stoss" || !f.sword)) tritt = 2; }
+      if (tritt) { tritt--; out |= J; } else if (!f.ground && !f.coy && !(f.held & J)) out &= ~J;      // in der Luft neu drücken = Flugkick, das nur mit Absicht
       if (hold) { hold--; out |= A; } else if (press) { press--; out |= A; }
       if (low && f.ground && clear(to)) { mv = to; out |= D | (low === 1 ? J : 0); }
       if ((many || MAP.offen) && f.ground && mv && f.st === "free") {              // Sprungtaste klemmt noch? Erst loslassen, dann über die Kante
@@ -1000,5 +1015,5 @@ export const SIM = (() => {
       return out;
     };
   }
-  return { PILZ, BOHR, top, gnom, L, R, U, D, A, J, B, MAPS, H, SHIELD, CD, BOW, ROPE, STOSS, WPN, BOTS, LU, platAt, ballAt, goalDir, create, step, foes, points, bot, alive, land, isWet: (x, map) => MAPS[map].wet.some(([a, b]) => x > a && x < b), inPit, HIT0, HIT1, LUNGE_END, ROLL_END, BREAK_END, DOWN_END };
+  return { PILZ, BOHR, LUFT, top, gnom, L, R, U, D, A, J, B, MAPS, H, SHIELD, CD, BOW, ROPE, STOSS, WPN, BOTS, LU, platAt, ballAt, goalDir, create, step, foes, points, bot, alive, land, isWet: (x, map) => MAPS[map].wet.some(([a, b]) => x > a && x < b), inPit, HIT0, HIT1, LUNGE_END, ROLL_END, BREAK_END, DOWN_END };
 })();

@@ -52,12 +52,15 @@ test("Vorbereitung: Rechte, Plätze, Einstellungen", () => {
   bad(s, "p2", { type: "config", config: { karte: "sch" } }, c, "nur der Host stellt ein");
   bad(s, "p1", { type: "config", config: { wer: "duell" } }, c, "zu dritt kein Duell");
   bad(s, "p1", { type: "config", config: { modus: "rennen" } }, c, "zu dritt kein Rennen");
+  bad(game.setup(ctx(4)), "p1", { type: "config", config: { wer: "drei" } }, ctx(4), "zu viert kein 1v1v1");
   bad(s, "p1", { type: "config", config: { karte: "loewe" } }, c, "unbekannte Karte");
   bad(s, "p1", { type: "config", config: { wer: "toString" } }, c, "geerbter Name");
   bad(s, "p2", { type: "seat", seat: 0 }, c, "besetzter Platz");
   bad(s, "p2", { type: "seat", seat: 1.5 }, c, "krummer Platz");
   bad(s, "p2", { type: "look", look: { waffe: "kanone", haar: "iro" } }, c, "unbekannte Waffe");
   for (const m of [null, 5, "go", {}, { type: "x" }]) bad(s, "p1", m, c, "Unsinn");
+  bad(s, "p2", { type: "seat", seat: 3 }, c, "zu dritt gibt es nur drei Plätze");
+  s = move(s, "p1", { type: "config", config: { wer: "alle" } }, c);
   s = move(s, "p2", { type: "seat", seat: 3 }, c);
   eq(s.seats, ["p1", null, "p3", "p2"], "umgesetzt");
   s = move(s, "p2", { type: "look", look: { waffe: "bogen", haar: "afro" } }, c);
@@ -73,11 +76,13 @@ test("Vorbereitung: Rechte, Plätze, Einstellungen", () => {
 });
 
 test("Aufstellung mit und ohne Bots", () => {
-  const cfg = { ...defaultConfig(3), bots: "leer" as const };
+  const cfg = { ...defaultConfig(3), wer: "alle" as const, bots: "leer" as const };
   eq(lineup(cfg, ["p1", null, "p2", "p3"], {}).map((f) => f.platz), [0, 2, 3], "zu dritt ohne Bot");
   eq(lineup({ ...cfg, wer: "team" }, ["p1", null, "p2", "p3"], {}).length, 4, "2 gegen 2 füllt immer auf");
   eq(lineup(cfg, ["p1", null, null, null], {}).length, 4, "allein immer mit Bots");
   eq(lineup({ ...cfg, wer: "duell" }, ["p1", "p2", null, null], {}).length, 2, "Duell");
+  eq(lineup({ ...cfg, wer: "drei" }, ["p1", "p2", "p3", null], {}).length, 3, "1v1v1");
+  eq(lineup({ ...cfg, wer: "drei", bots: "mittel" }, ["p1", null, null, null], {}).map((f) => f.id), ["p1", null, null], "1v1v1 mit Bots aufgefüllt");
   eq(arrange([null, null, "p1", "p1"], ["p1", "p2"], 2), ["p1", "p2", null, null], "Plätze aufräumen");
 });
 
@@ -115,7 +120,7 @@ test("Team: Punkte zählen zusammen, beide gewinnen", () => {
 });
 
 test("Taktgeber wechselt, alte Meldungen zählen nicht, Entfernte werden Bots", () => {
-  let { s, c } = started(3, { punkte: 0 });
+  let { s, c } = started(3, { wer: "alle", punkte: 0 });
   s = move(s, "p2", { type: "lead", epoch: 1, to: "p2" }, c);
   eq([s.leader, s.epoch], ["p2", 2], "p2 übernimmt");
   s = move(s, "p3", { type: "lead", epoch: 1, to: "p3" }, c);
@@ -132,15 +137,103 @@ test("Taktgeber wechselt, alte Meldungen zählen nicht, Entfernte werden Bots", 
   eq(game.getResult(s, c)!.winners, ["p3"], "Host beendet: Führender gewinnt");
 });
 
+test("Vorauswahl passt zur Zahl der Leute", () => {
+  eq([1, 2, 3, 4].map((n) => defaultConfig(n).wer), ["duell", "duell", "drei", "alle"], "Vorauswahl");
+  assert([1, 2, 3, 4].every((n) => defaultConfig(n).modus === "arena"), "immer Arena");
+  const { s, c } = started(2, { wer: "alle", karte: "sch" });
+  const carry = clone(game.carryOver!(move(s, "p1", { type: "end" }, c)));
+  eq(game.setup(ctx(2, carry)).config.wer, "alle", "gleiche Leute: Auswahl bleibt");
+  eq(game.setup(ctx(3, carry)).config, { ...s.config, wer: "drei" }, "einer mehr: passender Modus, Karte bleibt");
+});
+
 test("Rennen und Übertrag in die nächste Runde", () => {
   let { s, c } = started(2, { modus: "rennen" });
   s = move(s, "p1", { type: "ziel", epoch: 1, win: 1 }, c);
   eq(game.getResult(s, c)!.winners, ["p2"], "Ziel erreicht");
   const carry = clone(game.carryOver!(s));
   eq(game.setup(ctx(2, carry)).config.modus, "rennen", "Modus bleibt");
-  eq(game.setup(ctx(3, carry)).config, { ...s.config, modus: "arena", wer: "alle" }, "zu dritt kein Rennen mehr");
+  eq(game.setup(ctx(3, carry)).config, { ...s.config, modus: "arena", wer: "drei" }, "zu dritt kein Rennen mehr");
   eq(game.setup(ctx(2, { config: 5, seats: [], looks: {} })).config, defaultConfig(2), "kaputter Übertrag");
   assert(START_DELAY_MS > 1000, "Zeit für den Countdown");
+});
+
+// ------------------------------------------------------------------ Angriffe in der Luft
+
+// Leere Testkarte: flacher Boden, nichts im Weg
+(SIM.MAPS as any).leer = { id: "kol", w: 1900, top: -300, start: [600, 1000], pits: [], wet: [], solids: [], plats: [] };
+const imFlug = (wpn: string, seed = 3) => {
+  const w = SIM.create({ goal: 0, stop: 8, seed, map: "leer", wpn: [wpn, "degen"] } as any) as any;
+  for (let i = 0; i < 90; i++) SIM.step(w, [0, 0]);
+  const [f, o] = w.f;
+  Object.assign(f, { x: 900, y: 0, vx: 0, vy: 0, face: 1, st: "free", t: 0, cd: 0, safe: 0, ground: true });
+  Object.assign(o, { x: 1000, y: 0, vx: 0, vy: 0, face: -1, st: "free", t: 0, cd: 0, safe: 0, ground: true });
+  return { w, f, o };
+};
+/** Springt und drückt in Schritt `at` die Taste; liefert alle Ereignisse und Zustände der Figur 0 */
+const sprung = (w: any, at: number, taste: number, lang = 2, steps = 70, dir = 0) => {
+  const ev: any[] = [], st = new Set<string>();
+  for (let t = 0; t < steps; t++) {
+    SIM.step(w, [dir | (t < at - 2 ? SIM.J : 0) | (t >= at && t < at + lang ? taste : 0), 0]);
+    if (!w.f[0].ground) st.add(w.f[0].st);
+    ev.push(...w.ev);
+  }
+  return { ev, st };
+};
+
+test("In der Luft greift jede Waffe wirklich an", () => {
+  for (const [wpn, st] of [["degen", "lunge"], ["bogen", "draw"], ["lasso", "swirl"], ["stoss", "blast"]]) {
+    const { w, o } = imFlug(wpn);
+    o.x = 1150;
+    const r = sprung(w, 9, SIM.A);
+    assert(r.st.has(st) && !r.st.has("kick"), `${wpn}: ${[...r.st]}`);
+  }
+});
+
+test("In der Luft: Degen und Pfeil treffen von oben, das Lasso fängt aus dem Sprung und fängt Springer", () => {
+  const stich = imFlug("degen");
+  assert(sprung(stich.w, 30, SIM.A).ev.some((e) => e.k === "kill" && e.how === "stab" && e.by === 0), "Stich von oben");
+  const pfeil = imFlug("bogen");
+  pfeil.o.x = 1150;
+  const r = sprung(pfeil.w, 12, SIM.A, 14, 110);
+  assert(r.ev.some((e) => e.k === "shoot") && r.ev.some((e) => e.k === "kill" && e.how === "arrow"), "Pfeil schräg nach unten");
+  const seil = imFlug("lasso");
+  seil.o.x = 900 + SIM.ROPE.far - 25;
+  assert(sprung(seil.w, 9, SIM.A, 14, 130).ev.some((e) => e.k === "kill" && e.how === "slam"), "Lasso aus dem Sprung");
+  // Springer fangen: der andere springt, während die Schlinge kreist
+  let gefangen = 0;
+  for (let j = 0; j < 16; j++) {
+    const { w, o } = imFlug("lasso");
+    o.x = 900 + SIM.ROPE.far - 25;
+    for (let t = 0; t < 60; t++) {
+      SIM.step(w, [t < 14 ? SIM.A : 0, t >= j && t < j + 14 ? SIM.J : 0]);
+      if (w.ev.some((e: any) => e.k === "catch") && w.f[1].y < -20) gefangen++;
+    }
+  }
+  assert(gefangen > 0, "Springer gefangen");
+});
+
+test("Flugkick: zweites Mal springen, einer pro Sprung; Stoß-Handschuhe erst Dash, dann Kick", () => {
+  const a = imFlug("degen");
+  a.o.x = 1150;
+  const r = sprung(a.w, 12, SIM.J);
+  assert(r.st.has("kick"), "zweites Springen kickt");
+  assert(r.ev.some((e) => e.k === "knock") && !r.ev.some((e) => e.k === "kill"), "haut nur um");
+  const s = imFlug("stoss");
+  s.o.x = 1500;
+  const taste = (t: number) => (t < 6 || (t >= 10 && t < 13) || (t >= 24 && t < 27) ? SIM.J : 0);
+  const folge: string[] = [];
+  for (let t = 0; t < 60; t++) {
+    SIM.step(s.w, [taste(t), 0]);
+    for (const e of s.w.ev) if (e.k === "dash" || e.k === "fly") folge.push(e.k);
+  }
+  eq(folge, ["dash", "fly"], "Dash, dann Kick");
+  // Gedrückt halten löst nichts aus
+  const h = imFlug("degen");
+  h.o.x = 1500;
+  for (let t = 0; t < 40; t++) {
+    SIM.step(h.w, [SIM.J, 0]);
+    assert(h.w.f[0].st !== "kick", "Halten kickt nicht");
+  }
 });
 
 // ------------------------------------------------------------------ Karten: Hexenwald und Weltraum

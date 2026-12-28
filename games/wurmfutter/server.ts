@@ -92,9 +92,10 @@ function readCarry(raw: unknown, players: number): Pick<State, "config" | "seats
   if (!c || typeof c !== "object" || !Array.isArray(c.seats) || !c.looks || typeof c.looks !== "object") return null;
   const base = defaultConfig(players);
   let config = base;
-  // Passt der alte Modus nicht mehr (jetzt mehr als zwei Leute)? Dann nur den Modus anpassen.
   if (configError(c.config, 0, base) === null) config = mergeConfig(base, c.config as Partial<Config>);
-  if (players > plaetze(config)) config = { ...config, modus: "arena", wer: "alle" };
+  // Andere Zahl an Leuten als beim letzten Mal → passender Modus, der Rest bleibt eingestellt
+  if (players !== c.seats.filter((s) => typeof s === "string").length) config = { ...config, wer: base.wer };
+  if (players > plaetze(config)) config = { ...config, modus: "arena", wer: base.wer };
   const looks: Record<string, Look> = {};
   for (const [id, l] of Object.entries(c.looks)) if (lookError(l) === null) looks[id] = l as Look;
   return { config, seats: c.seats.map((s) => (typeof s === "string" ? s : null)), looks };
@@ -109,13 +110,14 @@ export default defineGame<State, Move, View>({
   meta: {
     id: "wurmfutter",
     name: "StöffStöff",
-    description: "Knetmännchen fechten mit Degen, Bogen, Lasso und Stoß-Handschuhen – 1 gegen 1, jeder gegen jeden oder 2 gegen 2.",
+    description: "Knetmännchen fechten mit Degen, Bogen, Lasso und Stoß-Handschuhen – zu zweit, zu dritt, zu viert oder 2 gegen 2.",
     icon: "🤺",
     thumbnail: "/wurmfutter/thumb.webp",
     rules: [
       "Ein Stich tötet. Danach bist du sofort wieder drin.",
       "Dein Schild hält zwei Treffer. Langes Blocken macht es müde.",
-      "Der Flugkick (in der Luft angreifen) haut nur um. Wer liegt oder keine Waffe hat, ist hin.",
+      "Angreifen geht auch in der Luft – mit jeder Waffe.",
+      "In der Luft nochmal springen: Flugkick. Er haut nur um. Wer liegt oder keine Waffe hat, ist hin.",
       "Bei 2 gegen 2 kannst du deinen Partner umhauen, aber nicht töten.",
       "Im Hexenwald auf den leuchtenden Pilz springen: Vielleicht wirst du zum Gnom.",
       "Freie Plätze übernehmen Bots.",

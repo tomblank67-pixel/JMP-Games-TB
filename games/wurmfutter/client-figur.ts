@@ -35,6 +35,7 @@ export const FIGUR = (() => {
     };
   }
 
+  const LUFT = { lunge: 1, punch: 1, draw: 1, swirl: 1, cast: 1, blast: 1, thrown: 1, aim: 1 };      // wie in logic.ts
   const BOHRT = 9, fwd = (f) => f.vx * f.face;
 
   /* Zielhaltung in Blickrichtung (x nach vorn, y nach oben negativ) */
@@ -105,6 +106,12 @@ export const FIGUR = (() => {
       const up = clamp((f.t - 44) / 16, 0, 1);
       T.rot = -1.42 * (1 - up); T.hF = [15, -72]; T.hB = [-13, -78]; T.fF = [9, -3]; T.fB = [-9, -1]; T.step = false; T.k = 900; T.d = 0.6;
     }
+    // Waffe in der Luft: Beine angezogen, Arme und Klinge neigen sich zum Ziel
+    if (LUFT[f.st]) {
+      if (!f.ground) { const up = clamp(-f.vy / 9, -1, 1), v = f.st === "lunge" || f.st === "punch" ? 1 : 0; T.hip = [T.hip[0] * 0.5, -37]; T.fF = [17 + v * 7, -14 - up * 5]; T.fB = [-15 - v * 9, -8 + up * 6]; T.step = false; }
+      if (f.nk && f.st !== "swirl") { const a = Math.atan(f.nk), c = Math.cos(a), s = Math.sin(a), [mx, my] = T.chest; for (const p of ["hF", "hB"]) { const x = T[p][0] - mx, y = T[p][1] - my; T[p] = [mx + x * c - y * s, my + x * s + y * c]; } T.sw += a; }
+    }
+    T.nk = LUFT[f.st] ? Math.atan(f.nk) : 0;
     T.running = running;
     return T;
   }
@@ -116,7 +123,7 @@ export const FIGUR = (() => {
     const adt = frozen ? dt * 0.12 : dt;
     m.face += clamp(f.face - m.face, -dt * 24, dt * 24);
     const speed = Math.abs(f.vx), run = clamp((speed - 2) / 3, 0, 1);
-    const T = pose(m, f, H, time);
+    const T = pose(m, f, H, time); m.nk = T.nk;
     const k = T.k, d = T.d;
     const stride = lerp(8, 21, run);
     if (T.step) {
@@ -219,7 +226,7 @@ export const FIGUR = (() => {
   function gear(g, m, J, a) {
     const { x, y } = J.hF;
     if (m.wpn === "stoss") return;                    // sitzt auf den Händen, siehe draw()
-    if (m.wpn === "bogen") { const dr = m.st === "draw"; bow(g, x, y, dr ? 0 : a, dr ? clamp(x - J.hB.x - 9, 0, 32) : 0, dr || (!m.cd && m.st === "free")); }
+    if (m.wpn === "bogen") { const dr = m.st === "draw"; bow(g, x, y, dr ? m.nk : a, dr ? clamp(x - J.hB.x - 9, 0, 32) : 0, dr || (!m.cd && m.st === "free")); }
     else if (m.wpn === "lasso") {
       if (m.st === "swirl") { const t = m.ft * 0.5, ex = x + Math.cos(t) * 12, ey = y - 15 + Math.sin(t) * 3; rope(g, [[x, y], [ex, ey]], 3); loop(g, x + Math.cos(t) * 15, y - 17, 35, 9.5 + Math.sin(t) * 2, Math.sin(t) * 0.12); }
       else if (m.st !== "cast" && m.st !== "swing") coil(g, x, y);
@@ -336,7 +343,7 @@ export const FIGUR = (() => {
     const legF = { x: J.hip.x + 4, y: J.hip.y + 4 }, legB = { x: J.hip.x - 5, y: J.hip.y + 4 };
     const foot = (p, col) => { g.save(); g.translate(p.x, p.y); g.rotate(o.footA || 0); oval(g, 3, 1 - t.foot[1], t.foot[0], t.foot[1], 0, c.shade); if (col !== c.shade) oval(g, 3.4, 0.2 - t.foot[1], t.foot[0] - 1.4, t.foot[1] - 1.2, 0, col); g.restore(); };
     limb(g, back, J.hB, 40, 0.8 * bd, t.arm - 0.8, c.shade); circ(g, J.hB.x, J.hB.y, t.hand - 0.8, c.shade);
-    const gl = o.sw && m.wpn === "stoss", load = m.st === "blast" ? (m.ft < 9 ? m.ft / 9 : Math.max(0, 1 - (m.ft - 9) / 12)) : m.dash ? 1 : 0, turn = (h, s) => (m.st === "blast" ? 0 : Math.atan2(h.y - s.y, h.x - s.x));
+    const gl = o.sw && m.wpn === "stoss", load = m.st === "blast" ? (m.ft < 9 ? m.ft / 9 : Math.max(0, 1 - (m.ft - 9) / 12)) : m.dash ? 1 : 0, turn = (h, s) => (m.st === "blast" ? m.nk : Math.atan2(h.y - s.y, h.x - s.x));
     if (gl) glove(g, J.hB.x, J.hB.y, turn(J.hB, back), load, true);
     limb(g, legB, { x: J.fB.x, y: J.fB.y - 5 }, 42, -0.9 * bd, t.leg - 0.6, c.shade); foot(J.fB, c.shade);
     const legTo = { x: J.fF.x, y: J.fF.y - 5 };

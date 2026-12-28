@@ -296,7 +296,7 @@ export function starteKampf(root, netz, o) {
       if (f.wpn !== "lasso" || (f.st !== "cast" && f.st !== "swing")) return;
       const m = figs[i], hx = pos[i].x + m.face * m.hF.x, hy = pos[i].y + m.hF.y;
       if (f.st === "cast") {
-        const x = pos[i].x + f.face * f.tip, y = pos[i].y - 50, d = Math.abs(x - hx), out = f.t <= SIM.ROPE.out, pts = [];
+        const x = pos[i].x + f.face * f.tip, y = pos[i].y - 50 + f.nk * f.tip, d = Math.abs(x - hx), out = f.t <= SIM.ROPE.out, pts = [];
         for (let k = 0; k <= 14; k++) { const q = k / 14; pts.push([lerp(hx, x - f.face * 20, q), lerp(hy, y, q) + Math.sin(q * 9 - t * 30) * (out ? 7 : 12) * Math.sin(q * 3.14) + (out ? 0 : Math.sin(q * 3.14) * 24)]); }
         FIGUR.rope(g, pts, 3.4); FIGUR.loop(g, x, y, Math.min(24, 8 + d * 0.12), out ? 15 : 7, f.face * 0.12, 3.6);
       } else if (f.sl) {
@@ -312,7 +312,7 @@ export function starteKampf(root, netz, o) {
       if (f.st !== "blast") return; const S = SIM.STOSS, y = pos[i].y - 44, m = figs[i];
       if (f.t < S.at) { const q = f.t / S.at, x = pos[i].x + m.face * 12; g.strokeStyle = "#8ff6ff"; g.lineWidth = 2.6; g.lineCap = "round"; g.globalAlpha = q; for (let k = 0; k < 7; k++) { const a = k * 0.9 + 0.3, r = 40 * (1 - q) + 13; g.beginPath(); g.moveTo(x + Math.cos(a) * r, y + Math.sin(a) * r); g.lineTo(x + Math.cos(a) * (r + 9), y + Math.sin(a) * (r + 9)); g.stroke(); } g.globalAlpha = 1; return; }
       const t = f.t - S.at + clamp(acc * 60, 0, 1) * (w.freeze ? 0 : 1), tip = Math.min(f.tip, S.range), end = S.range / S.speed, fade = t < end ? 1 : Math.max(0, 1 - (t - end) / 5); if (fade <= 0) return;
-      g.save(); g.translate(pos[i].x, y); g.scale(f.face, 1); g.lineCap = "round";
+      g.save(); g.translate(pos[i].x, y); g.scale(f.face, 1); g.rotate(Math.atan(f.nk)); g.lineCap = "round";
       for (let k = 3; k >= 0; k--) { const x = tip - k * 21; if (x < 24) continue; const h = 17 + x * 0.17, b = 9 + x * 0.09; g.globalAlpha = fade * (1 - k * 0.23); for (const [c, q] of k ? [["#8ff6ff", 5 - k]] : [["#17353d", 14], ["#59d8f0", 9], ["#fff", 3.4]]) { g.strokeStyle = c; g.lineWidth = q; g.beginPath(); g.moveTo(x - b, -h); g.quadraticCurveTo(x + b, 0, x - b, h); g.stroke(); } }
       g.globalAlpha = fade * 0.16; g.fillStyle = "#8ff6ff"; g.beginPath(); g.moveTo(30, -10); g.lineTo(tip - 8, -17 - tip * 0.17); g.lineTo(tip + 6, 0); g.lineTo(tip - 8, 17 + tip * 0.17); g.lineTo(30, 10); g.fill(); g.restore(); g.globalAlpha = 1;
     });
@@ -370,9 +370,10 @@ export function starteKampf(root, netz, o) {
     BUEHNE.drawBits(g, true);
     if (sw < 0 && ghost.length) ghost.splice(0, w.freeze ? 1 : 4);
     if (ghost.length > 2) { if (sw >= 0) ghostC = figs[w.f[sw].sl.v].c0; const c = ghostC; g.lineCap = g.lineJoin = "round"; for (const [col, q] of [[c.splat, 54], ["#fff", 20]]) for (let n = Math.max(1, ghost.length - 22); n < ghost.length; n++) { const k = (n - ghost.length + 23) / 23; g.globalAlpha = 0.5 * k; g.strokeStyle = col; g.lineWidth = q * k; g.beginPath(); g.moveTo(...ghost[n - 1]); g.lineTo(...ghost[n]); g.stroke(); } g.globalAlpha = 1; }
-    for (const [i, f] of w.f.entries()) if (f.st === "swirl") {      // Wurfbereich am Boden
-      const o = w.f[f.tg], ahead = (o.x - f.x) * f.face, hit = ahead > SIM.ROPE.near && ahead < SIM.ROPE.far && Math.abs(o.y - f.y) < 40, a = pos[i].x + f.face * SIM.ROPE.near, b = pos[i].x + f.face * SIM.ROPE.far, y = pos[i].y;
-      g.globalAlpha = hit ? 0.95 : 0.55; g.fillStyle = "#17353d"; g.beginPath(); g.roundRect(Math.min(a, b) - 3, y - 4, Math.abs(b - a) + 6, 14, 7); g.fill(); g.fillStyle = hit ? (i !== ME ? "#ff5a3a" : "#6dff9a") : "#fff"; g.beginPath(); g.roundRect(Math.min(a, b), y - 1, Math.abs(b - a), 8, 4); g.fill(); g.globalAlpha = 1;
+    for (const [i, f] of w.f.entries()) if (f.st === "swirl") {      // Wurfbereich: am Boden, im Sprung auf Höhe der Figur und in Wurfrichtung geneigt
+      const o = w.f[f.tg], ahead = (o.x - f.x) * f.face, hit = ahead > SIM.ROPE.near && ahead < SIM.ROPE.far && Math.abs(o.y - f.y - f.nk * ahead) < 40, a = SIM.ROPE.near, b = SIM.ROPE.far, y = 0;
+      g.save(); g.translate(pos[i].x, pos[i].y); g.scale(f.face, 1); g.rotate(Math.atan(f.nk));
+      g.globalAlpha = hit ? 0.95 : 0.55; g.fillStyle = "#17353d"; g.beginPath(); g.roundRect(Math.min(a, b) - 3, y - 4, Math.abs(b - a) + 6, 14, 7); g.fill(); g.fillStyle = hit ? (i !== ME ? "#ff5a3a" : "#6dff9a") : "#fff"; g.beginPath(); g.roundRect(Math.min(a, b), y - 1, Math.abs(b - a), 8, 4); g.fill(); g.globalAlpha = 1; g.restore();
     }
     for (const e of w.swords) {
       g.save(); g.translate(e.x, e.y); const rest = e.st === "rest";
@@ -407,7 +408,7 @@ export function starteKampf(root, netz, o) {
     { const f = w.f[ME], b = $("bB"); b.style.setProperty("--sh", Math.round(f.sh) + "%"); b.classList.toggle("muede", f.tired); b.classList.toggle("zu", f.fx === "gnom");
       const a = $("bA"), o = w.f[f.tg], fist = !f.sword || f.wpn !== "degen" && Math.abs(o.x - f.x) < 56 && Math.abs(o.y - f.y) < 34 && o.st !== "dead" && (f.wpn !== "stoss" || o.st === "down"), name = f.fx === "gnom" ? "Bohren" : fist ? "Faust" : { degen: "Stechen", bogen: "Schießen", lasso: "Lasso", stoss: "Stoß" }[f.wpn];
       a.style.setProperty("--cd", Math.round(100 * (1 - f.cd / f.cdM)) + "%"); a.classList.toggle("warte", f.cd > 0); if (a.textContent !== name) a.textContent = name;
-      const j = $("bJ"), up = !f.ground && f.wpn === "stoss" && f.sword && !f.dj && f.st === "free"; j.classList.toggle("dash", up); const jn = up ? "Dash" : "Sprung"; if (j.textContent !== jn) j.textContent = jn; }
+      const j = $("bJ"), up = !f.ground && f.wpn === "stoss" && f.sword && !f.dj && f.st === "free", kick = !up && !f.ground && !f.coy && !f.kicked && !f.cd && f.airT > 5 && f.st === "free" && f.fx !== "gnom"; j.classList.toggle("dash", up || kick); const jn = up ? "Dash" : kick ? "Kick" : "Sprung"; if (j.textContent !== jn) j.textContent = jn; }
   }
   /** Siegerbild – vom Kampf selbst oder vom Server (Host hat beendet) */
   function schluss(win) { if (ende) return; ende = true; loslassen(); root.classList.remove("menue"); root.classList.add("ende"); o.onEnde(win); }

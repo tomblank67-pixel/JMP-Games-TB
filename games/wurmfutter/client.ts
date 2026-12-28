@@ -15,6 +15,7 @@ import { SIM } from "./logic";
 import {
   BOT_NAME,
   DEFAULT_LOOK,
+  FARBNAME,
   HAARE,
   KARTEN,
   PUNKTE,
@@ -83,7 +84,7 @@ button.wurmfutter-platz { cursor: pointer; }
 .wurmfutter-punkte b.ich { outline: 3px solid white; }
 .wurmfutter-punkte small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 12px/1.25 system-ui, sans-serif; }
 .wurmfutter-spiel.vier .wurmfutter-punkte b { font-size: 26px; min-width: 0; flex: 0 1 74px; padding: 4px 6px; }
-.wurmfutter-spiel.team .wurmfutter-punkte b { background: linear-gradient(115deg, var(--f) 52%, var(--f2) 53%); flex: 0 1 130px; max-width: 150px; }
+.wurmfutter-spiel.team .wurmfutter-punkte b { flex: 0 1 130px; max-width: 150px; }
 .wurmfutter-spiel.lauf .wurmfutter-punkte b span { display: none; }
 .wurmfutter-punkte b.hit { animation: wurmfutter-hit .38s; }
 @keyframes wurmfutter-hit { 30% { transform: scale(1.3) rotate(-5deg); } }
@@ -347,7 +348,7 @@ export default defineClient<View, Move>((root, api) => {
     const $ = (n: string) => f.el.querySelector<HTMLElement>(`[data-w="${n}"]`)!;
     const mine = win !== null && (win === f.me || (!!m.team && m.team[win] === m.team[f.me]));
     $("sieger").textContent =
-      win === null ? "Unentschieden!" : m.team ? (mine ? "Dein Team gewinnt!" : "Das andere Team gewinnt!") : mine ? "Du gewinnst!" : `${nameOf(m.figs[win].id)} gewinnt!`;
+      win === null ? "Unentschieden!" : m.team ? (mine ? "Dein Team gewinnt!" : `Team ${FARBNAME[farbe(m.figs[win].platz, true)]} gewinnt!`) : mine ? "Du gewinnst!" : `${nameOf(m.figs[win].id)} gewinnt!`;
     f.el.style.setProperty("--f", FIGUR.COL[farbe(m.figs[win ?? f.me].platz, !!m.team)].base);
     $("wie").textContent =
       view?.config.modus === "rennen"
@@ -539,8 +540,9 @@ export default defineClient<View, Move>((root, api) => {
         h("span", null, empty ? "Frei" : "Bot", h("small", null, "Hierher?")),
       );
     };
+    const teamName = (i: number) => `Team ${FARBNAME[farbe(i, true)]}`;
     const list = team
-      ? [h("div", { class: "wurmfutter-team" }, "Team 1"), seat(0), seat(1), h("div", { class: "wurmfutter-team" }, "Team 2"), seat(2), seat(3)]
+      ? [h("div", { class: "wurmfutter-team" }, teamName(0)), seat(0), seat(1), h("div", { class: "wurmfutter-team" }, teamName(2)), seat(2), seat(3)]
       : Array.from({ length: n }, (_, i) => seat(i));
     return h(
       "div",

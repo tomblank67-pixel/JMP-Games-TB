@@ -338,7 +338,7 @@ export const FIGUR = (() => {
 
   /* J = Gelenke. Wird für lebende Figuren und schlaffe Körper benutzt. */
   function draw(g, m, J, o = {}) {
-    const c = m.c, t = T0, bd = o.bend || 1; m.pants = t.pants[m.ci];
+    const c = m.c, t = T0, bd = o.bend || 1; m.pants = m.hose || t.pants[m.ci];
     const sh = { x: J.chest.x - 1, y: J.chest.y + 1 }, back = { x: sh.x - 5, y: sh.y };
     const legF = { x: J.hip.x + 4, y: J.hip.y + 4 }, legB = { x: J.hip.x - 5, y: J.hip.y + 4 };
     const foot = (p, col) => { g.save(); g.translate(p.x, p.y); g.rotate(o.footA || 0); oval(g, 3, 1 - t.foot[1], t.foot[0], t.foot[1], 0, c.shade); if (col !== c.shade) oval(g, 3.4, 0.2 - t.foot[1], t.foot[0] - 1.4, t.foot[1] - 1.2, 0, col); g.restore(); };

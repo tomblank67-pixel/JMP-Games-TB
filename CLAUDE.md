@@ -378,7 +378,7 @@ games/
                         → Tabelle `best_times` (Schema v15), `GET /api/me/alpin` = Bestzeiten (ich, Freunde, Gruppen).
                         Bilder: public/alpin/<piste>.webp (Vorschau) + thumb.webp; tests/alpin-pilot.ts = Autopilot nur für Tests
   wurmfutter/           „StöffStöff“ (früher „Wurmfutter“, Ordner und ID heißen weiter so; Fechten mit Knetmännchen, 1–4 Spieler + Bots, Canvas): Ablauf prep (Host: Modus Arena/Rennen,
-                        1 gegen 1 / 1 gegen 1 gegen 1 / zu viert / 2 gegen 2 (Vorauswahl nach Zahl der Leute, `defaultConfig`), 6 Karten, Extra, Punkte, Bots; alle: Platz = Farbe/Team, Waffe, Frisur) → play → done;
+                        1 gegen 1 / 1 gegen 1 gegen 1 / zu viert / 2 gegen 2 (Vorauswahl nach Zahl der Leute, `defaultConfig`), 6 Karten, Extra, Punkte, Bots; alle: Platz = Farbe/Team, Waffe, Frisur; im Team haben beide dieselbe Farbe, der zweite trägt eine dunkle Hose) → play → done;
                         Rennen nur zu zweit; kickMove `quit` = Bot übernimmt. NETZ = ROLLBACK (client-netz.ts): Alle Browser rechnen mit 60 Schritten/s
                         denselben Kampf (logic.ts) aus denselben Tasten; per Relay gehen nur Tastendrücke (15×/s + bei Wechsel sofort, allein nichts).
                         `C` = sichere Welt (bestätigte Tasten), `P` = jetzt (fehlende Tasten geraten, bei Irrtum ab C neu gerechnet). Der Taktgeber

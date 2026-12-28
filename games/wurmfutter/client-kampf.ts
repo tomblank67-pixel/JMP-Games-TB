@@ -72,13 +72,14 @@ export function starteKampf(root, netz, o) {
   let w = netz.P, prev = netz.prev; const N = w.f.length, MAP = SIM.MAPS[w.map], figs = w.f.map((_, i) => FIGUR.create(i, o.farben[i]));
   const haar = (i) => o.haare[i], frisur = () => figs.forEach((m, i) => { m.wish = haar(i); if (m.life >= 0 && m.wish !== "mix") m.hair = m.wish; });
   for (const m of figs) m.seed = o.seed % 97; frisur();
+  if (N > 2) figs.forEach((m, i) => { if (i && w.team[i] === w.team[i - 1]) m.hose = "#2a2f55"; });      // Partner: gleiche Farbe, dunkle Hose
   root.classList.toggle("vier", N > 2); root.classList.toggle("team", N > 2 && w.team[0] === w.team[1]); root.classList.toggle("lauf", w.mode === "rennen");
   cam.x = N > 2 ? w.f[ME].x : (w.f[0].x + w.f[1].x) / 2; cam.w = cam.want = 600; cam.look = w.f.map(() => 0);
   BUEHNE.reset(w.map, w.extra); TON.laden(); TON.raum(MAP.id); const feldWeg = starteFeld($("feld"), MAP.id);
 
   // Anzeige oben: zu viert hat jede Figur ihr Feld, im Team zählt die Summe
   const team = N > 2 && w.team[0] === w.team[1], felder = team ? [0, 2] : w.f.map((_, i) => i), feld = (v) => (team ? w.team[v] : v);
-  const boxen = felder.map((m) => { const b = document.createElement("b"), z = document.createElement("span"), n = document.createElement("small"); b.append(z, n); b.style.setProperty("--f", FIGUR.COL[o.farben[m]].base); if (team) b.style.setProperty("--f2", FIGUR.COL[o.farben[m + 1]].base); b.classList.toggle("ich", team ? w.team[ME] === w.team[m] : m === ME); return { b, z, n, m }; });
+  const boxen = felder.map((m) => { const b = document.createElement("b"), z = document.createElement("span"), n = document.createElement("small"); b.append(z, n); b.style.setProperty("--f", FIGUR.COL[o.farben[m]].base); b.classList.toggle("ich", team ? w.team[ME] === w.team[m] : m === ME); return { b, z, n, m }; });
   $("punkte").replaceChildren(...boxen.map((x) => x.b));
   const namen = () => { for (const x of boxen) x.n.textContent = team ? w.f.filter((f) => w.team[f.i] === w.team[x.m]).map((f) => o.name(f.i)).join(" + ") : o.name(x.m); }; namen();
   function score(v) {
@@ -277,9 +278,9 @@ export function starteKampf(root, netz, o) {
   /* Zu viert: kleiner Pfeil über der eigenen Figur, nach dem Einstieg kurz mit „Du“ */
   function ich(p, t) {
     const f = w.f[ME]; if (f.st === "dead" || f.st === "bound" || w.over) return; if (f.life !== duLife) { duLife = f.life; duT = t; }
-    const y = p.y - (f.sh < 99 || f.tired ? 128 : 112) - Math.abs(Math.sin(t * 3)) * 4;
-    g.lineJoin = "round"; g.beginPath(); g.moveTo(p.x - 9, y - 9); g.lineTo(p.x + 9, y - 9); g.lineTo(p.x, y + 2); g.closePath(); g.lineWidth = 6; g.strokeStyle = "#17353d"; g.stroke(); g.fillStyle = "#fff"; g.fill();
-    if (t - duT < 2) { g.font = "24px 'Wurm Lilita', Impact, sans-serif"; g.textAlign = "center"; g.lineWidth = 6; g.strokeText("Du", p.x, y - 16); g.fillText("Du", p.x, y - 16); }
+    const y = p.y - (f.sh < 99 || f.tired ? 128 : 112) - Math.abs(Math.sin(t * 3)) * 4, s = team ? 1.7 : 1;      // im Team größer, weil der Partner dieselbe Farbe hat
+    g.lineJoin = "round"; g.beginPath(); g.moveTo(p.x - 9 * s, y + 2 - 11 * s); g.lineTo(p.x + 9 * s, y + 2 - 11 * s); g.lineTo(p.x, y + 2); g.closePath(); g.lineWidth = 6; g.strokeStyle = "#17353d"; g.stroke(); g.fillStyle = "#fff"; g.fill();
+    if (t - duT < 2) { g.font = "24px 'Wurm Lilita', Impact, sans-serif"; g.textAlign = "center"; g.lineWidth = 6; g.strokeText("Du", p.x, y - 5 - 11 * s); g.fillText("Du", p.x, y - 5 - 11 * s); }
   }
   let duLife = -1, duT = 0;
   /* Gegner nicht im Bild: Kopf am Rand mit Pfeil */

@@ -5,7 +5,7 @@
  *   npm test
  */
 import game, { START_DELAY_MS, type Move, type State } from "../games/wurmfutter/server";
-import { arrange, defaultConfig, leaders, lineup } from "../games/wurmfutter/rules";
+import { arrange, defaultConfig, farbe, leaders, lineup } from "../games/wurmfutter/rules";
 import { SIM } from "../games/wurmfutter/logic";
 import { Netz, clone, type World } from "../games/wurmfutter/client-netz";
 import type { GameContext } from "../games/types";
@@ -107,6 +107,11 @@ test("Punktestand: nur der Taktgeber, begrenzt, Sieg entscheidet der Server", ()
   s = move(s, "p1", { type: "score", epoch: 1, score: [3, 5] }, c);
   eq(game.getResult(s, c)!.winners, ["p2"], "p2 gewinnt");
   eq(s.phase, "done", "fertig");
+});
+
+test("Team: Partner haben dieselbe Farbe, Gegner eine andere", () => {
+  eq([0, 1, 2, 3].map((p) => farbe(p, true)), [0, 0, 1, 1], "Teamfarben");
+  eq(new Set([0, 1, 2, 3].map((p) => farbe(p, false))).size, 4, "ohne Team vier Farben");
 });
 
 test("Team: Punkte zählen zusammen, beide gewinnen", () => {

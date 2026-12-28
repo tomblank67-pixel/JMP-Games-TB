@@ -74,8 +74,8 @@ export const WER_NAME: Record<Wer, string> = { duell: "1 gegen 1", drei: "1 gege
 export const WER_KURZ: Record<Wer, string> = { duell: "1v1", drei: "1v1v1", alle: "Zu viert", team: "2v2" };
 export const BOT_NAME: Record<Bots, string> = { leer: "Keine", leicht: "Leicht", mittel: "Mittel", schwer: "Schwer" };
 
-/** Farbe (Nummer in FIGUR.COL) je Platz: im Team Pink + Lila gegen Gelb + Orange */
-export const farbe = (platz: number, team: boolean): number => (team ? [0, 4, 1, 5][platz] : platz);
+/** Farbe (Nummer in FIGUR.COL) je Platz: im Team haben beide dieselbe, Pink gegen Gelb */
+export const farbe = (platz: number, team: boolean): number => (team ? [0, 0, 1, 1][platz] : platz);
 export const FARBNAME = ["Pink", "Gelb", "Blau", "Grün", "Lila", "Orange"];
 
 export const DEFAULT_LOOK: Look = { waffe: "wechsel", haar: "mix" };

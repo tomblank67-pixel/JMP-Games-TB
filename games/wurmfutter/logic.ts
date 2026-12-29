@@ -158,6 +158,22 @@ export const SIM = (() => {
       ],
       papier: [...mirror([{ x0: 700, x1: 890, y: 0 }, { x0: 820, x1: 1000, y: -116 }], 2460), { x0: 1130, x1: 1330, y: 0 }],
     },
+    // El Dorado: Goldstadt am Meeresgrund unter einer Luftkuppel. quell = Wasserfontänen (y = Öffnung, o = Balkon darüber)
+    gold: {
+      id: "gold", w: 1700, top: -350, start: [600, 1100], pits: [[482, 546], [1154, 1218]], wet: [[440, 588], [1112, 1260]],
+      solids: [{ x0: 745, x1: 955, y: -48 }],
+      plats: [...mirror([{ x0: 70, x1: 258, y: -116 }, { x0: 362, x1: 610, y: -116 }, { x0: 212, x1: 408, y: -234 }, { x0: 640, x1: 772, y: -234 }], 1700), { x0: 762, x1: 938, y: -350 }],
+      quell: [{ x: 310, y: 0, o: -234 }, { x: 850, y: -48, o: -350 }, { x: 1390, y: 0, o: -234 }],
+    },
+    gold4: {
+      id: "gold", w: 2500, top: -350, start: [620, 1880, 1010, 1490], pits: [[482, 550], [1950, 2018], [786, 850], [1650, 1714]], wet: [[440, 592], [1908, 2060], [744, 892], [1608, 1756]],
+      solids: [{ x0: 1090, x1: 1410, y: -50 }, { x0: 1155, x1: 1345, y: -100 }],
+      plats: [
+        ...mirror([{ x0: 70, x1: 258, y: -116 }, { x0: 362, x1: 620, y: -116 }, { x0: 860, x1: 1050, y: -118 }, { x0: 212, x1: 408, y: -234 }, { x0: 560, x1: 760, y: -234 }, { x0: 940, x1: 1130, y: -234 }], 2500),
+        { x0: 1150, x1: 1350, y: -350 },
+      ],
+      quell: [{ x: 310, y: 0, o: -234 }, { x: 1250, y: -100, o: -350 }, { x: 2190, y: 0, o: -234 }],
+    },
     // Fünf Räume nebeneinander, links und rechts gespiegelt (gleich schwer für beide)
     rennen: {
       id: "rennen", w: 5000, room: 1000, goal: 130, start: [2300, 2700],
@@ -202,6 +218,10 @@ export const SIM = (() => {
   /* Drache: wacht nach so vielen Kills auf (Duell / mehr Leute), dann glüht das Maul (glut) auf einer Etage, dann brennt sie (feuer) */
   const DRACHE = { duell: 5, viele: 9, wach: 50, glut: 130, feuer: 48 };
   const etage = (y) => (y > -78 ? 0 : y > -170 ? 1 : 2);
+  /* Wasserfontänen: jede alle 15 s, alle 5 s eine andere. Erst blubbert es (warn), dann trägt das Wasser nach oben (an) */
+  const QUELL = { per: 900, warn: 66, an: 150, breit: 31, v: 10.5 };
+  /* Was macht Fontäne n gerade? Hängt nur an der Zeit: < 0 = blubbert, ≥ 0 = sprudelt seit so vielen Schritten, null = Ruhe */
+  const quelle = (t, n) => { const q = (t + n * 300 + 420) % QUELL.per - QUELL.warn; return q < QUELL.an ? q : null; };
   /* Papierwände: weg = so lange bleibt eine zerrissene Wand offen, hoch = Höhe. w.pa zählt pro Wand herunter, 0 = heil */
   const PAPIER = { weg: 900, hoch: 98 };
   const hinter = (w, x, y) => MAP.papier ? MAP.papier.findIndex((q, n) => w.pa[n] === 0 && x > q.x0 && x < q.x1 && y <= q.y + 1 && y > q.y - PAPIER.hoch) : -1;
@@ -823,6 +843,18 @@ export const SIM = (() => {
     }
   }
 
+  /* Fontänen tragen jeden bis auf den Balkon darüber, töten aber nicht */
+  function fontaenen(w) {
+    MAP.quell.forEach((p, n) => {
+      const q = quelle(w.tick, n); if (q === null) return; if (q === -QUELL.warn) w.ev.push({ k: "blubb", x: p.x, y: p.y }); if (q < 0) return; if (!q) w.ev.push({ k: "quelle", x: p.x, y: p.y });
+      const hoch = p.y - q * 26;      // so weit ist das Wasser schon oben
+      for (const f of w.f) {
+        if (!alive(f) || f.safe || f.st === "bound" || f.st === "swing" || f.st === "bohr" || Math.abs(f.x - p.x) > QUELL.breit || f.y > p.y + 6 || f.y < p.o + 2 || f.y < hoch) continue;
+        f.vy += (-QUELL.v - f.vy) * 0.3; if (f.ground) { f.ground = false; f.plat = -1; f.y -= 2; }
+      }
+    });
+  }
+
   /* Drachenfeuer: tötet alle, deren Füße auf der brennenden Etage sind */
   function drachenfeuer(w) {
     const d = w.dr, D = DRACHE; if (!d.t) { if (d.n < (w.f.length === 2 ? D.duell : D.viele)) return; w.ev.push({ k: "wach", x: MAP.w / 2 }); }
@@ -902,6 +934,7 @@ export const SIM = (() => {
     if (MAP.ball && w.extra !== false) wreck(w);
     if (MAP.woge && w.extra !== false) flut(w);
     if (w.dr) drachenfeuer(w);
+    if (MAP.quell && w.extra !== false) fontaenen(w);
     if (w.pa.length) papier(w);
     combat(w); sling(w); swords(w);
     if (w.lu.length) luster(w);
@@ -1131,5 +1164,5 @@ export const SIM = (() => {
       return out;
     };
   }
-  return { PILZ, BOHR, WOGE, woge, DRACHE, etage, PAPIER, hinter, LUFT, top, gnom, L, R, U, D, A, J, B, MAPS, H, SHIELD, CD, BOW, ROPE, STOSS, WPN, BOTS, LU, platAt, ballAt, goalDir, create, step, foes, points, bot, alive, land, isWet: (x, map) => MAPS[map].wet.some(([a, b]) => x > a && x < b), inPit, HIT0, HIT1, LUNGE_END, ROLL_END, BREAK_END, DOWN_END };
+  return { PILZ, BOHR, WOGE, woge, DRACHE, etage, QUELL, quelle, PAPIER, hinter, LUFT, top, gnom, L, R, U, D, A, J, B, MAPS, H, SHIELD, CD, BOW, ROPE, STOSS, WPN, BOTS, LU, platAt, ballAt, goalDir, create, step, foes, points, bot, alive, land, isWet: (x, map) => MAPS[map].wet.some(([a, b]) => x > a && x < b), inPit, HIT0, HIT1, LUNGE_END, ROLL_END, BREAK_END, DOWN_END };
 })();

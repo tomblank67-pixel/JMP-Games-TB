@@ -148,6 +148,8 @@ export function starteKampf(root, netz, o) {
       else if (e.k === "feuer") { sound("bruell"); sound("feuer"); cam.shake = Math.max(cam.shake, 15); if (!calm) flash = Math.max(flash, 0.25); buzz([80, 30, 60]); }
       else if (e.k === "riss") { BUEHNE.fetzen(e.x, e.y, e.dir); cam.shake = Math.max(cam.shake, 4); sound("riss", e.x); buzz(14); }
       else if (e.k === "heil") sound("papier", e.x);
+      else if (e.k === "blubb") sound("blubb", e.x);
+      else if (e.k === "quelle") { sound("fontaene", e.x); if (Math.abs(w.f[ME].x - e.x) < 320) cam.shake = Math.max(cam.shake, 5); }
       else if (e.k === "glocke") { sound("glocke"); say(w.f[ME].x, w.f[ME].y - 128, "Welle! Hoch!", 1.25); buzz([30, 60, 30]); }
       else if (e.k === "woge") sound("woge");
       else if (e.k === "winde") sound("winde", e.x);
@@ -385,7 +387,7 @@ export function starteKampf(root, netz, o) {
     const extraAn = w.extra !== false, v = view(paused ? 0 : dt, pos), s = canvas.width / v.w;
     g.setTransform(s, 0, 0, s, -(v.x - v.w / 2) * s, -v.y * s);
     BUEHNE.back(g, v, clock, w.tick, w.pilz, w); BUEHNE.deck(g, v, clock, extraAn ? w.tick : 0); BUEHNE.sides(g, v);
-    const tk = w.tick + (w.freeze ? 0 : q); if (MAP.woge && extraAn) BUEHNE.woge(g, v, clock, tk); if (w.dr) BUEHNE.feuer(g, v, clock, w.dr);
+    const tk = w.tick + (w.freeze ? 0 : q); if (MAP.woge && extraAn) BUEHNE.woge(g, v, clock, tk); if (MAP.quell && extraAn) BUEHNE.quellen(g, v, clock, tk); if (w.dr) BUEHNE.feuer(g, v, clock, w.dr);
     // Lasso-Wurf: Umgebung wird dunkel, Wurfbahn leuchtet
     const sw = wirft(), ernst = sw >= 0 && (w.f.length === 2 || sw === ME || w.f[sw].sl.v === ME); dim += ((ernst ? 1 : 0) - dim) * Math.min(1, dt * (sw >= 0 ? 9 : 7));
     if (dim > 0.02) { g.fillStyle = `rgba(12,8,46,${0.62 * dim})`; g.fillRect(v.x - v.w / 2 - 20, v.y - 20, v.w + 40, v.h + 40); }
@@ -418,7 +420,7 @@ export function starteKampf(root, netz, o) {
       const da = (q) => pos.some((p, i) => p.x > q.x0 - 70 && p.x < q.x1 + 70 && Math.abs(p.y - q.y) < 160 && w.f[i].st !== "dead") || rags.some((r) => r.p.hip.x > q.x0 - 60 && r.p.hip.x < q.x1 + 60), lebt = (i) => w.f[i].st !== "dead" || gezeigt[i] < w.f[i].life;
       BUEHNE.papier(g, v, clock, w, da, (h) => { for (const r of rags) FIGUR.ragDraw(h, r); w.f.forEach((_, i) => { if (lebt(i)) FIGUR.drawLive(h, figs[i]); }); }, (h) => { if (lebt(ME)) FIGUR.drawLive(h, figs[ME]); }, figs[ME].c0.base);
     }
-    if (MAP.woge && extraAn) BUEHNE.woge(g, v, clock, tk, true); if (w.dr) BUEHNE.feuer(g, v, clock, w.dr, true);
+    if (MAP.woge && extraAn) BUEHNE.woge(g, v, clock, tk, true); if (MAP.quell && extraAn) BUEHNE.quellen(g, v, clock, tk, true); if (w.dr) BUEHNE.feuer(g, v, clock, w.dr, true);
     seil(pos, clock); welle(pos);
     w.f.forEach((f, i) => { if (i === ME || !versteckt(i)) shield(i, pos[i], clock); wirkung(i, pos[i], clock); });
     mark(ME, clock); if (w.f.length > 2 || vorlauf > 0 || versteckt(ME)) ich(pos[ME], clock); w.f.forEach((_, i) => namensschild(i, pos[i]));

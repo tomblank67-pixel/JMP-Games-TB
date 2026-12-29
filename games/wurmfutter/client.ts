@@ -606,6 +606,7 @@ export default defineClient<View, Move>((root, api) => {
         ["Geisterschiff", "Läutet die Glocke, kommt gleich eine Riesenwelle. Rette dich nach oben, sonst reißt sie dich mit."],
         ["Drachenhöhle", "Jeder Kill macht den Drachen unruhiger. Glüht eine Etage, brennt sie gleich ab. Schnell weg da!"],
         ["Samurai-Tempel", "Hinter Papierwänden sieht man nur Schatten, und Pfeile bleiben stecken. Stiche und Kicks reißen sie auf."],
+        ["El Dorado", "Wo es blubbert, schießt gleich eine Fontäne hoch. Stell dich drauf, sie trägt dich auf den Balkon."],
         ["Gnom", "Bohrt sich durch alle durch. Nur ein Block stoppt ihn."],
       ]],
     ];

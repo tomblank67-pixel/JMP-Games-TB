@@ -396,10 +396,11 @@ games/
                         Drachenhöhle (`drache`): Zustand `dr` {n Kills, t Uhr, z Etage}; nach DRACHE.duell/viele Kills glüht eine der drei Etagen (`etage(y)`), dann brennt sie.
                         Samurai-Tempel (`samurai`): Papierwände (`papier` in MAPS, `w.pa` = Schritte bis wieder heil); dahinter zeichnet client-samurai.ts nur Schatten,
                         Pfeile bleiben am Rand stecken, Stich/Kick/Druckwelle/fliegende Körper reißen sie auf.
+                        El Dorado (`gold`): drei Wasserfontänen (`quell` in MAPS, `quelle(tick, n)` hängt nur an der Zeit: erst blubbern, dann nach oben tragen), töten nicht.
                         Kulissen, die den Spielzustand brauchen, lesen `K.welt`. Tod durch die Karte selbst: `f.nat` setzen → Punkt nur für den, der das Opfer kurz vorher getroffen hat (`byT`), kein Minuspunkt.
                         rules.ts = Einstellungen/Aufstellung (NUR das importiert der Worker); client-kampf.ts = Eingabe, Kamera, Effekte, Bild;
                         client-figur.ts = Knetfiguren, client-buehne.ts = Orte + Farbspritzer,
-                        client-orte.ts = Weltraum + Hexenwald, client-geist.ts = Geisterschiff, client-drache.ts = Drachenhöhle, client-samurai.ts = Samurai-Tempel (eigene Dateien, weil groß), client-feld.ts = Steuerfeld im Hochformat (pro Karte ein ruhendes Bild,
+                        client-orte.ts = Weltraum + Hexenwald, client-geist.ts = Geisterschiff, client-drache.ts = Drachenhöhle, client-samurai.ts = Samurai-Tempel, client-gold.ts = El Dorado (eigene Dateien, weil groß), client-feld.ts = Steuerfeld im Hochformat (pro Karte ein ruhendes Bild,
                         neue Karte → dort in MALEN ergänzen), client-sound.ts = Klänge (eine Datei klang.mp3 mit
                         Ausschnitten, freie CC0-Aufnahmen); Schrift „Lilita One“ (OFL) liegt lokal; Ton-Schalter in `jmp.wurmfutter`;
                         Bilder: public/wurmfutter/<karte>.webp + thumb.webp; tests/wurmfutter.test.ts prüft Balance NICHT, aber Netz mit Verzögerung/Ausfall

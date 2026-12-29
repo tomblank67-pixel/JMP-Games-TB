@@ -500,6 +500,29 @@ test("Samurai-Tempel: ein Stich reißt die Wand auf und trifft durch sie hindurc
   assert(heil > SIM.PAPIER.weg && heil < SIM.PAPIER.weg + 30, `wieder heil: ${heil}`);
 });
 
+test("El Dorado: es blubbert erst, dann trägt jede Fontäne auf ihren Balkon und tötet nicht", () => {
+  for (const [map, n] of [["gold", 2], ["gold4", 4]] as const) for (const extra of [true, false]) {
+    const quell = (SIM.MAPS as any)[map].quell;
+    eq(quell.length, 3, "drei Fontänen");
+    quell.forEach((p: any, k: number) => {
+      const w: any = SIM.create({ goal: 0, stop: 8, seed: 5, map, wpn: Array(n).fill("degen"), extra } as any);
+      // warten, bis alle da sind und diese Fontäne gerade ruht
+      for (let t = 0; t < 80 || SIM.quelle(w.tick, k) !== null; t++) SIM.step(w, w.f.map(() => 0));
+      w.f.forEach((f: any, i: number) => { f.x = i ? 90 + i * 30 : p.x; f.y = i ? -116 : p.y; f.vx = f.vy = 0; f.st = "free"; f.ground = true; f.plat = -1; });
+      const f = w.f[0];
+      let blubb = 0, hoch = 0, oben = 0;
+      for (let t = 1; t <= SIM.QUELL.per + 200 && !oben; t++) {
+        SIM.step(w, w.f.map(() => 0));
+        for (const e of w.ev) { if (e.k === "blubb" && e.x === p.x) blubb = t; assert(e.k !== "kill", "niemand stirbt"); }
+        if (!hoch && f.y < p.y - 5) hoch = t;
+        if (f.ground && f.y === p.o) oben = t;
+      }
+      if (extra) assert(blubb > 0 && hoch - blubb >= SIM.QUELL.warn - 2 && oben > hoch, `${map} Fontäne ${k}: blubb ${blubb}, hoch ${hoch}, oben ${oben}`);
+      else eq([blubb, hoch, oben], [0, 0, 0], "abgeschaltet passiert nichts");
+    });
+  }
+});
+
 // ------------------------------------------------------------------ Netz
 
 const CREATE = { goal: 0, stop: 8 };
@@ -631,7 +654,7 @@ class Lab {
   }
 }
 
-for (const map of ["bad", "bau", "all", "kol", "sch", "wald", "geist", "drache", "samurai"]) {
+for (const map of ["bad", "bau", "all", "kol", "sch", "wald", "geist", "drache", "samurai", "gold"]) {
   test(`Netz: vier Handys, 40–90 ms Verzögerung, Karte ${map}`, () => {
     const lab = new Lab(4, 4, map, 4711, (r) => 2.5 + r() * 3);
     lab.peers[1].rate = 1.004; // Uhren gehen nie ganz gleich

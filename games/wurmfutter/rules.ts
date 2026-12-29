@@ -6,7 +6,7 @@
 export type Modus = "arena" | "rennen";
 /** duell = 1 gegen 1 · drei = 1 gegen 1 gegen 1 · alle = zu viert jeder gegen jeden · team = 2 gegen 2 */
 export type Wer = "duell" | "drei" | "alle" | "team";
-export type Karte = "bad" | "bau" | "all" | "kol" | "sch" | "wald" | "geist" | "drache" | "samurai";
+export type Karte = "bad" | "bau" | "all" | "kol" | "sch" | "wald" | "geist" | "drache" | "samurai" | "gold";
 /** Wer sitzt auf freien Plätzen? leer = niemand (wenn es ohne geht) */
 export type Bots = "leer" | "leicht" | "mittel" | "schwer";
 export type Waffe = "wechsel" | "degen" | "bogen" | "lasso" | "stoss";
@@ -16,7 +16,7 @@ export interface Config {
   modus: Modus;
   wer: Wer;
   karte: Karte;
-  /** Besonderheit der Karte (Abrissbirne, wenig Schwerkraft, Kronleuchter, Zauberpilz, Riesenwelle, Drachenfeuer, Papierwände) */
+  /** Besonderheit der Karte (Abrissbirne, wenig Schwerkraft, Kronleuchter, Zauberpilz, Riesenwelle, Drachenfeuer, Papierwände, Wasserfontänen) */
   extra: boolean;
   /** Punkte bis zum Sieg, 0 = endlos (Host beendet) */
   punkte: number;
@@ -54,6 +54,7 @@ export const KARTEN: { id: Karte; name: string; extra: string | null; info: stri
   { id: "geist", name: "Geisterschiff", extra: "Riesenwelle", info: "Glocke? Dann hoch in die Masten!" },
   { id: "drache", name: "Drachenhöhle", extra: "Drachenfeuer", info: "Runter von der Etage, die glüht!" },
   { id: "samurai", name: "Samurai-Tempel", extra: "Papierwände", info: "Dahinter sieht man nur Schatten" },
+  { id: "gold", name: "El Dorado", extra: "Wasserfontänen", info: "Stell dich drauf, wenn es blubbert" },
 ];
 export const WAFFEN: { id: Waffe; name: string }[] = [
   { id: "wechsel", name: "Mix" },

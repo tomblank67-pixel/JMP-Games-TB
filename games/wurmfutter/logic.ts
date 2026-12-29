@@ -142,6 +142,22 @@ export const SIM = (() => {
         ...mirror([{ x0: 0, x1: 235, y: -112 }, { x0: 440, x1: 660, y: -118 }, { x0: 890, x1: 1050, y: -118 }, { x0: 120, x1: 340, y: -226 }, { x0: 560, x1: 770, y: -232 }, { x0: 900, x1: 1095, y: -232 }], 2500),
       ],
     },
+    // Samurai-Tempel: Haus mit zwei Stockwerken und Dach, außen Teiche und rote Tore. papier = Räume hinter Papierwänden (y = Fußboden)
+    samurai: {
+      id: "samurai", w: 1640, start: [560, 1080], pits: [[282, 356], [1284, 1358]], wet: [[240, 400], [1240, 1400]],
+      solids: [{ x0: 792, x1: 848, y: -48 }],
+      plats: [...mirror([{ x0: 60, x1: 250, y: -122 }, { x0: 480, x1: 700, y: -234 }], 1640), { x0: 530, x1: 1110, y: -116 }],
+      papier: mirror([{ x0: 612, x1: 762, y: 0 }, { x0: 556, x1: 690, y: -116 }], 1640),
+    },
+    samurai4: {
+      id: "samurai", w: 2460, top: -350, start: [610, 1850, 1130, 1330], pits: [[396, 484], [1976, 2064]], wet: [[350, 530], [1930, 2110]],
+      solids: mirror([{ x0: 1002, x1: 1058, y: -48 }], 2460),
+      plats: [
+        ...mirror([{ x0: 70, x1: 280, y: -122 }, { x0: 600, x1: 1080, y: -116 }, { x0: 540, x1: 1010, y: -234 }], 2460),
+        { x0: 1120, x1: 1340, y: -130 }, { x0: 1060, x1: 1400, y: -246 }, { x0: 1130, x1: 1330, y: -350 },
+      ],
+      papier: [...mirror([{ x0: 700, x1: 890, y: 0 }, { x0: 820, x1: 1000, y: -116 }], 2460), { x0: 1130, x1: 1330, y: 0 }],
+    },
     // Fünf Räume nebeneinander, links und rechts gespiegelt (gleich schwer für beide)
     rennen: {
       id: "rennen", w: 5000, room: 1000, goal: 130, start: [2300, 2700],
@@ -186,6 +202,9 @@ export const SIM = (() => {
   /* Drache: wacht nach so vielen Kills auf (Duell / mehr Leute), dann glüht das Maul (glut) auf einer Etage, dann brennt sie (feuer) */
   const DRACHE = { duell: 5, viele: 9, wach: 50, glut: 130, feuer: 48 };
   const etage = (y) => (y > -78 ? 0 : y > -170 ? 1 : 2);
+  /* Papierwände: weg = so lange bleibt eine zerrissene Wand offen, hoch = Höhe. w.pa zählt pro Wand herunter, 0 = heil */
+  const PAPIER = { weg: 900, hoch: 98 };
+  const hinter = (w, x, y) => MAP.papier ? MAP.papier.findIndex((q, n) => w.pa[n] === 0 && x > q.x0 && x < q.x1 && y <= q.y + 1 && y > q.y - PAPIER.hoch) : -1;
   const DASH = { up: 11.6, side: 12.5, hold: 9 };
   const WPN = ["degen", "bogen", "lasso", "stoss"];
 
@@ -208,6 +227,7 @@ export const SIM = (() => {
       f: wpn.slice(0, n).map((_, i) => fighter(S[i], n === 2 ? (i ? -1 : 1) : S[i] < mid ? 1 : -1)), swords: [], ev: [],
       pilz: extra && MAPS[map].plats.some((p) => p.zauber) ? PILZ.start : -1,      // Schritte bis zur nächsten Wirkung, 0 = bereit, -1 = gibt es nicht
       dr: extra && MAPS[map].drache ? { n: 0, t: 0, z: -1 } : null,      // Drache: Kills seit dem letzten Feuer, Uhr seit dem Aufwachen, Etage
+      pa: extra && MAPS[map].papier ? MAPS[map].papier.map(() => 0) : [],
       lu: extra && MAPS[map].luster ? MAPS[map].luster.map((q) => ({ x: q.x, y: q.y, vy: 0, st: "hang", t: 0, by: -1 })) : [],
     };
     w.f.forEach((f, i) => { f.i = i; f.tg = i ? 0 : 1; f.wpn = pick(w, i); });
@@ -752,6 +772,8 @@ export const SIM = (() => {
         if (s.st === "fly") w.ev.push({ k: "clink", w: s.wpn, x: s.x, y: s.y });
         s.vx *= -0.25; s.st = "drop";
       }
+      // Papierwand hält Pfeile auf, von außen wie von innen
+      if (s.st === "fly" && s.wpn === "pfeil" && w.pa.length) for (const [n, q] of MAP.papier.entries()) if (w.pa[n] === 0 && s.y <= q.y && s.y > q.y - PAPIER.hoch) for (const x of [q.x0, q.x1]) if (s.st === "fly" && (s.x - x) * (s.x - s.vx - x) <= 0) { w.ev.push({ k: "clink", w: s.wpn, x, y: s.y }); s.x = x - sign(s.vx) * 3; s.vx *= -0.12; s.st = "drop"; }
       // Schockwelle fegt Geschosse aus der Luft
       for (const b of w.f) if (s.st === "fly" && b.i !== s.own && b.st === "blast" && b.t > STOSS.at && b.face === -s.dir && Math.abs(s.x - b.x) < b.tip + 20 && (s.x - b.x) * b.face > 0 && Math.abs(s.y - b.y + H - b.nk * Math.abs(s.x - b.x)) < 34) { s.st = "drop"; s.vx = -s.dir * 7; s.vy = -6; w.ev.push({ k: "clink", w: s.wpn, x: s.x, y: s.y }); }
       for (const b of w.f) {
@@ -811,6 +833,20 @@ export const SIM = (() => {
     if (t < D.feuer) { for (const f of w.f) if (alive(f) && !f.safe && etage(f.y) === d.z) { f.nat = 1; kill(w, f.i, "feuer", f.vx < 0 ? -1 : 1); } } else { d.t = d.n = 0; d.z = -1; }
   }
 
+  /* Papierwände: Stich, Faust, Druckwelle, Kick, geworfene Waffen und fliegende Körper reißen sie auf */
+  function papier(w) {
+    MAP.papier.forEach((q, n) => {
+      if (w.pa[n]) { if (--w.pa[n] === 0) w.ev.push({ k: "heil", x: (q.x0 + q.x1) / 2, y: q.y - 50 }); return; }
+      const inY = (y) => y <= q.y + 1 && y > q.y - PAPIER.hoch, quer = (a, b) => Math.max(a, b) > q.x0 && Math.min(a, b) < q.x1; let von = null;
+      for (const s of w.swords) if (s.st === "fly" && s.wpn !== "pfeil" && inY(s.y) && quer(s.x - s.vx, s.x)) von = s;
+      for (const f of w.f) {
+        if (!alive(f)) continue; const r = f.st === "lunge" ? (f.t >= HIT0 && f.t <= HIT1 ? REACH : 0) : f.st === "punch" ? (f.t >= 4 && f.t <= 10 ? 52 : 0) : f.st === "blast" ? (f.t > STOSS.at ? f.tip : 0) : 0;
+        if (r ? inY(f.y - H + f.nk * r * 0.6) && quer(f.x, f.x + f.face * r) : inY(f.y - 30) && quer(f.x - 18, f.x + 18) && (f.st === "kick" && f.t > 5 || f.st === "flung" || f.dash || f.st === "down" && !f.ground && Math.abs(f.vx) > 2.5)) von = f;
+      }
+      if (von) { w.pa[n] = PAPIER.weg; w.ev.push({ k: "riss", n, x: clamp(von.x, q.x0 + 10, q.x1 - 10), y: q.y - 50, dir: von.vx ? sign(von.vx) : von.face || 1 }); }
+    });
+  }
+
   /* Kronleuchter: Wer die Kette trifft, lässt ihn fallen. Nach einer Weile wird er wieder hochgezogen. */
   const LU = { warn: 9, g: 0.78, lie: 330, up: 150 };
   function hitChain(w, q, m) {                    // Wer trifft gerade die Kette? Jede Waffe hat einen Weg
@@ -866,6 +902,7 @@ export const SIM = (() => {
     if (MAP.ball && w.extra !== false) wreck(w);
     if (MAP.woge && w.extra !== false) flut(w);
     if (w.dr) drachenfeuer(w);
+    if (w.pa.length) papier(w);
     combat(w); sling(w); swords(w);
     if (w.lu.length) luster(w);
     if (w.mode === "rennen") race(w);
@@ -937,7 +974,8 @@ export const SIM = (() => {
         if (d < 260 && d > 90 && f.ground && chance(c.trick * (o.st === "block" ? 6 : o.st === "down" ? 8 : 1.6))) jumpT = 15;
       } else if (f.wpn !== "degen") {                              // Fernkämpfer: Abstand suchen, spannen, im richtigen Moment loslassen
         const bow = f.wpn === "bogen", lo = bow ? 190 : ROPE.near + 14, hi = bow ? 460 : ROPE.far - 14, level2 = Math.abs(dy) < 40, busy = f.st === "draw" || f.st === "swirl";
-        mv = d < lo ? -to : d > hi ? to : roam * to * (bow ? 0.4 : 1); if (Math.abs(mv) < 1) mv = 0;
+        const wand = bow && w.pa.length > 0 && hinter(w, f.x, f.y) !== hinter(w, live.x, live.y);      // Papier dazwischen: Pfeil bleibt stecken, also näher ran
+        mv = wand ? to : d < lo ? -to : d > hi ? to : roam * to * (bow ? 0.4 : 1); if (Math.abs(mv) < 1) mv = 0;
         if (chance(0.03)) roam = rnd(r) < 0.5 ? 1 : -1;
         if (d < lo && (f.x < 110 || f.x > MAP.w - 110)) mv = to;
         const seenAt = w.tick - o.t;
@@ -945,7 +983,7 @@ export const SIM = (() => {
         if (o.st === "lunge" && o.t < 9 && d < 125) plan = 0;
         if (busy) { if (plan) { plan--; out |= A; } else if ((f.ground && live.ground ? level2 : Math.abs(live.y - f.y - f.nk * d) < 44) && live.st !== "roll" && (bow ? d > 70 : d > ROPE.near + 8 && d < ROPE.far - 8)) { /* loslassen */ } else if (f.t < 95) out |= A; }
         else if (d < 48 && level2 && f.ground && chance(c.act * 3)) press = 2;
-        else if (f.ground && !f.cd && f.st === "free" && level2 && !cover && (bow ? d > 95 : d > 120 && d < 340) && chance(c.act * (bow ? 1.1 : 2))) { out |= A; plan = Math.floor(rnd(r) * (bow ? 26 : 16)) + 12; }
+        else if (f.ground && !f.cd && f.st === "free" && level2 && !cover && !wand && (bow ? d > 95 : d > 120 && d < 340) && chance(c.act * (bow ? 1.1 : 2))) { out |= A; plan = Math.floor(rnd(r) * (bow ? 26 : 16)) + 12; }
         if (d < 230 && d > 80 && f.ground && !busy && chance(c.trick * (o.st === "block" ? 6 : o.st === "down" ? 8 : 1.4))) jumpT = 15;
         if (d < 110 && !busy && f.ground && chance(c.trick)) low = 3;
       } else if (d > 175) { mv = retreat ? -to : to; if (d > 210 && d < 330 && Math.abs(dy) < 30 && chance(c.trick * 0.6)) hold = 28; if (d < 330 && chance(c.trick)) jumpT = 15; }
@@ -1093,5 +1131,5 @@ export const SIM = (() => {
       return out;
     };
   }
-  return { PILZ, BOHR, WOGE, woge, DRACHE, etage, LUFT, top, gnom, L, R, U, D, A, J, B, MAPS, H, SHIELD, CD, BOW, ROPE, STOSS, WPN, BOTS, LU, platAt, ballAt, goalDir, create, step, foes, points, bot, alive, land, isWet: (x, map) => MAPS[map].wet.some(([a, b]) => x > a && x < b), inPit, HIT0, HIT1, LUNGE_END, ROLL_END, BREAK_END, DOWN_END };
+  return { PILZ, BOHR, WOGE, woge, DRACHE, etage, PAPIER, hinter, LUFT, top, gnom, L, R, U, D, A, J, B, MAPS, H, SHIELD, CD, BOW, ROPE, STOSS, WPN, BOTS, LU, platAt, ballAt, goalDir, create, step, foes, points, bot, alive, land, isWet: (x, map) => MAPS[map].wet.some(([a, b]) => x > a && x < b), inPit, HIT0, HIT1, LUNGE_END, ROLL_END, BREAK_END, DOWN_END };
 })();

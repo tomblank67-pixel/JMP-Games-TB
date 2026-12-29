@@ -464,6 +464,42 @@ test("Drachenhöhle: Bots verlassen die glühende Etage meistens", () => {
   assert(tot < runden * 1.2, `verbrannt: ${tot} in ${runden} Feuern`);
 });
 
+const temple = (wpn: string[], extra = true): any =>
+  SIM.create({ goal: 0, stop: 8, seed: 5, map: "samurai", wpn, extra } as any);
+/** Lässt alle einsteigen und stellt sie dann dorthin, wo sie gebraucht werden */
+const place = (w: any, xs: number[]): void => {
+  for (let t = 0; t < 80; t++) SIM.step(w, w.f.map(() => 0));
+  w.f.forEach((f: any, i: number) => { f.x = xs[i]; f.y = 0; f.vx = f.vy = 0; f.st = "free"; f.t = 0; f.ground = true; f.plat = -1; f.safe = 0; f.face = f.x < xs[1 - i]! ? 1 : -1; });
+};
+
+test("Samurai-Tempel: Papier hält Pfeile auf, von beiden Seiten", () => {
+  const q = (SIM.MAPS as any).samurai.papier[0];
+  for (const [a, b] of [[q.x0 - 110, q.x0 + 60], [q.x0 + 60, q.x0 - 110]]) for (const extra of [true, false]) {
+    const w = temple(["bogen", "degen"], extra);
+    place(w, [a!, b!]);
+    let tot = 0, riss = 0;
+    for (let t = 0; t < 120; t++) {
+      SIM.step(w, [t < 3 ? SIM.A : 0, 0]);
+      for (const e of w.ev) { if (e.k === "kill") tot++; if (e.k === "riss") riss++; }
+    }
+    eq([tot, riss], [extra ? 0 : 1, 0], `Pfeil von ${a} nach ${b}, Papier ${extra}`);
+  }
+});
+
+test("Samurai-Tempel: ein Stich reißt die Wand auf und trifft durch sie hindurch, nach 15 s ist sie wieder da", () => {
+  const w = temple(["degen", "degen"]), q = (SIM.MAPS as any).samurai.papier[0];
+  place(w, [q.x0 - 40, q.x0 + 26]);
+  assert(SIM.hinter(w, w.f[1].x, 0) === 0 && SIM.hinter(w, w.f[0].x, 0) === -1, "der eine steht dahinter, der andere nicht");
+  const log: string[] = [];
+  let heil = 0;
+  for (let t = 1; t <= SIM.PAPIER.weg + 40; t++) {
+    SIM.step(w, [t === 1 ? SIM.A : 0, 0]);
+    for (const e of w.ev) { if (t < 40 && (e.k === "kill" || e.k === "riss")) log.push(e.k as string); if (e.k === "heil") heil = t; }
+  }
+  eq(log.sort(), ["kill", "riss"], "Wand auf, Gegner getroffen");
+  assert(heil > SIM.PAPIER.weg && heil < SIM.PAPIER.weg + 30, `wieder heil: ${heil}`);
+});
+
 // ------------------------------------------------------------------ Netz
 
 const CREATE = { goal: 0, stop: 8 };
@@ -595,7 +631,7 @@ class Lab {
   }
 }
 
-for (const map of ["bad", "bau", "all", "kol", "sch", "wald", "geist", "drache"]) {
+for (const map of ["bad", "bau", "all", "kol", "sch", "wald", "geist", "drache", "samurai"]) {
   test(`Netz: vier Handys, 40–90 ms Verzögerung, Karte ${map}`, () => {
     const lab = new Lab(4, 4, map, 4711, (r) => 2.5 + r() * 3);
     lab.peers[1].rate = 1.004; // Uhren gehen nie ganz gleich

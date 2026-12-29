@@ -60,7 +60,7 @@ const CHUNK = 1500;
 const hex = (n: number) => (n & 127).toString(16).padStart(2, "0");
 
 /** Diese Ereignisse hängen vom Gegner ab: erst zeigen, wenn sie feststehen (sonst stirbt jemand „aus Versehen“) */
-const WAIT = new Set(["kill", "knock", "clash", "parry", "block", "break", "catch", "fling", "crash", "slam", "over", "room", "pilz", "prall", "wach"]);
+const WAIT = new Set(["kill", "knock", "clash", "parry", "block", "break", "catch", "fling", "crash", "slam", "over", "room", "pilz", "prall", "wach", "riss"]);
 
 export const clone = <T>(v: T): T => {
   if (v === null || typeof v !== "object") return v;

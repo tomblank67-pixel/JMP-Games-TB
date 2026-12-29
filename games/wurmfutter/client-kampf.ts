@@ -146,6 +146,8 @@ export function starteKampf(root, netz, o) {
       else if (e.k === "wach") { sound("grollen"); cam.shake = Math.max(cam.shake, 5); say(w.f[ME].x, w.f[ME].y - 128, "Er wacht auf!", 1.15); buzz([20, 30, 20]); }
       else if (e.k === "glut") { sound("glut"); say(w.f[ME].x, w.f[ME].y - 128, ["Feuer unten!", "Feuer Mitte!", "Feuer oben!"][e.z], 1.4); buzz([40, 40, 40]); }
       else if (e.k === "feuer") { sound("bruell"); sound("feuer"); cam.shake = Math.max(cam.shake, 15); if (!calm) flash = Math.max(flash, 0.25); buzz([80, 30, 60]); }
+      else if (e.k === "riss") { BUEHNE.fetzen(e.x, e.y, e.dir); cam.shake = Math.max(cam.shake, 4); sound("riss", e.x); buzz(14); }
+      else if (e.k === "heil") sound("papier", e.x);
       else if (e.k === "glocke") { sound("glocke"); say(w.f[ME].x, w.f[ME].y - 128, "Welle! Hoch!", 1.25); buzz([30, 60, 30]); }
       else if (e.k === "woge") sound("woge");
       else if (e.k === "winde") sound("winde", e.x);
@@ -203,6 +205,7 @@ export function starteKampf(root, netz, o) {
     if (MAP.id === "geist") { const t = w.tick % 1380; if (t === 700) { if (!calm) BUEHNE.blitz(); } else if (t === 775) sound("donner", undefined, 0.8); if (w.tick % 640 === 90) sound("knarz"); const q = extraWelle(); if (q && !calm) cam.shake = Math.max(cam.shake, 2.4); }
     if (w.dr && w.dr.t > SIM.DRACHE.wach + SIM.DRACHE.glut && !calm) cam.shake = Math.max(cam.shake, 4);
     if (MAP.id === "drache" && !(w.dr && w.dr.t) && w.tick % 1100 === 500) sound("grollen", undefined, 0.35);
+    if (MAP.id === "samurai" && w.tick % 2400 === 60) sound("gong", undefined, 0.8);
     if (MAP.id === "wald" && w.tick % 2700 === 1500) sound("wolf", undefined, 0.7);
     for (const p of pops) p.t++; pops = pops.filter((p) => p.t < 48);
   }
@@ -292,6 +295,7 @@ export function starteKampf(root, netz, o) {
     g.lineJoin = "round"; g.beginPath(); g.moveTo(p.x - 9 * s, y + 2 - 11 * s); g.lineTo(p.x + 9 * s, y + 2 - 11 * s); g.lineTo(p.x, y + 2); g.closePath(); g.lineWidth = 6; g.strokeStyle = "#17353d"; g.stroke(); g.fillStyle = "#fff"; g.fill();
     if (t - duT < 2) { g.font = "24px 'Wurm Lilita', Impact, sans-serif"; g.textAlign = "center"; g.lineWidth = 6; g.strokeText("Du", p.x, y - 5 - 11 * s); g.fillText("Du", p.x, y - 5 - 11 * s); }
   }
+  const versteckt = (i) => w.pa.length > 0 && SIM.hinter(w, w.f[i].x, w.f[i].y) >= 0;      // steht hinter heilem Papier
   let duLife = -1, duT = 0;
   /* Riesenwelle im Anmarsch: blinkendes Schild an der Seite, von der sie kommt, solange sie nicht im Bild ist */
   function wogeWarnung(v, tk) {
@@ -410,10 +414,14 @@ export function starteKampf(root, netz, o) {
     }
     for (const r of rags) FIGUR.ragDraw(g, r);
     [...w.f.keys()].filter((i) => i !== ME).reverse().concat(ME).forEach((i) => { if ((w.f[i].st !== "dead" || gezeigt[i] < w.f[i].life) && !(w.f[i].st === "win" && w.mode === "rennen" && w.over.t > 40)) { if (w.f[i].safe && (clock * 16 | 0) % 2) g.globalAlpha = 0.55; FIGUR.drawLive(g, figs[i]); g.globalAlpha = 1; } });
+    if (w.pa.length) {      // Papierwände: dahinter nur Schatten
+      const da = (q) => pos.some((p, i) => p.x > q.x0 - 70 && p.x < q.x1 + 70 && Math.abs(p.y - q.y) < 160 && w.f[i].st !== "dead") || rags.some((r) => r.p.hip.x > q.x0 - 60 && r.p.hip.x < q.x1 + 60), lebt = (i) => w.f[i].st !== "dead" || gezeigt[i] < w.f[i].life;
+      BUEHNE.papier(g, v, clock, w, da, (h) => { for (const r of rags) FIGUR.ragDraw(h, r); w.f.forEach((_, i) => { if (lebt(i)) FIGUR.drawLive(h, figs[i]); }); }, (h) => { if (lebt(ME)) FIGUR.drawLive(h, figs[ME]); }, figs[ME].c0.base);
+    }
     if (MAP.woge && extraAn) BUEHNE.woge(g, v, clock, tk, true); if (w.dr) BUEHNE.feuer(g, v, clock, w.dr, true);
     seil(pos, clock); welle(pos);
-    w.f.forEach((f, i) => { shield(i, pos[i], clock); wirkung(i, pos[i], clock); });
-    mark(ME, clock); if (w.f.length > 2 || vorlauf > 0) ich(pos[ME], clock); w.f.forEach((_, i) => namensschild(i, pos[i]));
+    w.f.forEach((f, i) => { if (i === ME || !versteckt(i)) shield(i, pos[i], clock); wirkung(i, pos[i], clock); });
+    mark(ME, clock); if (w.f.length > 2 || vorlauf > 0 || versteckt(ME)) ich(pos[ME], clock); w.f.forEach((_, i) => namensschild(i, pos[i]));
     if (w.mode === "rennen") BUEHNE.wormFront(g);
     BUEHNE.drawBits(g, false); BUEHNE.front(g, v, clock); if (w.extra) BUEHNE.ball(g); if (w.lu.length) BUEHNE.luster(g, w, clock);
     for (const p of pops) {

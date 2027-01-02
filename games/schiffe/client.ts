@@ -63,7 +63,7 @@ const CSS = `
 .schiffe-status-sub.warn { color: var(--warning); }
 .schiffe-timer {
   position: absolute; left: 0; bottom: 0; height: 3px; width: 100%;
-  background: var(--sch-sonar); transform-origin: left; transition: transform .25s linear;
+  background: var(--sch-sonar); transform-origin: left;
 }
 .schiffe-timer.low { background: var(--danger); }
 .schiffe-status .icon-btn { flex: none; font-size: 1.2rem; }
@@ -178,9 +178,8 @@ const CSS = `
   position: absolute; left: 50%; top: 42%; z-index: 5; pointer-events: none;
   padding: var(--space-3) var(--space-5); border-radius: var(--radius-lg);
   font-weight: 900; font-size: 1.6rem; letter-spacing: .04em; white-space: nowrap; text-align: center;
-  background: color-mix(in srgb, var(--bg) 82%, transparent); border: 2px solid var(--border);
+  background: color-mix(in srgb, var(--bg) 92%, transparent); border: 2px solid var(--border);
   translate: -50% -50%; opacity: 0;
-  -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
 }
 .schiffe-flash small { display: block; font-size: .85rem; font-weight: 600; color: var(--muted); letter-spacing: 0; }
 .schiffe-flash.show { animation: schiffe-pop 1.5s ease-out forwards; }

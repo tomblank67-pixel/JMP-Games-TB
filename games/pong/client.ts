@@ -49,6 +49,7 @@ import {
 } from "./rules";
 import { Renderer, SIDE_VAR, rot, rotationFor, screenSide, type Frame, type SideInfo } from "./client-render";
 import { Sfx } from "./client-sound";
+import { frameLoop } from "../../client/power";
 
 const CSS = `
 .pong { display: grid; gap: var(--space-3); }
@@ -56,8 +57,8 @@ const CSS = `
 .pong-chip {
   display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3);
   background: var(--glass); border: 1px solid var(--glass-border); border-radius: 999px;
-  box-shadow: var(--shadow); font-weight: 700; min-height: 40px; backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px); transition: transform .2s, opacity .2s;
+  box-shadow: var(--shadow); font-weight: 700; min-height: 40px;
+ transition: transform .2s, opacity .2s;
 }
 .pong-chip.is-out { opacity: .5; text-decoration: line-through; }
 .pong-chip.is-you { outline: 3px solid var(--pc); outline-offset: 1px; }
@@ -591,7 +592,6 @@ export default defineClient<View, Move>((root, api) => {
 
   // ---------------------------------------------------------------- Zeichnen
 
-  let raf = 0;
   let lastFrame = performance.now();
 
   function frameInfo(now: number): Frame {
@@ -620,7 +620,6 @@ export default defineClient<View, Move>((root, api) => {
   }
 
   function loop(now: number): void {
-    raf = requestAnimationFrame(loop);
     const dt = Math.min(0.05, (now - lastFrame) / 1000);
     lastFrame = now;
     if (!view || view.phase === "setup") return;
@@ -632,7 +631,11 @@ export default defineClient<View, Move>((root, api) => {
     }
     renderer.draw(frameInfo(now), now);
   }
-  raf = requestAnimationFrame(loop);
+  // Volle Bildrate nur, solange der Ball im Spiel ist oder Effekte laufen
+  const stopLoop = frameLoop(loop, () => {
+    if (!view || view.phase === "setup") return 2;
+    return (view.phase === "play" && roomPhase === "playing" && !view.paused) || renderer.busy ? 60 : 8;
+  });
 
   // ---------------------------------------------------------------- HUD & Knöpfe
 
@@ -1145,7 +1148,7 @@ export default defineClient<View, Move>((root, api) => {
     },
     relay: onRelay,
     destroy() {
-      cancelAnimationFrame(raf);
+      stopLoop();
       ro.disconnect();
       window.removeEventListener("themechange", onTheme);
       window.removeEventListener("keydown", onKeyDown);

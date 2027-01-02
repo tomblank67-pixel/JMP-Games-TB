@@ -120,10 +120,10 @@ const CSS = `
 /* ---------- Bausteine */
 .ww-main { display: grid; gap: var(--space-4); }
 .ww-panel { position: relative; display: grid; gap: var(--space-3); padding: var(--space-4); border-radius: var(--radius-lg);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--ww-night) 78%, transparent), color-mix(in srgb, var(--ww-ink) 82%, transparent));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--ww-night) 88%, transparent), color-mix(in srgb, var(--ww-ink) 90%, transparent));
   border: 1px solid color-mix(in srgb, var(--ww-gold) 28%, transparent);
   box-shadow: 0 10px 30px color-mix(in srgb, black 40%, transparent), inset 0 1px 0 color-mix(in srgb, white 6%, transparent);
-  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+ }
 .ww-panel.glow { border-color: color-mix(in srgb, var(--ww-gold) 60%, transparent);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--ww-gold) 20%, transparent), 0 0 34px color-mix(in srgb, var(--ww-gold) 18%, transparent), 0 10px 30px color-mix(in srgb, black 40%, transparent); }
 .ww-label { margin: 0; font-size: .72rem; font-weight: 800; letter-spacing: .2em; text-transform: uppercase; color: var(--ww-gold); }

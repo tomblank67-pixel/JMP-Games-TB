@@ -7,6 +7,7 @@
  *   /konto                 → Anmelden / Registrieren / Profil
  *   /datenschutz           → Datenschutzerklärung
  */
+import { initPower } from "./power";
 import { sessionReady } from "./session";
 import { initTheme } from "./theme";
 import { renderAccount } from "./views/account";
@@ -60,6 +61,7 @@ window.addEventListener("popstate", route);
 
 // Tag/Nacht anwenden, Login-Status laden (verbindet bei Bedarf den Hub), dann Seite zeichnen
 initTheme();
+initPower();
 sessionReady();
 route();
 

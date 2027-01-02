@@ -60,7 +60,7 @@ const CSS = css(`
 .T-clock { font-weight: 900; font-size: 1.25rem; font-variant-numeric: tabular-nums; min-width: 3.2ch; text-align: right; }
 .T-clock.low { color: var(--danger); animation: tomtelefono-pulse 1s infinite; }
 .T-bar { position: absolute; left: 0; bottom: 0; height: 5px; width: 100%;
-  background: linear-gradient(90deg, var(--fun-4), var(--fun-5)); transform-origin: left; transition: transform .25s linear; }
+  background: linear-gradient(90deg, var(--fun-4), var(--fun-5)); transform-origin: left; }
 .T-bar.low { background: var(--danger); }
 @keyframes tomtelefono-pulse { 50% { transform: scale(1.12); } }
 

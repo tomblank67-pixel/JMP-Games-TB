@@ -28,6 +28,7 @@ import {
   type WeaponId,
 } from "./logic";
 import type { FlagId, HatId, Style } from "./rules";
+import { frameLoop, isIdle } from "../../client/power";
 
 // ------------------------------------------------------------------ Farben
 
@@ -424,7 +425,9 @@ export class Battlefield {
   private clouds: { x: number; y: number; s: number }[] = [];
   private streaks: { x: number; y: number; k: number }[] = [];
   private bgSeed = 1;
-  private raf = 0;
+  private stopLoop: () => void;
+  /** Panzer/Kamera in Bewegung (aus dem letzten Schritt) */
+  private moving = false;
   private last = performance.now();
   private reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   private stopped = false;
@@ -438,13 +441,12 @@ export class Battlefield {
     this.pal = readPalette();
     for (let i = 0; i < 7; i++) this.clouds.push({ x: rnd(0, WORLD_W * 1.4), y: rnd(430, 640), s: rnd(0.6, 1.3) });
     for (let i = 0; i < 22; i++) this.streaks.push({ x: Math.random(), y: Math.random(), k: rnd(0.5, 1.2) });
-    this.loop = this.loop.bind(this);
-    this.raf = requestAnimationFrame(this.loop);
+    this.stopLoop = frameLoop((now) => this.loop(now), () => (this.busy() ? 60 : isIdle() ? 6 : 20));
   }
 
   destroy(): void {
     this.stopped = true;
-    cancelAnimationFrame(this.raf);
+    this.stopLoop();
   }
 
   // ---------------------------------------------------------------- Kamera
@@ -482,7 +484,7 @@ export class Battlefield {
     const first = !this.cw;
     this.cw = w;
     this.ch = h;
-    this.dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
     this.canvas.width = Math.round(w * this.dpr);
     this.canvas.height = Math.round(h * this.dpr);
     // Hochformat: ganze Breite wäre winzig → etwa 640 Einheiten Höhe zeigen (max. 1,7×)
@@ -726,10 +728,24 @@ export class Battlefield {
 
   // ---------------------------------------------------------------- Schleife
 
+  /** Passiert gerade etwas, das flüssig aussehen muss? Sonst reichen wenige Bilder (Wolken, Wind). */
+  private busy(): boolean {
+    if (!this.view || this.view.phase !== "play") return false;
+    return (
+      !!this.anim ||
+      this.moving ||
+      !!this.localDrive ||
+      this.texts.length > 0 ||
+      this.crateDrop.size > 0 ||
+      this.shake > 0 ||
+      this.particles.some((p) => p.kind !== "smoke") // Rauch über Wracks zählt nicht
+    );
+  }
+
   private loop(now: number): void {
     if (this.stopped) return;
-    this.raf = requestAnimationFrame(this.loop);
-    const dt = Math.min(0.05, (now - this.last) / 1000);
+    // In Ruhe (nur Wolken/Wind) wird seltener gezeichnet → dort größere Schritte zulassen
+    const dt = Math.min(this.busy() ? 0.05 : 0.25, (now - this.last) / 1000);
     this.last = now;
     if (document.hidden || !this.view || !this.cw || this.view.phase !== "play") return;
     this.step(dt, now);
@@ -884,6 +900,9 @@ export class Battlefield {
 
     // --- Kamera weich nachziehen
     const k = 1 - Math.exp(-realDt * (this.anim && !this.anim.noFollow ? 5 : 4));
+    this.moving =
+      Math.abs(this.target.zoom - this.cam.zoom) > 0.002 ||
+      Math.hypot(this.target.cx - this.cam.cx, this.target.cy - this.cam.cy) * this.scale() > 0.3;
     this.cam.zoom += (this.target.zoom - this.cam.zoom) * k;
     this.cam.cx += (this.target.cx - this.cam.cx) * k;
     this.cam.cy += (this.target.cy - this.cam.cy) * k;
@@ -895,6 +914,7 @@ export class Battlefield {
       const f = this.fx.get(t.id);
       if (!f) continue;
       if (f.fly) {
+        this.moving = true;
         const fl = f.fly;
         fl.t = Math.min(1, fl.t + dt / 0.95);
         const e = fl.t < 0.5 ? 2 * fl.t * fl.t : 1 - Math.pow(-2 * fl.t + 2, 2) / 2;
@@ -918,11 +938,13 @@ export class Battlefield {
       else {
         // Gleiten: schnell bei großem Abstand, weich beim Nachziehen kleiner Schritte
         const dx = tx - f.x;
+        if (Math.abs(dx) > 0.3) this.moving = true;
         const speed = clamp(Math.abs(dx) * 6, 30, 120);
         f.x += Math.sign(dx) * Math.min(Math.abs(dx), speed * dt);
       }
       const gy = groundAt(terrain, f.x);
       if (f.y > gy + 3) {
+        this.moving = true;
         f.vy -= 700 * dt;
         f.y = Math.max(gy, f.y + f.vy * dt);
         if (f.y === gy) {

@@ -119,7 +119,7 @@ const CSS = `
 .madn-pop { position: absolute; left: 50%; top: 8px; translate: -50% 0; width: min(84%, 280px); pointer-events: none;
   display: grid; grid-template-columns: auto 1fr; column-gap: var(--space-3); align-items: center; text-align: left;
   padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-lg); background: var(--glass); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  border-radius: var(--radius-lg); background: var(--glass);
   border: 3px solid var(--fun-6); box-shadow: var(--shadow); opacity: 0; scale: .7; transition: opacity .2s, scale .25s cubic-bezier(.3,1.6,.6,1); }
 .madn-pop.show { opacity: 1; scale: 1; }
 .madn-pop .e { grid-row: span 2; font-size: 2.1rem; line-height: 1; }

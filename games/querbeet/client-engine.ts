@@ -13,6 +13,7 @@
  * Wechsel erzeugt (extendRoad), unabhängig davon, wie schnell jemand fährt.
  */
 import { BASE_PAINT } from "./rules";
+import { audioWake, frameLoop } from "../../client/power";
 
 export function createEngine(root, hooks) {
 root.innerHTML = TEMPLATE;
@@ -700,7 +701,7 @@ function lowerBound(arr, i) { let lo = 0, hi = arr.length; while (lo < hi) { con
 /* ================= Ton (Web Audio, erst nach dem ersten Tippen) ================= */
 const AU = { a: null };
 function audioInit() {
-  if (AU.a) { if (AU.a.state !== "running") AU.a.resume().catch(() => {}); return; }
+  if (AU.a) { if (S.sound) audioWake(AU.a, true); return; }
   try {
     const A = window.AudioContext || window.webkitAudioContext; if (!A) return;
     const a = new A(), m = a.createGain(); m.gain.value = 0.55; m.connect(a.destination);
@@ -711,11 +712,13 @@ function audioInit() {
     o1.connect(ef); o2.connect(ef); ef.connect(eg); eg.connect(m); o1.start(); o2.start();
     const tf = a.createBiquadFilter(), tg = a.createGain(); tf.type = "bandpass"; tf.Q.value = 4; tf.frequency.value = 1100; tg.gain.value = 0; loopNoise().connect(tf); tf.connect(tg); tg.connect(m);
     const gf = a.createBiquadFilter(), gg = a.createGain(); gf.type = "lowpass"; gf.frequency.value = 380; gg.gain.value = 0; loopNoise().connect(gf); gf.connect(gg); gg.connect(m);
-    Object.assign(AU, { a, m, o1, o2, ef, eg, tf, tg, gg, noise });
+    Object.assign(AU, { a, m, o1, o2, ef, eg, tf, tg, gg, noise }); audioWake(a, true);
   } catch (e) { AU.a = null; }
 }
 function audioFrame() {
   if (!AU.a) return;
+  if (S.sound && st === "run" && !document.hidden) audioWake(AU.a); // sonst schläft der Ausgang nach kurzer Zeit ein
+  if (AU.a.state !== "running") return;
   const T = AU.a.currentTime, on = S.sound && (st === "run") && !document.hidden, c = car, spd = Math.hypot(c.vx, c.vy);
   const set = (p, v, k) => p.setTargetAtTime(v, T, k || 0.06);
   const rpm = 38 + spd * 2.4 + (c.drifting ? 14 : 0);
@@ -728,7 +731,7 @@ function audioFrame() {
   set(AU.gg.gain, on && (c.verge || (c.surf && c.surf.drag < 1)) ? 0.22 : 0, 0.05);
 }
 function sfx(kind, n) {
-  if (!AU.a || !S.sound) return;
+  if (!AU.a || !S.sound || !audioWake(AU.a)) return;
   const a = AU.a, T = a.currentTime;
   const burst = (dur, type, f, vol) => { const s = a.createBufferSource(), fl = a.createBiquadFilter(), g = a.createGain(); s.buffer = AU.noise; fl.type = type; fl.frequency.value = f; g.gain.setValueAtTime(vol, T); g.gain.exponentialRampToValueAtTime(0.001, T + dur); s.connect(fl); fl.connect(g); g.connect(AU.m); s.start(T); s.stop(T + dur); };
   const tone = (f1, f2, dur, type, vol, at) => { const o = a.createOscillator(), g = a.createGain(); o.type = type; o.frequency.setValueAtTime(f1, T + at); o.frequency.exponentialRampToValueAtTime(f2, T + at + dur); g.gain.setValueAtTime(0.0001, T); g.gain.setValueAtTime(vol, T + at); g.gain.exponentialRampToValueAtTime(0.001, T + at + dur); o.connect(g); g.connect(AU.m); o.start(T + at); o.stop(T + at + dur + .02); };
@@ -1072,7 +1075,8 @@ function popup(txt, sub) { const p = $("pop"); p.textContent = txt; if (sub) { c
 const cam = { x: 0, y: 0, a: -PI / 2, s: 0 };
 let W = 0, H = 0, dpr = 1, vign = null;
 function resize() {
-  dpr = Math.min(2, devicePixelRatio || 1); W = cv.clientWidth || 1; H = cv.clientHeight || 1;
+  dpr = Math.min(1.5, devicePixelRatio || 1); // alles ist in Bewegung: 1,5 sieht aus wie 2, sind aber 44 % weniger Pixel
+  W = cv.clientWidth || 1; H = cv.clientHeight || 1;
   const cw = Math.round(W * dpr), ch = Math.round(H * dpr); if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
   vign = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.hypot(W, H) * 0.6);
   vign.addColorStop(0, "rgba(0,0,0,0)"); vign.addColorStop(1, "rgba(0,0,0,.35)");
@@ -2459,11 +2463,17 @@ function drawScreenFx(dt, c) {
 
 /* ================= Anzeige ================= */
 let lastM = 1, lastFx = "";
+let hudAt = 0;
+const NF = new Intl.NumberFormat("de-DE");
 function hud() {
   const c = car, d = Math.round(c.ci * SP);
-  $("sc").textContent = (d + score).toLocaleString("de-DE");
-  $("dist").textContent = d.toLocaleString("de-DE") + " m";
-  $("kmh").textContent = Math.round(Math.hypot(c.vx, c.vy) * 3.6);
+  const hn = performance.now();
+  if (hn - hudAt > 90 || st !== "run") { // Zahlen ~10×/s: jede Änderung kostet ein Layout
+    hudAt = hn;
+    $("sc").textContent = NF.format(d + score);
+    $("dist").textContent = NF.format(d) + " m";
+    $("kmh").textContent = Math.round(Math.hypot(c.vx, c.vy) * 3.6);
+  }
   const on = (c.drifting || c.chainT > 0) && c.dPts > 1 && st === "run";
   $("combo").classList.toggle("on", on);
   if (on) {
@@ -2641,7 +2651,7 @@ function carIcon(id, paint) {
 }
 
 /* ================= Schleife ================= */
-let raf = 0, last = performance.now(), alive = true, lastCount = "";
+let last = performance.now(), alive = true, lastCount = "";
 function finish() {
   st = "over"; overAt = performance.now();
   const dist = Math.round(car.ci * SP);
@@ -2654,7 +2664,6 @@ function countdown() {
 }
 function loop(now) {
   if (!alive) return;
-  raf = requestAnimationFrame(loop);
   const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now;
   if (st === "ready" && Date.now() >= startAtMs) { st = "run"; t = 0; popup("Los!"); sfx("bonus"); ptrs.clear(); }
   if ((st === "run" || st === "crash") && dt > 0) {
@@ -2698,7 +2707,8 @@ $("snd").addEventListener("click", () => { S.sound = !S.sound; syncSnd(); if (S.
 $("quit").addEventListener("click", () => hooks.onQuit && hooks.onQuit());
 const ro = new ResizeObserver(() => resize()); ro.observe(cv);
 syncSnd();
-raf = requestAnimationFrame(loop);
+// Nur im Rennen mit voller Bildrate; im Menü fast aus, nach der Fahrt (Geister schauen) halb so oft
+const stopLoop = frameLoop(loop, () => (root.hidden || st === "idle" ? 2 : st === "over" ? 30 : 60));
 
 /* ================= Schnittstelle für client.ts ================= */
 return {
@@ -2729,7 +2739,7 @@ return {
     /** Standbild an Streckenpunkt i (für Bild-Vergleiche), night = 0…1 oder null */
     pose(i, night, v) { extendRoad(i + 700); const a = R.pa[i], sp = v || 25; Object.assign(car, { x: R.px[i], y: R.py[i], a, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, ci: i }); cam.x = car.x; cam.y = car.y; cam.a = a; cam.s = 0; st = "over"; forceN = night == null ? null : night; } },
   destroy() {
-    alive = false; cancelAnimationFrame(raf); ro.disconnect();
+    alive = false; stopLoop(); ro.disconnect();
     removeEventListener("blur", onBlur); removeEventListener("keydown", onKey); removeEventListener("keyup", onKeyUp);
     if (AU.a) AU.a.close().catch(() => {});
   },

@@ -93,6 +93,9 @@ export function alpha(color: string, a: number): string {
   return c;
 }
 
+/** Rand für den Leuchtschein (Feld-Einheiten) */
+const GLOW_PAD = 70;
+
 export class Renderer {
   private ctx: CanvasRenderingContext2D;
   private px = 300;
@@ -105,6 +108,12 @@ export class Renderer {
   private padPulse: Partial<Record<Side, number>> = {};
   private shakeAmp = 0;
   private last = 0;
+  /** Fertig gezeichnetes Spielfeld (ohne Schläger/Ball) – ändert sich nur selten */
+  private field: HTMLCanvasElement | null = null;
+  private fieldKey = "";
+  private colorRev = 0;
+  /** Fertige Leucht-Bilder (shadowBlur pro Bild ist sehr teuer) */
+  private glows = new Map<string, HTMLCanvasElement>();
 
   constructor(private canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext("2d")!;
@@ -133,14 +142,26 @@ export class Renderer {
     ]) {
       this.colors[n] = v(n);
     }
+    this.colorRev++;
+    this.glows.clear();
   }
 
   color(side: Side): string {
     return this.colors[SIDE_VAR[side]];
   }
 
+  /** Laufen noch Effekte (Funken, Texte, Wackeln …)? */
+  get busy(): boolean {
+    return (
+      this.particles.length > 0 ||
+      this.texts.length > 0 ||
+      this.shakeAmp > 0 ||
+      SIDES.some((s) => (this.flash[s] ?? 0) > 0 || (this.padPulse[s] ?? 0) > 0)
+    );
+  }
+
   resize(cssPx: number): void {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const px = Math.max(120, Math.floor(cssPx));
     if (dpr === this.dpr && px === this.px && this.canvas.width === Math.round(px * dpr)) return;
     this.dpr = dpr;
@@ -204,7 +225,8 @@ export class Renderer {
     c.rotate((f.k * Math.PI) / 2);
     c.translate(-SIZE / 2, -SIZE / 2);
 
-    this.drawField(f, dt);
+    if (SIDES.some((s) => (this.flash[s] ?? 0) > 0)) this.drawField(this.ctx, f, dt); // Tor: Seite blitzt auf
+    else c.drawImage(this.cachedField(f), 0, 0, SIZE, SIZE);
     this.drawPads(f, dt);
     if (f.showBall) this.drawBall(f.world);
     else this.trail = [];
@@ -218,17 +240,52 @@ export class Renderer {
     else if (f.banner) this.bigText(f.banner, 110, false);
   }
 
-  private roundRect(x: number, y: number, w: number, h: number, r: number): void {
-    const c = this.ctx;
+  private roundRect(x: number, y: number, w: number, h: number, r: number, c = this.ctx): void {
     c.beginPath();
     c.roundRect(x, y, w, h, r);
   }
 
-  private drawField(f: Frame, dt: number): void {
-    const c = this.ctx;
+  private cachedField(f: Frame): HTMLCanvasElement {
+    const size = this.canvas.width;
+    const key = [size, this.colorRev, ...SIDES.map((s) => f.sides[s].state)].join();
+    if (!this.field || key !== this.fieldKey) {
+      this.field ??= document.createElement("canvas");
+      this.field.width = this.field.height = size;
+      const g = this.field.getContext("2d")!;
+      g.scale(size / SIZE, size / SIZE);
+      this.drawField(g, f, 0);
+      this.fieldKey = key;
+    }
+    return this.field;
+  }
+
+  /** Weicher Leuchtrand um ein abgerundetes Rechteck (w×h, Feld-Einheiten), einmal gezeichnet und gemerkt */
+  private glow(w: number, h: number, r: number, color: string, blur: number): HTMLCanvasElement {
+    const k = (this.px * this.dpr) / SIZE;
+    const key = [w, h, color, k].join();
+    let cv = this.glows.get(key);
+    if (!cv) {
+      cv = document.createElement("canvas");
+      cv.width = Math.ceil((w + GLOW_PAD * 2) * k);
+      cv.height = Math.ceil((h + GLOW_PAD * 2) * k);
+      const g = cv.getContext("2d")!;
+      g.scale(cv.width / (w + GLOW_PAD * 2), cv.height / (h + GLOW_PAD * 2));
+      g.shadowColor = color;
+      g.shadowBlur = blur;
+      g.fillStyle = color;
+      g.beginPath();
+      g.roundRect(GLOW_PAD, GLOW_PAD, w, h, r);
+      g.fill();
+      if (this.glows.size > 24) this.glows.clear();
+      this.glows.set(key, cv);
+    }
+    return cv;
+  }
+
+  private drawField(c: CanvasRenderingContext2D, f: Frame, dt: number): void {
     const col = this.colors;
     // Grund
-    this.roundRect(0, 0, SIZE, SIZE, 46);
+    this.roundRect(0, 0, SIZE, SIZE, 46, c);
     c.fillStyle = col["--bg"];
     c.fill();
     c.save();
@@ -294,7 +351,7 @@ export class Renderer {
         c.stroke();
         c.setLineDash([]);
       } else {
-        this.drawWall(side, info.state === "out");
+        this.drawWall(c, side, info.state === "out");
       }
     }
     c.restore();
@@ -306,7 +363,7 @@ export class Renderer {
       [0, SIZE - CORNER],
       [SIZE - CORNER, SIZE - CORNER],
     ]) {
-      this.roundRect(x + 4, y + 4, CORNER - 8, CORNER - 8, 22);
+      this.roundRect(x + 4, y + 4, CORNER - 8, CORNER - 8, 22, c);
       c.fillStyle = col["--surface-2"];
       c.fill();
       c.lineWidth = 5;
@@ -320,14 +377,13 @@ export class Renderer {
     }
 
     // Rahmen
-    this.roundRect(2, 2, SIZE - 4, SIZE - 4, 44);
+    this.roundRect(2, 2, SIZE - 4, SIZE - 4, 44, c);
     c.lineWidth = 4;
     c.strokeStyle = col["--border"];
     c.stroke();
   }
 
-  private drawWall(side: Side, out: boolean): void {
-    const c = this.ctx;
+  private drawWall(c: CanvasRenderingContext2D, side: Side, out: boolean): void {
     const col = this.colors;
     const a = sidePoint(side, 0, 0);
     const b = sidePoint(side, WALL + 8, SIZE);
@@ -367,13 +423,16 @@ export class Renderer {
       const w = horiz ? len : thick;
       const h = horiz ? thick : len;
       const color = this.color(side);
-      c.save();
-      c.shadowColor = alpha(color, 0.7);
-      c.shadowBlur = 18 + pulse * 30;
+      // Schein in Ruhegröße; beim Treffer wird er mit dem Schläger größer
+      const gw = horiz ? PAD_LEN : PAD_THICK;
+      const gh = horiz ? PAD_THICK : PAD_LEN;
+      const gs = 1 + pulse * 0.25;
+      const pw = gw + GLOW_PAD * 2 * gs;
+      const ph = gh + GLOW_PAD * 2 * gs;
+      c.drawImage(this.glow(gw, gh, PAD_THICK / 2, alpha(color, 0.7), 18), center.x - pw / 2, center.y - ph / 2, pw, ph);
       this.roundRect(center.x - w / 2, center.y - h / 2, w, h, thick / 2);
       c.fillStyle = color;
       c.fill();
-      c.restore();
       // Glanzlinie
       c.fillStyle = alpha(this.colors["--tint-base"], 0.45);
       if (horiz) this.roundRect(center.x - w / 2 + 12, center.y - h / 2 + 3, w - 24, 4, 2);
@@ -406,14 +465,12 @@ export class Renderer {
         c.fill();
       });
     }
-    c.save();
-    c.shadowColor = alpha(touch, 0.8);
-    c.shadowBlur = 24;
+    const d = (BALL_R + GLOW_PAD) * 2;
+    c.drawImage(this.glow(BALL_R * 2, BALL_R * 2, BALL_R, alpha(touch, 0.8), 24), b.x - d / 2, b.y - d / 2, d, d);
     c.fillStyle = this.colors["--fun-3"];
     c.beginPath();
     c.arc(b.x, b.y, BALL_R, 0, Math.PI * 2);
     c.fill();
-    c.restore();
     c.lineWidth = 4;
     c.strokeStyle = touch;
     c.stroke();

@@ -61,7 +61,7 @@ const CSS = `
 .strich-clock { font-weight: 800; font-variant-numeric: tabular-nums; min-width: 3.2ch; text-align: right; }
 .strich-clock.low { color: var(--danger); }
 .strich-bar { position: absolute; left: 0; bottom: 0; height: 4px; width: 100%; background: var(--success);
-  transform-origin: left; transition: transform .25s linear; }
+  transform-origin: left; }
 .strich-bar.low { background: var(--danger); }
 .strich-peek { flex: none; min-height: var(--tap); padding: 0 var(--space-3); font-size: .9rem; }
 

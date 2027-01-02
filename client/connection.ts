@@ -1,5 +1,6 @@
 /** WebSocket-Verbindung zu einem Spielraum (mit Reconnect, siehe socket.ts). */
 import { CloseCode, type ClientMessage, type RoomSnapshot, type ServerMessage } from "../shared/protocol";
+import { activity } from "./power";
 import { ReconnectingSocket, wsUrl, type ConnectionStatus } from "./socket";
 
 export type { ConnectionStatus };
@@ -41,6 +42,7 @@ export class RoomConnection {
           } catch {
             return;
           }
+          if (msg.type === "snapshot" || msg.type === "relay") activity(msg.type === "snapshot"); // Animationen wach halten
           if (msg.type === "snapshot") handlers.onSnapshot(msg.room);
           else if (msg.type === "relay") handlers.onRelay?.(msg.from, msg.data);
           else if (msg.type === "error") {

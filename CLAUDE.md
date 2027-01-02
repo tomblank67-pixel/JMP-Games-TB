@@ -168,8 +168,9 @@ Browser (Vanilla TS)                  Cloudflare Worker (src/index.ts)
 
 ### Reconnect (Client, `client/socket.ts` – für Raum UND Hub)
 
-- Heartbeat alle 15 s, Timeout 10 s → Verbindung gilt als tot → Reconnect mit Backoff
-  (0,3 s … max. 5 s). Bei `online`/Tab-wieder-sichtbar: sofort prüfen bzw. neu verbinden.
+- Heartbeat alle 20 s (alle Sockets im selben Takt, entfällt nach frischem Datenempfang, im Hintergrund
+  nur jedes 3. Mal – Akku), Timeout 10 s → Verbindung gilt als tot → Reconnect mit Backoff
+  (0,3 s … max. 5 s; ohne Netz/im Hintergrund nach 3 Versuchen alle 30 s). Bei `online`/Tab-wieder-sichtbar: sofort prüfen bzw. neu verbinden.
 - Close-Codes 4000–4999 (`CloseCode` in `shared/protocol.ts`) sind endgültig → kein Reconnect.
 
 ## Ordnerstruktur
@@ -428,6 +429,7 @@ client/                 Frontend (Vanilla TypeScript, wird mit esbuild gebündel
                         schlägt das fehl (alte Dateinamen nach Update), lädt die Seite 1× neu
   dom.ts                Helfer: h(), replace(), toast(), modal(), injectStyle(), confetti()
   storage.ts            localStorage: Name + geheimes Token
+  power.ts              Akku: Ruhezustand, gedrosselte Deko, frameLoop() für Canvas-Spiele, audioWake()
   theme.ts              Tag-/Nachtmodus (auto/Tag/Nacht, Ereignis "themechange")
   api.ts                fetch-Wrapper für /api
   tsconfig.json         TS-Config fürs Frontend (DOM-Typen)
@@ -457,15 +459,26 @@ lädt die UI per `import(\`../games/${id}/client.ts\`)`. Ein `client.ts` darf au
   Kein Hover-only-Verhalten. Alles Antippbare ≥ 48 px hoch (`--tap`), `touch-action: manipulation`.
 - **Helles „Himmel“-Thema.** Hinter allem liegt eine animierte Szene (`.scene` in
   `public/index.html`: Himmel-Verlauf, Sonne, Regenbogen, Wolken, Vögel, Hügel, Blumen,
-  Bäume, Schmetterling). Inhalte stehen auf **Milchglas-Karten** (`.card` = `--glass` +
-  Blur + `--shadow`), damit Text immer lesbar bleibt. Text, der direkt auf dem Himmel
+  Bäume, Schmetterling). Inhalte stehen auf **fast deckenden Karten** (`.card` = `--glass` +
+  `--shadow`, bewusst OHNE Blur), damit Text immer lesbar bleibt. Text, der direkt auf dem Himmel
   steht, kurz halten.
 - Während einer laufenden Partie setzt der Rahmen `body.in-game` → die Szene wird
   abgedimmt und ihre Animationen angehalten (Akku!). Spiele müssen dafür nichts tun.
-- **Akku sparen:** Bewegte Deko hinter Milchglas zwingt das Handy zum Dauer-Neuzeichnen (60–120×/s).
-  Langes Drücken auf ☀️/🌙 (Kopfzeile oder /konto, `calmOnLongPress` in client/theme.ts) schaltet
-  `<html data-calm>` (localStorage `jmp.calm`, auch im Inline-Skript in index.html) → Szene, Logo und
-  „Weitere Spiele folgen“ stehen still. Neue Dauer-Animationen in globalem CSS dort mit anhalten.
+- **Akku sparen** (`client/power.ts`, gestartet in main.ts) – gilt auch für jedes neue Spiel:
+  - **Kein `backdrop-filter`**, kein `filter`/`shadowBlur` auf Bewegtem (wird bei jedem Bild neu berechnet).
+  - **Ruhezustand:** 20 s ohne Eingabe/neuen Spielstand (bei „Akku sparen“ 6 s) → `<html data-idle>`, alle
+    Endlos-Animationen stehen; jede Berührung oder Server-Nachricht (`activity()`) weckt sie.
+  - **Endlos-Animationen in CSS** (≥ 1 s) werden automatisch auf 15 Bilder/s gedrosselt (Web Animations: pausiert
+    + von Hand weitergestellt). Spiele schreiben einfach normales CSS. Nie `content` o. Ä. animieren (Layout pro Bild).
+  - **Die Szene** läuft im gemeinsamen 10-Hz-Takt (`steps(Dauer × 10)`, Verzögerungen in Zehntelsekunden) – Neues
+    dort genauso bauen, nichts innerhalb eines SVG animieren.
+  - **Canvas-/rAF-Schleifen nur über `frameLoop(draw, fps)`**: max. ~60 Bilder/s auch auf 120 Hz; `fps()` liefert
+    weniger, wenn nichts passiert (Beispiele: krater, pong). Canvas-Auflösung max. 2× (Querbeet 1,5×).
+    Unbewegtes vorab in ein eigenes Canvas zeichnen (pong `cachedField`).
+  - **Ton:** vor jedem Ton `audioWake(ctx)`, beim Entsperren `audioWake(ctx, true)` – nach 20 s Stille schläft der Ausgang.
+  - Zeitbalken per Timer (4×/s) setzen, ohne `transition … linear` (sonst 60 Bilder/s für die ganze Runde).
+  - Langes Drücken auf ☀️/🌙 (Kopfzeile oder /konto, `calmOnLongPress` in client/theme.ts) schaltet `<html data-calm>`
+    (localStorage `jmp.calm`, auch im Inline-Skript in index.html) → Szene, Logo und „Weitere Spiele folgen“ stehen still.
 - **Tag-/Nachtmodus** (`client/theme.ts`): `<html data-theme="day|night">`. Standard
   „Automatisch“ (abends dunkel, je nach Monat), umschaltbar per ☀️/🌙 auf der Startseite
   und unter /konto (`localStorage` `jmp.theme`). Nachts: Sterne, Mond, Glühwürmchen statt

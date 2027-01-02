@@ -3,6 +3,8 @@
  * Abschaltbar, Einstellung im localStorage. Browser erlauben Audio erst nach einer
  * Nutzer-Geste → `unlock()` bei jedem Tippen aufrufen.
  */
+import { audioWake } from "../../client/power";
+
 const KEY = "krater-sound";
 
 export class Sfx {
@@ -44,7 +46,7 @@ export class Sfx {
         this.master.gain.value = 0.8;
         this.master.connect(this.ctx.destination);
       }
-      if (this.ctx.state === "suspended") void this.ctx.resume();
+      audioWake(this.ctx, true);
     } catch {
       this.ctx = null;
     }
@@ -56,7 +58,7 @@ export class Sfx {
   }
 
   private ready(): AudioContext | null {
-    if (!this.enabled || !this.ctx || !this.master || this.ctx.state !== "running") return null;
+    if (!this.enabled || !this.ctx || !this.master || !audioWake(this.ctx)) return null;
     return this.ctx;
   }
 

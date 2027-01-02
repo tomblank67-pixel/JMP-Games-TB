@@ -1,8 +1,10 @@
 /**
  * WebSocket mit automatischem Reconnect – genutzt für Räume UND den Hub (Freunde/Gruppen).
  *
- * - Heartbeat: alle 15 s "ping"; kommt 10 s lang gar nichts zurück, gilt die
+ * - Heartbeat: alle 20 s "ping"; kommt 10 s lang gar nichts zurück, gilt die
  *   Verbindung als tot und wird neu aufgebaut (typisch bei Handys im Funkloch).
+ *   Akku: Alle Verbindungen pingen im SELBEN Takt (das Funkmodul wacht nur einmal auf), wer eben
+ *   erst Daten bekam, pingt gar nicht, und im Hintergrund wird nur jedes dritte Mal gepingt.
  * - Bei Rückkehr in den Tab / Netz wieder da: sofort prüfen bzw. neu verbinden.
  * - Close-Codes in `fatalCodes` beenden die Verbindung endgültig (kein Reconnect).
  */
@@ -17,15 +19,35 @@ export interface SocketHandlers {
   onFatal?(code: number, reason: string): void;
 }
 
-const PING_EVERY_MS = 15_000;
+const PING_EVERY_MS = 20_000;
+const HIDDEN_PING_FACTOR = 3;
 const PONG_TIMEOUT_MS = 10_000;
+/** Ohne Netz oder im Hintergrund nur selten neu versuchen – `wake` verbindet sofort, sobald es wieder geht */
+const SLOW_RETRY_MS = 30_000;
+
+/** Gemeinsamer Takt für die Pings aller offenen Verbindungen */
+const beating = new Set<() => void>();
+let beatTimer = 0;
+let beats = 0;
+function startBeat(fn: () => void): void {
+  beating.add(fn);
+  beatTimer ||= window.setInterval(() => {
+    if (document.hidden && ++beats % HIDDEN_PING_FACTOR) return;
+    for (const beat of [...beating]) beat();
+  }, PING_EVERY_MS);
+}
+function stopBeat(fn: () => void): void {
+  if (!beating.delete(fn) || beating.size) return;
+  clearInterval(beatTimer);
+  beatTimer = 0;
+}
 
 export class ReconnectingSocket {
   private ws: WebSocket | null = null;
   private attempt = 0;
   private stopped = false;
   private reconnectTimer?: number;
-  private pingTimer?: number;
+  private lastMessage = 0;
   private pongTimer?: number;
 
   constructor(
@@ -76,6 +98,7 @@ export class ReconnectingSocket {
 
     ws.onmessage = (ev) => {
       if (this.ws !== ws) return;
+      this.lastMessage = performance.now();
       clearTimeout(this.pongTimer); // jede Nachricht beweist: Verbindung lebt
       if (ev.data === PONG || typeof ev.data !== "string") return;
       this.handlers.onMessage(ev.data);
@@ -100,7 +123,9 @@ export class ReconnectingSocket {
     clearTimeout(this.reconnectTimer);
     this.handlers.onStatus?.("reconnecting");
     // 0,3 s, 1 s, 2 s, 4 s, dann max. 5 s
-    const delay = Math.min(5000, this.attempt === 0 ? 300 : 1000 * 2 ** (this.attempt - 1));
+    const normal = Math.min(5000, this.attempt === 0 ? 300 : 1000 * 2 ** (this.attempt - 1));
+    const slow = this.attempt > 2 && (document.hidden || !navigator.onLine);
+    const delay = slow ? SLOW_RETRY_MS : normal;
     this.attempt++;
     this.reconnectTimer = window.setTimeout(() => this.connect(), delay);
   }
@@ -119,13 +144,18 @@ export class ReconnectingSocket {
 
   private startHeartbeat(): void {
     this.stopHeartbeat();
-    this.pingTimer = window.setInterval(() => this.ping(), PING_EVERY_MS);
+    startBeat(this.beat);
   }
 
   private stopHeartbeat(): void {
-    clearInterval(this.pingTimer);
+    stopBeat(this.beat);
     clearTimeout(this.pongTimer);
   }
+
+  private beat = (): void => {
+    // Gerade erst etwas empfangen (z. B. Spielstand) → die Verbindung lebt, kein Ping nötig
+    if (performance.now() - this.lastMessage > PING_EVERY_MS / 2) this.ping();
+  };
 
   private ping(): void {
     const ws = this.ws;

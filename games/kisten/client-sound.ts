@@ -2,6 +2,8 @@
  * „Kistenrausch“ – Klänge (Web Audio, keine Dateien) und Vibration.
  * Beides einzeln abschaltbar (localStorage). Audio startet erst nach einer Nutzer-Geste → unlock().
  */
+import { audioWake } from "../../client/power";
+
 const KEY_SOUND = "kisten-sound";
 const KEY_BUZZ = "kisten-buzz";
 
@@ -58,7 +60,7 @@ export class Sfx {
         const data = this.noise.getChannelData(0);
         for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
       }
-      if (this.ctx.state === "suspended") void this.ctx.resume();
+      audioWake(this.ctx, true);
     } catch {
       this.ctx = null;
     }
@@ -82,7 +84,7 @@ export class Sfx {
   }
 
   private ready(): AudioContext | null {
-    return this.enabled && this.ctx && this.master && this.ctx.state === "running" ? this.ctx : null;
+    return this.enabled && this.ctx && this.master && audioWake(this.ctx) ? this.ctx : null;
   }
 
   private tone(delay: number, dur: number, type: OscillatorType, f0: number, f1: number, gain: number, attack = 0.006): void {

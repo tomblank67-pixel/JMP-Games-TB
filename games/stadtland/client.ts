@@ -156,7 +156,7 @@ const CSS = `
 .slf-sticky { position: sticky; bottom: calc(var(--space-2) + env(safe-area-inset-bottom)); z-index: 3; display: grid; gap: var(--space-2); }
 .slf-sticky .btn { width: 100%; box-shadow: var(--shadow); }
 .slf-wait { text-align: center; padding: var(--space-3); border-radius: var(--radius); background: var(--glass); box-shadow: var(--shadow);
-  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+ }
 
 /* ---------- Stempel & Buchstaben-Rad */
 .slf-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-3); }
@@ -214,13 +214,13 @@ const CSS = `
   transform-origin: left; transform: scaleX(var(--p, 0)); transition: transform .3s; }
 .slf-bar { display: grid; grid-template-columns: 1fr auto; gap: var(--space-2); align-items: stretch; padding: var(--space-2);
   border-radius: var(--radius-lg); background: var(--glass); box-shadow: var(--shadow);
-  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border: 1px solid var(--glass-border); }
+ border: 1px solid var(--glass-border); }
 .slf-clock { display: grid; gap: 4px; align-content: center; padding: 0 var(--space-2); min-width: 0; }
 .slf-clock b { white-space: nowrap; font-size: 1.35rem; font-variant-numeric: tabular-nums; font-weight: 900; line-height: 1; }
 .slf-clock small { color: var(--muted); font-size: .75rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .slf-clock i { display: block; height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; }
 .slf-clock i::after { content: ""; display: block; height: 100%; background: var(--fun-4); transform-origin: left;
-  transform: scaleX(var(--p, 1)); transition: transform .25s linear; }
+  transform: scaleX(var(--p, 1)); }
 .slf-clock.low b { color: var(--danger); }
 .slf-clock.low i::after { background: var(--danger); }
 .slf-stop { min-height: 56px; min-width: 128px; border: 0; border-radius: var(--radius); padding: 0 var(--space-4);

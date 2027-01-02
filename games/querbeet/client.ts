@@ -141,7 +141,7 @@ const CSS = `
 .querbeet-race { position: fixed; inset: 0; z-index: 30; background: var(--ground); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overflow: hidden; color: white; }
 .querbeet-cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .querbeet-hud { position: absolute; left: 0; right: 0; top: 0; display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; padding: calc(env(safe-area-inset-top) + 10px) calc(env(safe-area-inset-right) + 12px) 0 calc(env(safe-area-inset-left) + 12px); pointer-events: none; }
-.querbeet-pill { background: rgb(0 0 0 / 0.45); border-radius: 16px; padding: 6px 12px; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.querbeet-pill { background: rgb(0 0 0 / 0.45); border-radius: 16px; padding: 6px 12px; }
 .querbeet-sc { font-weight: 800; font-size: 28px; line-height: 1; font-variant-numeric: tabular-nums; }
 .querbeet-sub { font-size: 13px; opacity: 0.85; }
 .querbeet-kmh { font-weight: 800; font-size: 22px; font-variant-numeric: tabular-nums; }

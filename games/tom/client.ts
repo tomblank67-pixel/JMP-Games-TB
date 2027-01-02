@@ -26,6 +26,7 @@ import {
   type Spawn,
 } from "./rules";
 import type { Move, PlayerStats, View } from "./server";
+import { frameLoop } from "../../client/power";
 
 const DEFAULT_PHOTO = "/tom/tom.svg";
 const HIT_HOLD_MS = 420;
@@ -201,7 +202,7 @@ export default defineClient<View, Move>((root, api) => {
   const known = new Map<number, Spawn>();
   const localHits = new Map<number, number>(); // Spawn-ID → lokaler Treffer-Zeitpunkt (Serverzeit)
   const myTaps: number[] = [];
-  let raf = 0;
+  let stopLoop = () => {};
   let lastCount = "";
   let fanfareFor = 0;
 
@@ -655,7 +656,6 @@ export default defineClient<View, Move>((root, api) => {
 
   /** Animations-Schleife: Toms rauf/runter, Countdown, Zeitbalken */
   function frame() {
-    raf = requestAnimationFrame(frame);
     const v = state?.view;
     if (!v || v.phase !== "run") return;
     const t = serverNow();
@@ -683,7 +683,8 @@ export default defineClient<View, Move>((root, api) => {
     const secs = Math.ceil(rest / 1000);
     const txt = `⏱ ${secs} s`;
     if (timeText.textContent !== txt) timeText.textContent = txt;
-    barFill.style.transform = `scaleX(${total > 0 ? rest / total : 0})`;
+    // In Viertelprozent-Schritten: sonst würde der Balken jedes Bild neu gezeichnet
+    barFill.style.transform = `scaleX(${total > 0 ? Math.ceil((rest / total) * 400) / 400 : 0})`;
     bar.classList.toggle("low", rest > 0 && rest <= 5000);
 
     // Toms
@@ -822,7 +823,7 @@ export default defineClient<View, Move>((root, api) => {
       const phase = s.phase === "finished" ? "done" : v.phase;
       if (phase !== shownPhase) {
         shownPhase = phase;
-        cancelAnimationFrame(raf);
+        stopLoop();
         if (phase === "prep") replace(container, prep.el);
         else if (phase === "run") {
           known.clear();
@@ -834,7 +835,7 @@ export default defineClient<View, Move>((root, api) => {
           }
           replace(container, playEl);
           window.scrollTo({ top: 0 }); // HUD + Spielfeld komplett sichtbar
-          raf = requestAnimationFrame(frame);
+          stopLoop = frameLoop(frame);
         } else {
           if (fanfareFor !== v.endAt) {
             fanfareFor = v.endAt;
@@ -848,7 +849,7 @@ export default defineClient<View, Move>((root, api) => {
       else replace(container, renderPodium(s)); // Namen können sich ändern
     },
     destroy() {
-      cancelAnimationFrame(raf);
+      stopLoop();
       sfx.close();
       document.documentElement.classList.remove("tom-active");
       document.body.classList.remove("tom-active");

@@ -34,7 +34,6 @@ const CSS = `
   padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
   border-radius: var(--radius-lg); background: var(--glass); box-shadow: var(--shadow);
   border: 1px solid var(--glass-border);
-  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
 }
 .§bar-text { flex: 1; min-width: 0; line-height: 1.2; }
 .§bar-main { font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -246,7 +245,6 @@ const CSS = `
   position: absolute; inset: 6%; z-index: 7; border-radius: 2cqw;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.2cqw; text-align: center;
   background: var(--glass); box-shadow: var(--shadow); padding: 3cqw;
-  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
   animation: §cardIn .7s cubic-bezier(.2,1.4,.4,1);
 }
 .§win-token { font-size: 13cqw; line-height: 1; animation: §bob 1.6s ease-in-out infinite; }
@@ -288,7 +286,7 @@ const CSS = `
 .§btns > .btn { padding-inline: var(--space-2); white-space: nowrap; }
 .§roll { font-size: 1.2rem; min-height: 60px; }
 .§roll:not(:disabled) { animation: §pulse 1.8s ease-in-out infinite; }
-.§timer { position: absolute; left: 0; bottom: 0; height: 4px; width: 100%; background: var(--warning); transform-origin: left; transition: transform .25s linear; }
+.§timer { position: absolute; left: 0; bottom: 0; height: 4px; width: 100%; background: var(--warning); transform-origin: left; }
 .§bidrow { display: flex; gap: var(--space-2); }
 .§bidrow .input { flex: 1; min-width: 0; }
 .§mini-deed { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius); background: var(--surface-2); cursor: pointer; }
@@ -304,7 +302,6 @@ const CSS = `
   position: relative; padding: var(--space-3); border-radius: var(--radius-lg);
   background: var(--glass); border: 1px solid var(--glass-border); box-shadow: var(--shadow);
   display: flex; flex-direction: column; gap: var(--space-2); min-width: 0;
-  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
   transition: transform .3s, box-shadow .3s;
 }
 .§pl.turn { box-shadow: var(--shadow), 0 0 0 3px var(--seat); transform: translateY(-2px); }

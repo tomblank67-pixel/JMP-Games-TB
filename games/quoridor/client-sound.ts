@@ -4,6 +4,8 @@
  *
  * Browser erlauben Audio erst nach einer Nutzer-Geste → `unlock()` bei jedem Tippen aufrufen.
  */
+import { audioWake } from "../../client/power";
+
 const KEY = "quoridor-sound";
 
 export class Sfx {
@@ -40,7 +42,7 @@ export class Sfx {
         if (!AC) return;
         this.ctx = new AC();
       }
-      if (this.ctx.state === "suspended") void this.ctx.resume();
+      audioWake(this.ctx, true);
     } catch {
       this.ctx = null;
     }
@@ -52,7 +54,7 @@ export class Sfx {
   }
 
   private ready(): AudioContext | null {
-    if (!this.enabled || !this.ctx || this.ctx.state !== "running") return null;
+    if (!this.enabled || !this.ctx || !audioWake(this.ctx)) return null;
     return this.ctx;
   }
 

@@ -2,6 +2,8 @@
  * Vier-Eck-Pong – Soundeffekte per Web Audio API (keine Audiodateien).
  * Abschaltbar, Einstellung im localStorage. Audio erst nach einer Nutzer-Geste → `unlock()`.
  */
+import { audioWake } from "../../client/power";
+
 const KEY = "pong-sound";
 
 export class Sfx {
@@ -42,7 +44,7 @@ export class Sfx {
         this.master.gain.value = 0.7;
         this.master.connect(this.ctx.destination);
       }
-      if (this.ctx.state === "suspended") void this.ctx.resume();
+      audioWake(this.ctx, true);
     } catch {
       this.ctx = null;
     }
@@ -54,7 +56,7 @@ export class Sfx {
   }
 
   private tone(delay: number, dur: number, type: OscillatorType, f0: number, f1: number, gain: number): void {
-    if (!this.enabled || !this.ctx || !this.master || this.ctx.state !== "running") return;
+    if (!this.enabled || !this.ctx || !this.master || !audioWake(this.ctx)) return;
     const ac = this.ctx;
     const t = ac.currentTime + delay;
     const osc = ac.createOscillator();
